@@ -4,7 +4,7 @@
 
 ## 0. 전제 조건 (평시 점검 — 월 1회)
 - [ ] 복제 Lag p99 ≤ 5초, RDS slot `dr_subscription` 활성·`OldestReplicationSlotLag` 정상
-- [ ] Artifact Registry에 최신 core-service 이미지 존재 (ECR과 태그 일치)
+- [ ] Artifact Registry에 최신 db-migration·user-service·point-command·point-query 이미지 존재 (ECR과 태그 일치)
 - [ ] GCP Secret Manager 시크릿 최신화
 - [ ] `gcp-dr-compute` plan 성공 (GCS state 접근 확인)
 - [ ] Route 53 Secondary 레코드 = GCP Static IP

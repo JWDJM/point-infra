@@ -1,5 +1,7 @@
 # 하이브리드 아키텍처: 모듈러 모놀리스 + 선택적 MSA
 
+> **ADR-0024 (Proposed, 제안 승인 — 구현 완료, DR 리허설 후 Accepted):** core-service 는 **user-service · point-command · point-query** 로 분리됐다. 1·2절은 ADR-0001 당시의 판단 근거로 남겨 두고, 3·4절은 현재 구조다.
+
 ## 1. 왜 전체 MSA가 아닌가
 
 | 관점 | 전체 MSA | 모듈러 모놀리스 + 선택적 MSA |
@@ -24,30 +26,30 @@
 | 데이터 결합도 | 다른 도메인과 트랜잭션을 공유하나? | 낮음 | 높음 | 중간 |
 | DR 필요성 | 리전 장애 시 반드시 살아야 하나? | ❌ | ✅ | ✅ |
 
-## 3. 모놀리스 내부 모듈 경계
+## 3. 서비스 경계 (ADR-0024)
 
 ```
-com.pointplatform.core
-├── user/      (api, application, domain, infra)
-├── asset/
-├── point/     ← Redis Stream consumer 포함 (reward 반영)
-├── cs/
-└── common/    (보안, 예외, 공통 응답)
+user-service   (com.pointplatform.user)        회원·인증, JWT 발급·JWKS      DB: users 스키마 (user_service)
+point-command  (com.pointplatform.pointcommand) 포인트 사용 + 보상 Stream 적립  DB: point 스키마 쓰기 (point_command, 원장은 INSERT 만)
+point-query    (com.pointplatform.pointquery)   잔액·내역·원장 집계·/api/health DB: point 스키마 SELECT (point_query)
+event-service  (com.pointplatform.event)        출석·퀴즈·대기열              Redis 만
+libs/common    응답 형식·에러 코드 계약·@LoginUser·JWT 검증 (도메인 로직 없음)
+db-migration   Flyway 실행 Job (서비스는 Flyway 를 실행하지 않음)
 ```
 
 규칙:
-- 모듈 간 호출은 `application` 계층의 public 인터페이스로만 한다.
-- 다른 모듈의 `domain`, `infra` 패키지를 직접 import하지 않는다 (ArchUnit 테스트로 강제 — point-backend `ModuleBoundaryTest`).
-- 모듈별로 테이블을 소유하고 다른 모듈 테이블을 조인하지 않는다.
-→ 향후 point 모듈 분리가 필요해져도 경계가 이미 있어 비용이 낮다.
+- 서비스끼리 코드를 직접 참조하지 않는다 (공유는 `libs/common` 만). 서비스 간 동기 호출도 없다 — 사용자는 JWT `sub` 로 식별.
+- 경계는 **배포 단위 + DB 권한**이 강제한다 (서비스 계정은 자기 스키마만, `db-migration` 의 `afterMigrate.sql`). point 스키마만 command·query 가 공유하는 의도된 예외 (스키마 변경은 point-command 소유, 하위 호환으로만).
+- 서비스 안의 레이어 방향은 ArchUnit 으로 강제 (user-service `LayerRuleTest`).
+- 미구현 asset·cs 는 구현할 때 어느 서비스에 둘지 정한다.
 
 ## 4. 통신 방식
 
 | From → To | 방식 | 이유 |
 |---|---|---|
-| Client → core-service / event | 동기 HTTP (ALB 경로 라우팅) | 단순 |
-| event → point(원장) | **비동기 Redis Stream** (consumer group, ADR-0019) | 피크 트래픽을 원장 DB에 직접 전달하지 않음 (부하 평탄화). core-service 가 자기 속도로 pull |
-| event → user (인증) | JWT 자체 검증 (공개키) | 이벤트 피크 시 core-service 호출 없음 |
+| Client → 각 서비스 | 동기 HTTP (Gateway 경로 라우팅 — 경로 매칭만, ADR-0024) | 단순 |
+| event → point-command(원장) | **비동기 Redis Stream** (consumer group `point-ledger`, ADR-0019) | 피크 트래픽을 원장 DB에 직접 전달하지 않음 (부하 평탄화). point-command 가 자기 속도로 pull |
+| point-command·point-query·event → user (인증) | JWT 자체 검증 (공개키) | 요청마다 user-service 호출 없음 |
 
 ## 5. 정합성 보장
 

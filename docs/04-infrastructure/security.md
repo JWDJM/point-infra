@@ -23,7 +23,7 @@
 | `gha-ecr-push` | GitHub OIDC | ECR push |
 | `karpenter-controller` | Pod Identity | EC2 생성/삭제, SQS 인터럽트 큐 |
 | `external-secrets` | Pod Identity | 특정 경로 Secrets Manager 읽기 |
-| `core-service-app` | Pod Identity | S3 특정 prefix |
+| `<서비스>-app` (예: `user-service-app`) | Pod Identity | S3 특정 prefix — 쓰는 서비스가 정해지면 그 서비스 SA 에만 (ADR-0024) |
 
 ## 3. DB 계정 분리
 
