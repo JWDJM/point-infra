@@ -1,6 +1,6 @@
 # 하이브리드 아키텍처: 모듈러 모놀리스 + 선택적 MSA
 
-> **ADR-0024 (Proposed, 제안 승인 — 구현 완료, DR 리허설 후 Accepted):** core-service 는 **user-service · point-command · point-query** 로 분리됐다. 1·2절은 ADR-0001 당시의 판단 근거로 남겨 두고, 3·4절은 현재 구조다.
+> **ADR-0024 (Accepted, 2026-11-29 KST):** core-service 는 **user-service · point-command · point-query** 로 분리됐다. 1·2절은 ADR-0001 당시의 판단 근거로 남겨 두고, 3·4절은 현재 구조다.
 
 ## 1. 왜 전체 MSA가 아닌가
 
