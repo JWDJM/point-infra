@@ -40,7 +40,7 @@
 - [x] bootstrap (S3 state)
 - [x] modules/aws/vpc, eks (작성 — apply 전)
 - [ ] modules/aws/rds (현재 ADR-0006 기준 DB 스캐폴딩 → ADR-0013 교체, #8), elasticache(Multi-AZ, ADR-0019), ecr, karpenter, waf (스텁)
-- [ ] envs/aws-main 조립
+- [ ] envs/aws-{dev,prod} 계층별 조립 (ADR-0023, #80)
 - [ ] GitHub OIDC Role
 
 ### Phase 3 — 플랫폼 & CI/CD

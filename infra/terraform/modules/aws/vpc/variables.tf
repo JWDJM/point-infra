@@ -1,15 +1,50 @@
-variable "name" { type = string }
-variable "cluster_name" { type = string }
-variable "cidr" { type = string }
-variable "azs" { type = list(string) }
-variable "public_subnets" { type = list(string) }
-variable "app_subnets" { type = list(string) }
-variable "data_subnets" { type = list(string) }
-variable "single_nat_gateway" {
-  type    = bool
-  default = true
+variable "name" {
+  description = "리소스 이름 접두사 (point-<env>)"
+  type        = string
 }
+
+variable "cluster_name" {
+  description = "EKS 클러스터 이름 (point-<env>-eks). 서브넷 karpenter.sh/discovery 태그에 쓴다"
+  type        = string
+}
+
+variable "region" {
+  description = "AWS 리전 (S3 엔드포인트 서비스 이름)"
+  type        = string
+}
+
+variable "cidr" {
+  description = "VPC CIDR (network-design §1)"
+  type        = string
+}
+
+variable "azs" {
+  description = "가용 영역 3개"
+  type        = list(string)
+}
+
+variable "public_subnets" {
+  description = "Public 서브넷 (ALB, NAT)"
+  type        = list(string)
+}
+
+variable "app_subnets" {
+  description = "Private-App 서브넷 (EKS 노드·파드, /19)"
+  type        = list(string)
+}
+
+variable "data_subnets" {
+  description = "Private-Data 서브넷 (RDS, Redis)"
+  type        = list(string)
+}
+
+variable "single_nat_gateway" {
+  description = "true = NAT 1개 (비용 절감, dev), false = AZ별 NAT (prod)"
+  type        = bool
+}
+
 variable "tags" {
-  type    = map(string)
-  default = {}
+  description = "공통 태그 (project, env, managed-by, cost-center)"
+  type        = map(string)
+  default     = {}
 }

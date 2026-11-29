@@ -6,15 +6,17 @@
 |---|---|---|
 | `bootstrap/aws` | local → 이후 S3로 마이그레이션 | 1회 |
 | `bootstrap/gcp` | local → 이후 GCS | 1회 |
-| `envs/aws-main` | S3 | 상시 (학습 중 비작업 시 destroy 가능) |
+| `global/aws/ecr` | S3 `aws/global/ecr` | 상시 (dev·prod 공용) |
+| `envs/aws-dev/{10-network,20-data,30-cluster}` | S3 `aws/dev/<계층>` | 개발·검증. `30-cluster` 는 작업 후 destroy 가능 |
+| `envs/aws-prod/{10-network,20-data,30-cluster}` | S3 `aws/prod/<계층>` | 운영 (옛 `aws-main`) |
 | `envs/gcp-dr-standby` | GCS | 상시 |
 | `envs/gcp-dr-compute` | GCS | **장애/훈련 시에만** |
 
 구현 상태: ✅ 초안 작성 · 🟡 TODO 스텁
 | 모듈 | 상태 |
 |---|---|
-| aws/vpc, aws/eks, aws/rds (RDS for PostgreSQL 16 Multi-AZ, ADR-0013), gcp/argocd-bootstrap | ✅ |
-| aws/karpenter, elasticache, ecr, edge (→ waf 로 교체 예정), gcp/network, cloudsql, gke, shared/vpn | 🟡 |
+| aws/vpc, aws/eks, aws/karpenter, aws/rds (RDS for PostgreSQL 16, ADR-0013), aws/elasticache, aws/ecr, aws/app-secrets, gcp/argocd-bootstrap | ✅ (apply 전, `terraform validate` 통과) |
+| aws/edge (→ waf 로 교체 예정), gcp/network, cloudsql, gke, shared/vpn | 🟡 |
 
 ## 설계(ADR) ↔ 현재 스캐폴딩 차이
 

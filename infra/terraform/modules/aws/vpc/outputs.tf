@@ -1,5 +1,34 @@
-output "vpc_id" { value = module.vpc.vpc_id }
-output "app_subnet_ids" { value = module.vpc.private_subnets }
-output "data_subnet_ids" { value = module.vpc.database_subnets }
-output "database_subnet_group" { value = module.vpc.database_subnet_group_name }
-output "private_route_table_ids" { value = module.vpc.private_route_table_ids }
+output "vpc_id" {
+  description = "VPC ID"
+  value       = module.vpc.vpc_id
+}
+
+output "vpc_cidr" {
+  description = "VPC CIDR"
+  value       = module.vpc.vpc_cidr_block
+}
+
+output "public_subnet_ids" {
+  description = "Public 서브넷 ID"
+  value       = module.vpc.public_subnets
+}
+
+output "app_subnet_ids" {
+  description = "Private-App 서브넷 ID (EKS)"
+  value       = module.vpc.private_subnets
+}
+
+output "data_subnet_ids" {
+  description = "Private-Data 서브넷 ID (Redis)"
+  value       = module.vpc.database_subnets
+}
+
+output "database_subnet_group" {
+  description = "RDS 서브넷 그룹 이름"
+  value       = module.vpc.database_subnet_group_name
+}
+
+output "private_route_table_ids" {
+  description = "Private-App 라우트 테이블 (VPN 경로 전파용)"
+  value       = module.vpc.private_route_table_ids
+}

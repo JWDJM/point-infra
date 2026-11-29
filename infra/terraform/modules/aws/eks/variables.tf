@@ -1,15 +1,92 @@
-variable "cluster_name" { type = string }
+variable "name" {
+  description = "리소스 이름 접두사 (point-<env>)"
+  type        = string
+}
+
+variable "cluster_name" {
+  description = "EKS 클러스터 이름 (point-<env>-eks)"
+  type        = string
+}
+
 variable "cluster_version" {
-  type    = string
-  default = "1.31"
+  description = "Kubernetes 버전 (Karpenter 1.15.x 호환 — 개인 샌드박스 #8·#11 에서 1.37 검증)"
+  type        = string
+  default     = "1.37"
 }
-variable "vpc_id" { type = string }
-variable "subnet_ids" { type = list(string) }
+
+variable "vpc_id" {
+  description = "VPC ID"
+  type        = string
+}
+
+variable "subnet_ids" {
+  description = "Private-App 서브넷 ID"
+  type        = list(string)
+}
+
+variable "api_allowed_cidrs" {
+  description = "EKS API public 엔드포인트 허용 CIDR (팀원 공인 IP /32). 0.0.0.0/0 금지"
+  type        = list(string)
+
+  validation {
+    condition     = length(var.api_allowed_cidrs) > 0 && !contains(var.api_allowed_cidrs, "0.0.0.0/0")
+    error_message = "api_allowed_cidrs 는 1개 이상, 0.0.0.0/0 은 넣지 않는다."
+  }
+}
+
+variable "alb_ingress_cidrs" {
+  description = "Gateway ALB(sg-alb) HTTP 허용 CIDR (network-design §4). 0.0.0.0/0 금지 (도메인·ACM 후 443 만 예외)"
+  type        = list(string)
+
+  validation {
+    condition     = length(var.alb_ingress_cidrs) > 0 && !contains(var.alb_ingress_cidrs, "0.0.0.0/0")
+    error_message = "alb_ingress_cidrs 는 1개 이상, 0.0.0.0/0 은 넣지 않는다."
+  }
+}
+
+variable "admin_principal_arns" {
+  description = "클러스터 관리자 Access Entry 를 줄 IAM 사용자/역할 ARN (apply 주체는 자동 등록 — 넣으면 중복 충돌)"
+  type        = list(string)
+  default     = []
+}
+
 variable "core_instance_types" {
-  type    = list(string)
-  default = ["t3.large"]
+  description = "core 노드그룹 인스턴스 타입"
+  type        = list(string)
+  default     = ["t3.large"]
 }
+
+variable "core_min_size" {
+  description = "core 노드 최소 수"
+  type        = number
+  default     = 2
+}
+
+variable "core_max_size" {
+  description = "core 노드 최대 수"
+  type        = number
+  default     = 4
+}
+
+variable "core_desired_size" {
+  description = "core 노드 처음 수 (모듈이 이후 변경을 무시)"
+  type        = number
+  default     = 2
+}
+
+variable "log_retention_days" {
+  description = "컨트롤 플레인 로그 보관 일수"
+  type        = number
+  default     = 30
+}
+
+variable "eso_secret_arns" {
+  description = "External Secrets 가 읽을 Secrets Manager ARN (앱 비밀 칸 + 필요 시 RDS 마스터 비밀)"
+  type        = list(string)
+}
+
 variable "tags" {
-  type    = map(string)
-  default = {}
+  description = "공통 태그 (project, env, managed-by, cost-center)"
+  type        = map(string)
+  default     = {}
 }

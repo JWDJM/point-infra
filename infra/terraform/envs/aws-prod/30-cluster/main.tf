@@ -1,0 +1,52 @@
+# prod: 운영 — Multi-AZ, 삭제 보호, 백업 (ADR-0013, 0019)
+locals {
+  network = data.terraform_remote_state.network.outputs
+  data    = data.terraform_remote_state.data.outputs
+}
+
+module "eks" {
+  source       = "../../../modules/aws/eks"
+  name         = local.name
+  cluster_name = local.cluster_name
+  vpc_id       = local.network.vpc_id
+  subnet_ids   = local.network.app_subnet_ids
+
+  api_allowed_cidrs    = var.api_allowed_cidrs
+  alb_ingress_cidrs    = var.alb_ingress_cidrs
+  admin_principal_arns = var.admin_principal_arns
+
+  core_instance_types = ["t3.large"]
+  core_min_size       = 2
+  core_max_size       = 4
+  core_desired_size   = 2
+  log_retention_days  = 30
+
+  # ESO 는 이 환경의 앱 비밀 칸만 읽는다 (dev ESO 는 prod 비밀을 못 읽는다)
+  eso_secret_arns = values(local.data.app_secret_arns)
+  tags            = local.tags
+}
+
+module "karpenter" {
+  source       = "../../../modules/aws/karpenter"
+  cluster_name = module.eks.cluster_name
+  tags         = local.tags
+}
+
+# 접속하는 쪽이 자기 문을 연다: 20-data 의 SG 에 "노드 SG → 5432 / 6379" (Karpenter 노드도 같은 노드 SG)
+resource "aws_vpc_security_group_ingress_rule" "rds_from_nodes" {
+  security_group_id            = local.data.rds_security_group_id
+  referenced_security_group_id = module.eks.node_security_group_id
+  ip_protocol                  = "tcp"
+  from_port                    = 5432
+  to_port                      = 5432
+  description                  = "PostgreSQL from EKS nodes (30-cluster)"
+}
+
+resource "aws_vpc_security_group_ingress_rule" "redis_from_nodes" {
+  security_group_id            = local.data.redis_security_group_id
+  referenced_security_group_id = module.eks.node_security_group_id
+  ip_protocol                  = "tcp"
+  from_port                    = 6379
+  to_port                      = 6379
+  description                  = "Redis from EKS nodes (30-cluster)"
+}

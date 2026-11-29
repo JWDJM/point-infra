@@ -30,12 +30,12 @@
 | `modules/aws/vpc` | ✅ | terraform-aws-modules/vpc `~> 6.0` (AWS provider `~> 6.0`). VPC Endpoint(ecr·sts·secretsmanager·logs)는 TODO |
 | `modules/aws/eks` | ✅ | terraform-aws-modules/eks `~> 21.0` (#79). API 엔드포인트 public(허용 CIDR 제한 TODO) |
 | DB 모듈 | ✅ | `modules/aws/rds` — RDS for PostgreSQL 16 Multi-AZ, 파라미터 그룹(논리 복제·force_ssl·pg_cron·max_slot_wal_keep_size), sg-rds(EKS 노드 + Cloud SQL 대역 10.30.0.0/20), KMS, Secrets Manager 관리 비밀번호 (ADR-0013, 0020, #72). apply 전 |
-| `modules/aws/karpenter`, `elasticache`, `ecr` | 🟡 스텁 | `# TODO: 구현 예정` 만 있음 |
+| `modules/aws/karpenter`, `elasticache`, `ecr`, `app-secrets` | ✅ | Karpenter AWS 쪽(IAM·SQS·EventBridge, Helm 은 ArgoCD), Valkey replication group, ECR 6개(IMMUTABLE·스캔), Secrets Manager 빈 칸 (#80). apply 전 |
 | `modules/aws/edge` | 🟡 스텁 | 목표는 `modules/aws/waf` (ADR-0014, 0015 — CloudFront 미사용) |
 | `modules/aws/argocd-bootstrap` | ❌ | ADR-0009 (EKS 쪽 ArgoCD + root Application) |
 | `modules/gcp/argocd-bootstrap` | ✅ | helm_release + root Application |
 | `modules/gcp/network`, `cloudsql`, `gke`, `shared/vpn` | 🟡 스텁 | |
-| `envs/aws-main` | 🟡 | vpc + eks + DB 모듈(교체 예정) 조립. karpenter·elasticache·ecr·edge·vpn 은 TODO 주석 |
+| `envs/aws-{dev,prod}/{10-network,20-data,30-cluster}`, `global/aws/ecr` | 🟡 | 환경 × 계층 root (ADR-0023, #80). vpc / rds·elasticache·app-secrets / eks·karpenter 조립, `terraform validate` 통과, apply 전. edge·vpn 은 TODO |
 
 ### 2.2 K8s / GitOps (`k8s/`)
 | 항목 | 설계 | 현재 | 근거 |
