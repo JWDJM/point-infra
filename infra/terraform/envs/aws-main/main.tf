@@ -32,13 +32,14 @@ module "eks" {
   tags         = local.tags
 }
 
-module "aurora" {
-  source                     = "../../modules/aws/aurora"
+module "rds" {
+  source                     = "../../modules/aws/rds" # RDS for PostgreSQL 16 Multi-AZ (ADR-0013)
   name                       = local.name
   vpc_id                     = module.vpc.vpc_id
   db_subnet_group            = module.vpc.database_subnet_group
-  allowed_security_group_ids = [module.eks.node_security_group_id] # TODO(#8): RDS 모듈 교체 시 Cloud SQL 대역(10.30.0.0/20) 5432 인바운드, max_slot_wal_keep_size·pg_cron 파라미터 (ADR-0020)
-  tags                       = local.tags
+  allowed_security_group_ids = [module.eks.node_security_group_id]
+  # replication_source_cidrs 기본값 = GCP Cloud SQL 대역 10.30.0.0/20 (논리 복제 구독, ADR-0020)
+  tags = local.tags
 }
 
 # TODO: module "karpenter"   { source = "../../modules/aws/karpenter" }

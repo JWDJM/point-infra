@@ -1,0 +1,79 @@
+variable "name" {
+  description = "리소스 이름 접두사 (예: point-main)"
+  type        = string
+}
+
+variable "vpc_id" {
+  description = "RDS 보안 그룹을 만들 VPC"
+  type        = string
+}
+
+variable "db_subnet_group" {
+  description = "Private-Data 서브넷 DB subnet group 이름 (vpc 모듈 출력)"
+  type        = string
+}
+
+variable "allowed_security_group_ids" {
+  description = "5432 접속을 허용할 보안 그룹 (EKS 노드)"
+  type        = list(string)
+}
+
+variable "replication_source_cidrs" {
+  description = "논리 복제 구독자(GCP Cloud SQL Private IP 대역, HA VPN 경유)의 5432 접속 허용 대역 — network-design §1·§4, ADR-0020"
+  type        = list(string)
+  default     = ["10.30.0.0/20"]
+}
+
+variable "engine_version" {
+  description = "PostgreSQL 버전 (16.x 고정 — ADR-0013, Decision Lock)"
+  type        = string
+  default     = "16.4"
+}
+
+variable "instance_class" {
+  description = "인스턴스 클래스"
+  type        = string
+  default     = "db.t4g.medium"
+}
+
+variable "multi_az" {
+  description = "Multi-AZ (동기 스탠바이, 리전 내 장애 조치 1~2분 — ADR-0013). 운영은 true"
+  type        = bool
+  default     = true
+}
+
+variable "allocated_storage_gb" {
+  description = "초기 스토리지 (GB, gp3)"
+  type        = number
+  default     = 50
+}
+
+variable "max_allocated_storage_gb" {
+  description = "스토리지 자동 확장 상한 (GB). slot 이 WAL 을 붙잡는 경우의 완충 — max_slot_wal_keep_size 보다 충분히 크게"
+  type        = number
+  default     = 200
+}
+
+variable "max_slot_wal_keep_size_mb" {
+  description = "복제 slot 이 붙잡을 수 있는 WAL 상한 (MB). 넘으면 slot 무효화 → Cloud SQL 구독 재생성 필요 (ADR-0020). 값은 RPO 와 디스크 여유를 보고 조정"
+  type        = number
+  default     = 20480
+}
+
+variable "backup_retention_days" {
+  description = "자동 백업 보존 기간 (일)"
+  type        = number
+  default     = 7
+}
+
+variable "deletion_protection" {
+  description = "삭제 보호. 켜면 destroy 전 최종 스냅샷도 남긴다"
+  type        = bool
+  default     = false
+}
+
+variable "tags" {
+  description = "공통 태그 (project, env, managed-by, cost-center)"
+  type        = map(string)
+  default     = {}
+}
