@@ -45,7 +45,7 @@
 
 ### Phase 3 — 플랫폼 & CI/CD
 - [ ] ArgoCD 설치, App of Apps
-- [ ] Karpenter NodePool (core: OD / event: Spot)
+- [ ] 노드 풀 (ADR-0022): system MNG + Karpenter NodePool general(OD) / event(Spot) / monitoring(OD)
 - [ ] KEDA (Cron, Redis Stream pending)
 - [ ] External Secrets, kube-prometheus-stack, Fluent Bit
 - [ ] point-backend ci.yml (이미지 푸시 → 태그 bump PR), point-frontend ci.yml, terraform-plan/apply.yml

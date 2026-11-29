@@ -1,4 +1,6 @@
-# EKS: core(user-service·point-command·point-query, ADR-0024) = Managed NodeGroup On-Demand / event = Karpenter Spot (modules/aws/karpenter)
+# EKS 노드 풀 (ADR-0022):
+#   system     = 이 모듈의 관리형 노드그룹 (On-Demand, taint CriticalAddonsOnly) — 컨트롤러 전용. Karpenter 자신이 여기 떠야 하므로 MNG
+#   general / event / monitoring = Karpenter NodePool (k8s/platform/karpenter) — 앱·이벤트 폭주·모니터링
 # 클러스터 안의 컨트롤러(LBC, ESO, KEDA, Karpenter Helm)와 NodePool 은 ArgoCD 가 설치한다 (ADR-0009). 여기서는 AWS 쪽 권한까지만.
 module "eks" {
   source  = "terraform-aws-modules/eks/aws"
@@ -34,7 +36,10 @@ module "eks" {
   cloudwatch_log_group_retention_in_days = var.log_retention_days
 
   addons = {
-    coredns    = {}
+    # coredns·metrics-server 는 기본 toleration 에 CriticalAddonsOnly 가 있다 → nodeSelector 만 더해 system 노드에 고정
+    coredns = {
+      configuration_values = jsonencode({ nodeSelector = { workload = "system" } })
+    }
     kube-proxy = {}
     # before_compute: 노드 그룹보다 먼저 설치 → 첫 노드부터 Prefix Delegation·Pod Identity 적용
     vpc-cni = {
@@ -42,19 +47,26 @@ module "eks" {
       configuration_values = jsonencode({ env = { ENABLE_PREFIX_DELEGATION = "true" } })
     }
     eks-pod-identity-agent = { before_compute = true }
-    metrics-server         = {} # HPA(point-query)·KEDA CPU 트리거, kubectl top
+    metrics-server = { # HPA(point-query)·KEDA CPU 트리거, kubectl top
+      configuration_values = jsonencode({ nodeSelector = { workload = "system" } })
+    }
   }
 
   eks_managed_node_groups = {
-    core = {
-      name           = "${var.name}-ng-core"
-      instance_types = var.core_instance_types
+    # 키·이름이 core → system 으로 바뀌어 노드그룹이 새로 만들어진다 (이름 변경은 교체 대상이라 moved 로 막을 수 없다).
+    # 이미 core 로 운영 중인 클러스터는 ADR-0022 결과 절 순서로: system 추가 → core drain → core 제거
+    system = {
+      name           = "${var.name}-ng-system"
+      instance_types = var.system_instance_types
       capacity_type  = "ON_DEMAND"
       ami_type       = "AL2023_x86_64_STANDARD"
-      min_size       = var.core_min_size
-      max_size       = var.core_max_size
-      desired_size   = var.core_desired_size # 모듈이 이후 변경을 무시(ignore_changes) → 늘릴 땐 CLI 로 먼저
-      labels         = { workload = "core" }
+      min_size       = var.system_min_size
+      max_size       = var.system_max_size
+      desired_size   = var.system_desired_size # 모듈이 이후 변경을 무시(ignore_changes) → 늘릴 땐 CLI 로 먼저
+      labels         = { workload = "system" } # CoreDNS, metrics-server, LBC, ESO, KEDA, Karpenter
+      taints = {
+        critical = { key = "CriticalAddonsOnly", value = "true", effect = "NO_SCHEDULE" } # 앱 파드는 못 온다
+      }
     }
   }
 

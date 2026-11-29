@@ -1,0 +1,5 @@
+# aws-dev: modules/aws/karpenter 가 이름을 고정한다 (큐 Karpenter-<cluster>)
+settings:
+  clusterName: point-dev-eks
+  interruptionQueue: Karpenter-point-dev-eks
+replicas: 1   # dev: system 노드 용량 절약

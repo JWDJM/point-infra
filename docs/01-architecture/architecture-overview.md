@@ -18,9 +18,9 @@ Route 53 ── Failover Record (Primary: AWS ALB / Secondary: GCP Static IP)
    │
    ├────────────────────────── AWS ap-northeast-2 (Main) ─────────────────────────────┐
    │  ALB + AWS WAF (Bot 차단, Rate Limit)  ← Gateway API (AWS Load Balancer Controller)│
-   │      ├─ /api/events/**  → event-service  (Karpenter NodePool: spot)              │
+   │      ├─ /api/events/**  → event-service  (Karpenter NodePool event: spot)        │
    │      ├─ /api/points/use → point-command  ┐                                       │
-   │      ├─ /api/points/**  → point-query    ├ (On-Demand, ADR-0024)                 │
+   │      ├─ /api/points/**  → point-query    ├ (NodePool general: On-Demand)         │
    │      ├─ /api/**         → user-service   ┘  /api/auth·/api/users                 │
    │      └─ /**             → web (SPA 정적, nginx)                                   │
    │                                                                                  │
@@ -57,7 +57,8 @@ Route 53 ── Failover Record (Primary: AWS ALB / Secondary: GCP Static IP)
 | RDS PostgreSQL | 원장(Source of Truth) | Multi-AZ, 논리 복제 활성화 |
 | PostgreSQL 논리 복제 | AWS → GCP 실시간 복제 (RDS PUBLICATION → Cloud SQL SUBSCRIPTION) | 복제 Lag = RPO (ADR-0020) |
 | Cloud SQL | DR 시 Primary DB로 승격 | 평시 쓰기 금지 (구독 apply 만, 앱 계정 NOLOGIN) |
-| Karpenter | 이벤트용 노드 프로비저닝 | Spot 우선, 다양한 인스턴스 타입 |
+| 노드 풀 (ADR-0022) | system(관리형 노드그룹, 컨트롤러 전용) + Karpenter NodePool general(앱, On-Demand) / event(event-service, Spot 우선) / monitoring(On-Demand) | 컨트롤러·앱·폭주·관측을 서로 격리 |
+| Karpenter | 앱·이벤트·모니터링 노드 프로비저닝 | Pending 파드에 맞춰 EC2 직접 생성, event 는 Spot 우선 |
 | KEDA | Cron 기반 사전 스케일 + Redis Stream pending 기반 consumer 확장 | HPA 보완 |
 | ArgoCD | 클러스터 상태를 Git과 동기화 | AWS/GCP 각 클러스터에 독립 설치 |
 
