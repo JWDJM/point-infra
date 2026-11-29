@@ -2,7 +2,7 @@
 # docs/01-architecture/network-design.md 참조
 module "vpc" {
   source  = "terraform-aws-modules/vpc/aws"
-  version = "~> 5.0"
+  version = "~> 6.0" # AWS provider 6 과 맞춤 (EKS 모듈 v21 이 provider >= 6 필요)
 
   name = "${var.name}-vpc"
   cidr = var.cidr

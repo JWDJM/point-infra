@@ -27,8 +27,8 @@
 | 모듈 | 상태 | 비고 |
 |---|---|---|
 | `bootstrap/aws`, `bootstrap/gcp` | ✅ | S3 / GCS state 버킷 |
-| `modules/aws/vpc` | ✅ | terraform-aws-modules/vpc `~> 5.0`. VPC Endpoint(ecr·sts·secretsmanager·logs)는 TODO |
-| `modules/aws/eks` | ✅ | terraform-aws-modules/eks `~> 20.0`. API 엔드포인트 public(허용 CIDR 제한 TODO) |
+| `modules/aws/vpc` | ✅ | terraform-aws-modules/vpc `~> 6.0` (AWS provider `~> 6.0`). VPC Endpoint(ecr·sts·secretsmanager·logs)는 TODO |
+| `modules/aws/eks` | ✅ | terraform-aws-modules/eks `~> 21.0` (#79). API 엔드포인트 public(허용 CIDR 제한 TODO) |
 | DB 모듈 | ✅ | `modules/aws/rds` — RDS for PostgreSQL 16 Multi-AZ, 파라미터 그룹(논리 복제·force_ssl·pg_cron·max_slot_wal_keep_size), sg-rds(EKS 노드 + Cloud SQL 대역 10.30.0.0/20), KMS, Secrets Manager 관리 비밀번호 (ADR-0013, 0020, #72). apply 전 |
 | `modules/aws/karpenter`, `elasticache`, `ecr` | 🟡 스텁 | `# TODO: 구현 예정` 만 있음 |
 | `modules/aws/edge` | 🟡 스텁 | 목표는 `modules/aws/waf` (ADR-0014, 0015 — CloudFront 미사용) |
