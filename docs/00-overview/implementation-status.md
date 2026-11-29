@@ -43,11 +43,11 @@
 | 트래픽 진입 | Gateway + HTTPRoute (`/api/events` → event-service, `/api/points/use` → point-command, `/api/points`·`/api/health` → point-query, `/api/system/{서비스}` → 각 서비스, `/api` → user-service, `/` → web — 경로 매칭만, HTTPRoute 는 sync-wave 2) | 🟡 `overlays/{aws,gcp-dr}/gateway.yaml` ✅ (HTTP 80 리스너, AWS: `LoadBalancerConfiguration`·`TargetGroupConfiguration`, GCP: `HealthCheckPolicy`). **적용 전 필요**: Terraform sg-alb(`point-main-alb`)·LBC Pod Identity IAM(#8 영역), GKE Gateway API 활성화(gke 모듈 스텁), `/` → web 은 #15 전까지 backend 없음. HTTPS 443 은 도메인·ACM 후 | ADR-0014 |
 | 프론트 | `k8s/base/web` (nginx 파드) | ❌ 없음 | ADR-0015 |
 | DB 초기화 | 서비스별 계정 생성 + 마이그레이션 | 🟡 계정: `scripts/db/app-roles.sql` (운영자 수동 실행, 자동화 없음) · 마이그레이션: `base/db-migration` Job (ArgoCD Sync hook, wave 0) ✅ · 평시 Cloud SQL 적용 경로 없음 (#64) | ADR-0013, 0024 |
-| 시크릿 | ExternalSecret `db-migration-db`·`user-service-db`·`point-command-db`·`point-query-db` (+ event-service 공개키) | ❌ 매니페스트 없음 (`platform/external-secrets/README.md` 에 키 목록만) | ADR-0010 |
-| event-service 시크릿 | `JWT_PUBLIC_KEY` 주입 | ❌ base deployment 에 `secretRef` 없음 → aws 프로필에서 **기동 실패** (공개키·JWKS URI 둘 다 없으면 예외) | — |
-| 앱 설정 | Redis 주소 등 | ❌ overlay ConfigMap 에 `REDIS_HOST` 없음 (기본값 localhost) — point-command(원장 반영 Stream)·event-service 둘 다 필요, elasticache 모듈 스텁이라 엔드포인트 없음. `REWARD_STREAM_ENABLED` 는 ✅ (point-command: aws=true, gcp-dr=false) | ADR-0019 |
-| 플랫폼 Application | LBC, ESO, KEDA, Karpenter, 모니터링 | 🟡 `argocd/aws/apps.yaml` 에 apps-aws·karpenter-nodepools·aws-load-balancer-controller(차트 3.6.3 + Gateway API CRD v1.6.0 + GatewayClass, `platform/gateway/aws`). ESO·KEDA·모니터링 TODO | ADR-0009, 0014 |
-| Sync Window | 이벤트 시간 배포 금지 | ✅ `argocd/aws/sync-window.yaml` | |
+| 시크릿 | ExternalSecret `db-migration-db`·`user-service-db`·`point-command-db`·`point-query-db`·`event-secrets` | ✅ `overlays/aws-<env>/external-secrets.yaml` (Secrets Manager `point-<env>/<서비스>`), `platform/external-secrets` ClusterSecretStore `aws-sm` (#82). gcp-dr 는 TODO | ADR-0010 |
+| event-service 시크릿 | `JWT_PUBLIC_KEY`·`ADMIN_API_TOKEN`·Redis 주입 | ✅ base deployment `secretRef: event-secrets` (#82) | — |
+| 앱 설정 | Redis 주소 등 | ✅ `REDIS_HOST`·`REDIS_PORT` 는 Secret(`point-command-db`, `event-secrets`) — 엔드포인트가 환경·재생성마다 달라 Git 에 두지 않는다. `REWARD_STREAM_ENABLED` (aws=true, gcp-dr=false), `AUTH_COOKIE_SECURE=false`(HTTPS 전) | ADR-0019 |
+| 플랫폼 Application | LBC, ESO, KEDA, Karpenter, 모니터링 | 🟡 `argocd/aws-<env>/apps.yaml`: apps-aws-<env>, karpenter(차트 1.15.3), karpenter-nodepools, aws-load-balancer-controller(3.6.3 + Gateway API CRD), external-secrets(2.15.0), keda(2.21.1) (#82). 모니터링 TODO(#19). ArgoCD 설치(argocd-bootstrap) 없음 | ADR-0009, 0014 |
+| Sync Window | 이벤트 시간 배포 금지 | ✅ `argocd/aws-prod/sync-window.yaml` (prod 만) | |
 | KEDA | Cron + CPU (event-service), Redis Stream pending (point-command) · point-query 는 HPA(CPU) | 🟡 event-service ScaledObject ✅, point-query HPA ✅, point-command Stream 트리거 ❌ (replicas 2 고정) | ADR-0002, 0019 |
 | maintenance (DR) | `/api/events/**` 503 | ✅ `base/maintenance` (nginx, LB 헬스체크용 `/healthz` 200) | ADR-0004 |
 | PDB / probe / non-root | 모든 Deployment 필수 | ✅ user-service·point-command·point-query·event-service base | AGENTS.md |

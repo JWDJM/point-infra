@@ -1,5 +1,5 @@
 # Gateway API (GKE Gateway Controller → Global External Application LB) — ADR-0014
-# 경로 규칙은 overlays/aws 와 같은 형태. 차이: GatewayClass, /api/events → maintenance (선택적 복구, ADR-0004)
+# 경로 규칙은 components/aws/gateway.yaml 과 같은 형태. 차이: GatewayClass, /api/events → maintenance (선택적 복구, ADR-0004)
 # GatewayClass gke-l7-global-external-managed 는 GKE 가 제공한다 (클러스터의 Gateway API 활성화 필요 — Terraform gke 모듈)
 apiVersion: gateway.networking.k8s.io/v1
 kind: Gateway

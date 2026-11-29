@@ -1,3 +1,4 @@
+# dev·prod 공통 (Kustomize Component, k8s/components/aws). 환경 값(ALB 이름·SG)은 overlays/aws-<env> 가 patch — ALB_NAME 은 자리표시자
 # Gateway API (AWS Load Balancer Controller → ALB) — ADR-0014
 # 경로 규칙(HTTPRoute)은 overlays/gcp-dr 와 같은 형태(클라우드 중립).
 # AWS 전용 값은 LoadBalancerConfiguration / TargetGroupConfiguration 에만 둔다.
@@ -7,9 +8,9 @@ kind: LoadBalancerConfiguration
 metadata:
   name: point-alb
 spec:
-  loadBalancerName: point-main-alb        # Terraform 이 이 이름으로 ALB 를 조회해 WAF 를 연결 (ADR-0014)
+  loadBalancerName: ALB_NAME              # overlays/aws-<env> 가 point-<env>-alb 로 patch. Terraform 이 이 이름으로 ALB 를 조회해 WAF 를 연결 (ADR-0014)
   scheme: internet-facing
-  securityGroups: [point-main-alb]        # Terraform 이 만드는 sg-alb (허용 CIDR = alb_ingress_cidrs, network-design §4)
+  securityGroups: [ALB_NAME]              # overlays/aws-<env> 가 patch. modules/aws/eks 가 만드는 sg-alb point-<env>-alb (허용 CIDR = alb_ingress_cidrs, network-design §4)
   manageBackendSecurityGroupRules: true   # ALB → 파드(노드 SG) 인바운드 규칙은 컨트롤러가 관리
 ---
 apiVersion: gateway.networking.k8s.io/v1

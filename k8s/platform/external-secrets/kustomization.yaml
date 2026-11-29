@@ -1,0 +1,4 @@
+# ClusterSecretStore (aws). ArgoCD Application external-secrets 의 두 번째 source
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources: [cluster-secret-store.yaml]

@@ -1,0 +1,39 @@
+# aws-dev (point-dev-eks). 공통은 components/aws, 여기에는 환경 차이만 (ADR-0023)
+# ArgoCD Application apps-aws-dev (k8s/argocd/aws-dev) 가 동기화한다
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: point
+resources:
+  - ../../base/db-migration   # Flyway Job (ArgoCD Sync hook, wave 0)
+  - ../../base/user-service    # 회원·인증 (ADR-0024)
+  - ../../base/point-command   # 포인트 쓰기 — 사용 + 보상 Stream 적립 (ADR-0024)
+  - ../../base/point-query     # 포인트 조회 (ADR-0024)
+  - ../../base/event-service
+  - external-secrets.yaml      # point-dev/<서비스> → *-db, event-secrets
+components:
+  - ../../components/aws
+patches:
+  - target: { kind: LoadBalancerConfiguration, name: point-alb }
+    patch: |-
+      - { op: replace, path: /spec/loadBalancerName, value: point-dev-alb }
+      - { op: replace, path: /spec/securityGroups/0, value: point-dev-alb }
+  # dev: org 값(최대 100, 수요일 40)은 dev NodePool event 상한 16 vCPU 를 넘는다 (event-service 1개 = CPU 1)
+  - target: { kind: ScaledObject, name: event-service }
+    patch: |-
+      - { op: replace, path: /spec/maxReplicaCount, value: 10 }
+      - { op: replace, path: /spec/triggers/0/metadata/desiredReplicas, value: "4" }
+  - target: { kind: HorizontalPodAutoscaler, name: point-query }
+    patch: |-
+      - { op: replace, path: /spec/maxReplicas, value: 4 }
+images:   # CI 가 태그를 자동 커밋 (옛 overlays/aws 의 값을 그대로 옮겼다 — 사람·AI 가 newTag 를 수정하지 않는다, bump 경로 변경은 #84)
+  - name: db-migration   # newTag 는 backend CI 봇이 추가한다 (직접 수정 금지)
+    newName: ACCOUNT_ID.dkr.ecr.ap-northeast-2.amazonaws.com/db-migration
+  - name: user-service   # newTag 는 backend CI 봇이 추가한다 (직접 수정 금지)
+    newName: ACCOUNT_ID.dkr.ecr.ap-northeast-2.amazonaws.com/user-service
+  - name: point-command   # newTag 는 backend CI 봇이 추가한다 (직접 수정 금지)
+    newName: ACCOUNT_ID.dkr.ecr.ap-northeast-2.amazonaws.com/point-command
+  - name: point-query   # newTag 는 backend CI 봇이 추가한다 (직접 수정 금지)
+    newName: ACCOUNT_ID.dkr.ecr.ap-northeast-2.amazonaws.com/point-query
+  - name: event-service
+    newName: ACCOUNT_ID.dkr.ecr.ap-northeast-2.amazonaws.com/event-service
+    newTag: "0.1.0"
