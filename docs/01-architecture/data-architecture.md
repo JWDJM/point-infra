@@ -33,10 +33,10 @@
 
 | 키 | 타입 | 내용 | Producer → Consumer | 보존 |
 |---|---|---|---|---|
-| `event:{id}:rewards` | Stream | 퀴즈 당첨 (당첨 건만) | event-service `claim_reward.lua` 가 판정과 같은 스크립트에서 `XADD` → core-service consumer group `point-ledger` | 7일 (`XTRIM MINID`) |
-| `attendance:{yyyyMMdd}:rewards` | Stream | 출석 보상 | 출석 스크립트가 `SETBIT` 와 같은 스크립트에서 `XADD` → core-service `point-ledger` | 7일 |
-| `reward:streams` | Set | 열린 퀴즈 Stream 이름 등록 (core-service 가 읽을 목록) | 이벤트 오픈 시 등록 | 이벤트 종료·보존 기간 후 정리 |
-| `reward:dlq` | Stream | 전달 횟수 초과(예: 5) 또는 비재시도 오류 건 | core-service → 운영자 재처리 | 처리 후 정리 |
+| `event:{id}:rewards` | Stream | 퀴즈 당첨 (당첨 건만) | event-service `claim_reward.lua` 가 판정과 같은 스크립트에서 `XADD` → point-command consumer group `point-ledger` (ADR-0024) | 7일 (`XTRIM MINID`) |
+| `attendance:{yyyyMMdd}:rewards` | Stream | 출석 보상 | 출석 스크립트가 `SETBIT` 와 같은 스크립트에서 `XADD` → point-command `point-ledger` | 7일 |
+| `reward:streams` | Set | 열린 퀴즈 Stream 이름 등록 (point-command 가 읽을 목록) | 이벤트 오픈 시 등록 | 이벤트 종료·보존 기간 후 정리 |
+| `reward:dlq` | Stream | 전달 횟수 초과(예: 5) 또는 비재시도 오류 건 | point-command → 운영자 재처리 | 처리 후 정리 |
 
 - 메시지 필드: `idempotencyKey`, `userId`, `eventId`, `amount`, `reason`, `occurredAt` (스키마 `point-backend/api/events/point.reward.requested.schema.json` 재사용)
 - 소비: `XREADGROUP` → 반영 성공 시 `XACK`. 반영이 멱등(`idempotency_key` UNIQUE)이라 at-least-once 로 충분하다.
