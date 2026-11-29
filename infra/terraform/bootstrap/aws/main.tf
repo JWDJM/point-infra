@@ -1,7 +1,7 @@
 # Terraform state 저장소 (aws-main 전용)
 terraform {
   required_version = ">= 1.10"
-  required_providers { aws = { source = "hashicorp/aws", version = "~> 5.0" } }
+  required_providers { aws = { source = "hashicorp/aws", version = "~> 6.0" } }
 }
 provider "aws" { region = "ap-northeast-2" }
 
