@@ -4,17 +4,21 @@
 
 | 환경 | 대역 | 용도 |
 |---|---|---|
-| AWS Main VPC | `10.10.0.0/16` | 운영 |
+| AWS Prod VPC (옛 Main) | `10.10.0.0/16` | 운영 (`envs/aws-prod`) |
+| AWS Dev VPC | `10.11.0.0/16` | 개발·검증 (`envs/aws-dev`, ADR-0023) |
 | GCP DR VPC | `10.20.0.0/16` | DR |
 | GKE Pod (secondary) | `10.24.0.0/14` | DR 파드 |
 | GKE Service (secondary) | `10.28.0.0/20` | DR 서비스 |
 | GCP Private Service Access (Cloud SQL) | `10.30.0.0/20` | Cloud SQL Private IP |
 | 로컬 / Docker | `172.16.0.0/12` | 개발 |
-| 예약 (향후 리전 확장) | `10.11.0.0/16` ~ `10.19.0.0/16` | - |
+| 예약 (향후 리전 확장) | `10.12.0.0/16` ~ `10.19.0.0/16` | - |
 
 > 이 표는 가장 먼저 확정하고 바꾸지 않는다. CIDR 변경은 VPC 재생성 = 사실상 전체 재구축.
+> 2026-11-29 KST: AWS Dev VPC `10.11.0.0/16` 추가 (ADR-0023, 예약 대역의 첫 번째). 기본 운영은 prod 만 GCP DR VPN 에 연결한다.
 
 ## 2. AWS 서브넷 (3 AZ: 2a / 2b / 2c)
+
+prod 기준. **dev 는 두 번째 자리만 11** (Public `10.11.0~2.0/24`, Private-App `10.11.32/64/96.0/19`, Private-Data `10.11.128~130.0/24`).
 
 | 계층 | AZ-a | AZ-b | AZ-c | 크기 | 배치 리소스 |
 |---|---|---|---|---|---|
@@ -46,7 +50,7 @@ AWS Customer GW x2 ──(Tunnel 3, 4)┘
 
 | SG | Inbound | From |
 |---|---|---|
-| sg-alb (`point-main-alb`) | 80 (도메인·ACM 후 443) | 허용 CIDR (`alb_ingress_cidrs`) |
+| sg-alb (`point-<env>-alb`) | 80 (도메인·ACM 후 443) | 허용 CIDR (`alb_ingress_cidrs`) |
 | sg-eks-node | 모든 포트 | sg-alb, 자기 자신 |
 | sg-rds | 5432 | sg-eks-node, GCP Cloud SQL 대역 `10.30.0.0/20` (논리 복제 구독, ADR-0020) |
 | sg-redis | 6379 | sg-eks-node |
