@@ -1,12 +1,12 @@
 # ADR-0024: core-service 를 user-service · point-command · point-query 로 분리 (ADR-0001 대체)
-- 상태: **Proposed**
+- 상태: **Accepted** (승인: 2026-11-29 KST, #75) — **DR 리허설 없이 승인** (#62 not planned). RTO ≤ 30분은 서비스 3개 기준으로 실측하지 않았다 (아래 "DR" 절)
 - 날짜: 2026-11-27 KST
 - 대체: ADR-0001 (모듈러 모놀리스 + 선택적 MSA)
 - 수정: ADR-0004 — "DR 시 core-service 만 복구" 를 "DR 시 user-service · point-command · point-query 복구" 로 읽는다 (본문 수정 없이 상태 줄에 용어 갱신만 추가, #35 선례)
-- 논의: #51, #53 (라우팅·운영 API 보정, Decision Lock 전환 중 표기)
+- 논의: #51, #53 (라우팅·운영 API 보정, Decision Lock 전환 중 표기), #75 (Accepted)
 - 진행 단계 (이 ADR 에서 쓰는 용어):
   1. **제안 승인** — 이 PR 이 리뷰 승인을 받아 머지된 상태 (상태는 Proposed 유지). 이때부터 구현 이슈를 만들고 작업을 시작할 수 있다.
-  2. **Accepted 전환** — 구현 완료 후 DR 리허설로 RTO ≤ 30분을 확인하고 결과를 기록한 뒤 별도 PR 로 상태를 바꾼다. ADR-0001/0004 상태와 Decision Lock 최종 문구도 이때 바꾼다. (제안 승인 직후 Decision Lock 에는 "ADR-0024 로 전환 중" 으로 표기해 구현 착수를 허용한다 — 공통 규칙 v1.6.0, #53)
+  2. **Accepted 전환** — 원래 계획은 구현 완료 후 DR 리허설로 RTO ≤ 30분을 확인하고 바꾸는 것이었다. **리허설은 하지 않기로 하고(#62) 구현 완료 시점에 승인했다 (#75).** ADR-0001/0004 상태와 Decision Lock 최종 문구도 이때 바꾼다. (제안 승인 직후 Decision Lock 에는 "ADR-0024 로 전환 중" 으로 표기해 구현 착수를 허용한다 — 공통 규칙 v1.6.0, #53)
 
 ## 맥락
 - 팀에서 core-service 를 기능 단위 서비스로 분리하기로 결정했다 (2026-11-27 KST, #51).
@@ -87,7 +87,7 @@
 - 복구 대상 "기능" 은 ADR-0004 와 같다 (자산조회는 미구현이라 제외). 배포 단위만 1개 → 3개(+ `db-migration` Job)로 늘어난다.
 - **DB 계정:** 논리 복제는 DB 계정(role)을 복제하지 않는다. Cloud SQL 에도 서비스별 계정을 NOLOGIN 으로 미리 만들고, 승격(`promote-cloudsql.sh`) 때 `app_rw` 대신 서비스 계정 모두를 LOGIN 으로 바꾼다. 비밀번호는 양쪽 Secret 에 같은 값.
 - DR 에서는 Redis 가 없으므로 point-command 의 적립 consumer 는 대기 상태가 된다 — ADR-0004 의 "이벤트 미반영 건은 Failback 후 재처리" 와 같다. consumer 가 Redis 연결 실패로 서비스 전체를 죽이지 않도록 구현한다 (readiness 에서 Redis 제외).
-- ArgoCD 가 병렬로 동기화하므로 RTO 증가는 제한적일 것으로 예상하나, **Accepted 전환 전에 DR 리허설로 재측정한다.**
+- ArgoCD 가 병렬로 동기화하므로 RTO 증가는 제한적일 것으로 예상한다. **⚠️ 리허설 없이 승인했으므로 서비스 3개 기준 RTO 는 미검증이다** — 실제 DR 환경을 구성하면 첫 드릴(dr-drill-plan)에서 측정하고 결과를 dr-strategy RTO 예산에 기록한다.
 - DR 경로에서 AWS 리소스 참조 금지(ADR-0010)는 새 서비스에도 그대로 적용한다 (이미지는 Artifact Registry 이중 푸시).
 
 ## 고려한 대안
@@ -117,5 +117,5 @@
 5. **point-command 분리** — 사용 API·Redis Stream consumer group 이관, 멱등키·음수 잔액 차단 재검증, DR 재정산 스크립트(`scripts/dr/*`) 재검증
 6. **core-service → user-service 정리** — 인증·JWKS·내 정보만 남기고 이름 변경. JWT 발급자(`JWT_ISSUER=point-core`)는 바꾸지 않는다 (event-service 등이 이 값으로 검증 — 바꾸면 기존 토큰 무효). event-service `JWT_JWK_SET_URI` 등 참조 갱신, 로컬 `vite.config.ts` proxy·Makefile 갱신
 7. **운영 API 경로 통일** — 4개 서비스 `/api/system/{서비스}/**` (event-service 포함), HTTPRoute(aws·gcp-dr), OpenAPI, 프론트 시스템 대시보드 (backend·frontend·infra 연계)
-8. **DR 리허설** — 3개 서비스 기준 RTO 재측정 → 결과 기록 후 Accepted 전환 PR
+8. ~~**DR 리허설** — 3개 서비스 기준 RTO 재측정~~ → 진행하지 않음 (#62 not planned). 첫 DR 드릴에서 측정
 9. **문서·규칙 동기화 (Accepted 전환 PR)** — Decision Lock "아키텍처"·"DR" 행의 "전환 중" 표기를 최종 문구로, ADR-0001 `Superseded by ADR-0024`, ADR-0004 용어 갱신, 공통 규칙 버전 업 + `make sync-ai-rules`, `01-architecture/hybrid-msa.md`·`api-spec.md`·DR 런북 갱신

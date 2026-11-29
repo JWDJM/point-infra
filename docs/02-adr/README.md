@@ -4,7 +4,7 @@
 
 | # | 제목 | 상태 |
 |---|---|---|
-| [0001](0001-modular-monolith-with-selective-msa.md) | 모듈러 모놀리스 + 선택적 MSA | Accepted |
+| [0001](0001-modular-monolith-with-selective-msa.md) | 모듈러 모놀리스 + 선택적 MSA | Superseded by ADR-0024 |
 | [0002](0002-eks-karpenter-over-lambda-asg.md) | 이벤트 확장에 EKS + Karpenter 채택 (Lambda, EC2 ASG 기각) | Accepted |
 | [0003](0003-multicloud-pilot-light-dr.md) | 멀티클라우드 Pilot Light DR (GCP) | Accepted |
 | [0004](0004-selective-recovery.md) | DR 시 선택적 복구 (모놀리스만) | Accepted |
@@ -27,7 +27,7 @@
 | [0021](0021-spring-boot-4-upgrade.md) | Spring Boot 3.5 → 4.1 업그레이드 | Accepted |
 | [0022](0022-eks-node-pool-split.md) | EKS 노드 풀을 system / general / event / monitoring 4개로 분리 | Proposed |
 | [0023](0023-terraform-env-split.md) | AWS Terraform 을 dev / prod 환경 × 계층별 state 로 분리, dev VPC `10.11.0.0/16` | Proposed |
-| [0024](0024-full-msa-split.md) | core-service 를 user-service · point-command · point-query 로 분리 (ADR-0001 대체) | Proposed |
+| [0024](0024-full-msa-split.md) | core-service 를 user-service · point-command · point-query 로 분리 (ADR-0001 대체) | Accepted |
 | [0025](0025-cloudsql-migration-via-vpn.md) | 평시 Cloud SQL 마이그레이션을 EKS db-migration Job 으로 HA VPN 경유 선적용 | Proposed |
 
 ## 템플릿
