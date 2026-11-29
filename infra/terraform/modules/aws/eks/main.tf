@@ -1,4 +1,4 @@
-# EKS: core(core-service) = Managed NodeGroup On-Demand / event = Karpenter Spot (modules/aws/karpenter)
+# EKS: core(user-service·point-command·point-query, ADR-0024) = Managed NodeGroup On-Demand / event = Karpenter Spot (modules/aws/karpenter)
 module "eks" {
   source  = "terraform-aws-modules/eks/aws"
   version = "~> 20.0"

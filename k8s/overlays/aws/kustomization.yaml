@@ -2,14 +2,14 @@ apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
   - ../../base/db-migration   # Flyway Job (ArgoCD Sync hook, wave 0)
-  - ../../base/core-service
+  - ../../base/user-service    # 회원·인증 (ADR-0024 — 옛 core-service)
   - ../../base/point-command   # 포인트 쓰기 — 사용 + 보상 Stream 적립 (ADR-0024)
   - ../../base/point-query     # 포인트 조회 (ADR-0024)
   - ../../base/event-service
   - gateway.yaml          # Gateway + HTTPRoute (ADR-0014)
 configMapGenerator:
-  - name: core-service-config   # REWARD_STREAM_ENABLED=false = core-service consumer 중지 — 보상 Stream 은 point-command 가 읽는다 (ADR-0024, #59)
-    literals: [SPRING_PROFILES_ACTIVE=aws, REWARD_STREAM_ENABLED=false, DR_MODE=false]
+  - name: user-service-config   # user-service 는 Redis 를 쓰지 않는다 (보상 Stream 은 point-command)
+    literals: [SPRING_PROFILES_ACTIVE=aws, DR_MODE=false]
   - name: db-migration-config   # aws 프로필 = db/migration 만 적용 (데모 시드 제외)
     literals: [SPRING_PROFILES_ACTIVE=aws]
   - name: point-command-config   # REWARD_STREAM_ENABLED=true = 보상 Stream consumer 활성 (ADR-0019). REDIS_HOST 는 elasticache 모듈 생성 후 추가
@@ -21,9 +21,8 @@ configMapGenerator:
 images:   # CI 가 태그를 자동 커밋
   - name: db-migration   # newTag 는 backend CI 봇이 추가한다 (직접 수정 금지)
     newName: ACCOUNT_ID.dkr.ecr.ap-northeast-2.amazonaws.com/db-migration
-  - name: core-service
-    newName: ACCOUNT_ID.dkr.ecr.ap-northeast-2.amazonaws.com/core-service
-    newTag: "0.1.0"
+  - name: user-service   # newTag 는 backend CI 봇이 추가한다 (직접 수정 금지)
+    newName: ACCOUNT_ID.dkr.ecr.ap-northeast-2.amazonaws.com/user-service
   - name: point-command   # newTag 는 backend CI 봇이 추가한다 (직접 수정 금지)
     newName: ACCOUNT_ID.dkr.ecr.ap-northeast-2.amazonaws.com/point-command
   - name: point-query   # newTag 는 backend CI 봇이 추가한다 (직접 수정 금지)

@@ -1,8 +1,10 @@
+# 회원·인증 서비스 (ADR-0024) — 가입·로그인·토큰·JWKS·내 정보. Redis 없음
+# DB: user_service 계정 (users 스키마 DML). db-migration Job(wave 0) 성공 후 배포
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: core-service
-  labels: { app: core-service }
+  name: user-service
+  labels: { app: user-service }
   annotations:
     argocd.argoproj.io/sync-wave: "1"   # db-migration Job(wave 0) 성공 후 배포 (ADR-0024)
 spec:
@@ -10,20 +12,20 @@ spec:
   strategy:
     rollingUpdate: { maxUnavailable: 0, maxSurge: 1 }
   selector:
-    matchLabels: { app: core-service }
+    matchLabels: { app: user-service }
   template:
     metadata:
-      labels: { app: core-service }
+      labels: { app: user-service }
     spec:
-      serviceAccountName: core-service
+      serviceAccountName: user-service
       securityContext: { runAsNonRoot: true, runAsUser: 10001 }
       containers:
-        - name: core-service
-          image: core-service:latest   # overlay 에서 레지스트리/태그 치환
+        - name: user-service
+          image: user-service:latest   # overlay 에서 레지스트리/태그 치환
           ports: [{ containerPort: 8080 }]
           envFrom:
-            - configMapRef: { name: core-service-config }
-            - secretRef: { name: core-service-db }      # External Secrets 가 생성
+            - configMapRef: { name: user-service-config }
+            - secretRef: { name: user-service-db }      # DB_URL·DB_USERNAME(user_service)·DB_PASSWORD·JWT_PRIVATE_KEY (External Secrets)
           resources:
             requests: { cpu: 500m, memory: 1Gi }
             limits: { memory: 1Gi }
@@ -38,21 +40,21 @@ spec:
 apiVersion: v1
 kind: Service
 metadata:
-  name: core-service
+  name: user-service
 spec:
-  selector: { app: core-service }
+  selector: { app: user-service }
   ports: [{ port: 80, targetPort: 8080 }]
 ---
 apiVersion: v1
 kind: ServiceAccount
 metadata:
-  name: core-service
+  name: user-service
 ---
 apiVersion: policy/v1
 kind: PodDisruptionBudget
 metadata:
-  name: core-service
+  name: user-service
 spec:
   minAvailable: 1
   selector:
-    matchLabels: { app: core-service }
+    matchLabels: { app: user-service }
