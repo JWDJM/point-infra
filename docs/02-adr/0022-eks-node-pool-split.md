@@ -1,5 +1,6 @@
 # ADR-0022: EKS 노드 풀을 system / general / event / monitoring 4개로 분리
-- 상태: **Proposed**
+- 상태: **Accepted** (승인: 2026-11-29 KST, #78 — 팀 합의)
+- 용어 갱신: 본문의 "core-service" 는 ADR-0024 이후 user-service · point-command · point-query 로 읽는다 (모두 general 풀)
 - 날짜: 2026-11-27 KST
 - 대체: 없음 (ADR-0002 의 "core = Managed NodeGroup On-Demand / event = Karpenter Spot" 을 세분화한다)
 - 관련: ADR-0002 (EKS + Karpenter), ADR-0009 (Terraform / ArgoCD 역할 분리), #19 (관측성 도구 선정)

@@ -1,5 +1,5 @@
 # ADR-0023: AWS Terraform 을 dev / prod 환경 × 계층별 state 로 분리하고 dev VPC 에 10.11.0.0/16 배정
-- 상태: **Proposed**
+- 상태: **Accepted** (승인: 2026-11-29 KST, #78 — 팀 합의)
 - 날짜: 2026-11-27 KST
 - 대체: 없음. 아래 두 문서의 확정 사항을 바꾼다
   - `04-infrastructure/terraform-guide.md` 1장(디렉터리 구조)·2장(State 전략)의 `envs/aws-main` 단일 환경
