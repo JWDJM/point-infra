@@ -12,11 +12,11 @@
 |---|---|---|
 | 애플리케이션 (point-backend) | ✅ 핵심 경로 | 회원가입·로그인(JWT + refresh token), 잔액·내역·사용, 출석, 퀴즈(즉시 지급, ADR-0018), 원장 반영 Redis Stream(Lua 판정 + `XADD`, consumer group·재시도·DLQ·7일 보존, ADR-0019), 운영 API. **서비스 분리(ADR-0024) ✅**: user-service·point-command·point-query + db-migration(Flyway Job)·libs/common, 서비스별 DB 계정·권한(원장은 INSERT 만). asset·cs·대기열·환불은 없음 |
 | 프론트엔드 (point-frontend) | ✅ 핵심 화면 | 로그인/가입, 홈, 이벤트, 결제, 내역, 관리자(이벤트 현황은 조회 전용) |
-| Terraform (AWS) | 🟡 | vpc, eks, DB 모듈(ADR-0006 기준 — RDS 로 교체 예정) 작성. karpenter·elasticache·ecr·edge 는 스텁, `argocd-bootstrap` 없음 |
+| Terraform (AWS) | 🟡 | vpc, eks, rds(RDS for PostgreSQL 16 Multi-AZ, ADR-0013 — 2026-11-29 KST 교체, #72) 작성. karpenter·elasticache·ecr·edge 는 스텁, `argocd-bootstrap` 없음 |
 | Terraform (GCP) | 🟡 | argocd-bootstrap 작성. network·cloudsql·gke·vpn 스텁 |
 | K8s / GitOps | 🟡 | base(user-service, point-command, point-query, event-service, db-migration Job, maintenance), overlays, argocd apps 일부 (sync retry). Gateway API(Gateway·HTTPRoute) 매니페스트 ✅, web·db-init·ExternalSecret 없음 |
 | CI/CD | 🟡 | backend·frontend `ci.yml`(테스트·빌드·Trivy), infra `terraform-plan.yml`(정적 검증). 이미지 push·태그 bump·apply·drift 는 TODO |
-| DR 복제 (`cdc/`) | ✅ 설정 SQL | 논리 복제 Publication(RDS)·Subscription(Cloud SQL) SQL (ADR-0020). 적용 자동화·sg-rds 규칙·RDS 파라미터(pg_cron, `max_slot_wal_keep_size`)는 없음 |
+| DR 복제 (`cdc/`) | ✅ 설정 SQL | 논리 복제 Publication(RDS)·Subscription(Cloud SQL) SQL (ADR-0020). 적용 자동화는 없음. sg-rds 규칙(Cloud SQL 대역)·RDS 파라미터(pg_cron, `max_slot_wal_keep_size`)는 `modules/aws/rds` ✅ (#72) |
 | DR 자동화 | 🟡 | `dr-failover.yml` 단계 골격, SQL 2종(시퀀스·지갑) 작성. 셸 스크립트 5종은 TODO |
 | 부하 테스트 | 🟡 | k6 S2·S3 만, **`X-User-Id` 헤더 기반이라 현재 JWT 인증과 맞지 않음** |
 | 관측성 | 🟡 | 앱이 `/actuator/prometheus` 노출. kube-prometheus-stack·Fluent Bit·대시보드·알람 없음 |
@@ -29,7 +29,7 @@
 | `bootstrap/aws`, `bootstrap/gcp` | ✅ | S3 / GCS state 버킷 |
 | `modules/aws/vpc` | ✅ | terraform-aws-modules/vpc `~> 5.0`. VPC Endpoint(ecr·sts·secretsmanager·logs)는 TODO |
 | `modules/aws/eks` | ✅ | terraform-aws-modules/eks `~> 20.0`. API 엔드포인트 public(허용 CIDR 제한 TODO) |
-| DB 모듈 (현재 스캐폴딩) | 🟡 | ADR-0006(Superseded) 기준 클러스터형 DB 모듈. ADR-0013 의 `modules/aws/rds` (RDS for PostgreSQL 16) 로 교체 예정 — AWS DB 영역은 #8 담당자가 개인 샌드박스에서 검증 중 ([infra/terraform/README](../../infra/terraform/README.md)) |
+| DB 모듈 | ✅ | `modules/aws/rds` — RDS for PostgreSQL 16 Multi-AZ, 파라미터 그룹(논리 복제·force_ssl·pg_cron·max_slot_wal_keep_size), sg-rds(EKS 노드 + Cloud SQL 대역 10.30.0.0/20), KMS, Secrets Manager 관리 비밀번호 (ADR-0013, 0020, #72). apply 전 |
 | `modules/aws/karpenter`, `elasticache`, `ecr` | 🟡 스텁 | `# TODO: 구현 예정` 만 있음 |
 | `modules/aws/edge` | 🟡 스텁 | 목표는 `modules/aws/waf` (ADR-0014, 0015 — CloudFront 미사용) |
 | `modules/aws/argocd-bootstrap` | ❌ | ADR-0009 (EKS 쪽 ArgoCD + root Application) |
