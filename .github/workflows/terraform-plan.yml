@@ -9,17 +9,46 @@ permissions:
   pull-requests: write
 
 jobs:
+  # 바뀐 경로의 root 만 plan 한다 (환경 × 계층 root 가 늘어서, ADR-0023)
+  #   modules/aws/** 가 바뀌면 AWS root 전체 (모듈은 여러 root 가 같이 쓴다), envs/<root>/** 는 그 root 만
+  #   modules/gcp/**, modules/shared/** 는 GCP root 전체
+  detect:
+    runs-on: ubuntu-latest
+    outputs:
+      roots: ${{ steps.roots.outputs.roots }}
+    steps:
+      - uses: actions/checkout@v7
+        with: { fetch-depth: 0 }
+      - id: roots
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          changed=$(git diff --name-only "$BASE" HEAD -- infra/terraform)
+          aws_roots=$(cd infra/terraform && ls -d global/aws/ecr envs/aws-*/*/ | sed 's#/$##')
+          gcp_roots="envs/gcp-dr-standby envs/gcp-dr-compute"
+          roots=""
+          if echo "$changed" | grep -q '^infra/terraform/modules/aws/'; then roots="$roots $aws_roots"; fi
+          if echo "$changed" | grep -qE '^infra/terraform/modules/(gcp|shared)/'; then roots="$roots $gcp_roots"; fi
+          for r in $aws_roots $gcp_roots; do
+            if echo "$changed" | grep -q "^infra/terraform/$r/"; then roots="$roots $r"; fi
+          done
+          json=$(printf '%s\n' $roots | sort -u | grep -v '^$' | jq -R . | jq -sc .)
+          echo "roots=${json:-[]}" >> "$GITHUB_OUTPUT"
+          echo "plan 대상: ${json:-[]}"
+
   plan:
+    needs: detect
+    if: needs.detect.outputs.roots != '[]'
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
-      matrix: { env: [aws-main, gcp-dr-standby, gcp-dr-compute] }
+      matrix: { root: "${{ fromJSON(needs.detect.outputs.roots) }}" }
     defaults:
-      run: { working-directory: "infra/terraform/envs/${{ matrix.env }}" }
+      run: { working-directory: "infra/terraform/${{ matrix.root }}" }
     steps:
       - uses: actions/checkout@v7
       - uses: hashicorp/setup-terraform@v4
-      - run: terraform fmt -check -recursive ../..
+      - run: terraform fmt -check -recursive ${{ github.workspace }}/infra/terraform
       - name: tflint
         uses: terraform-linters/setup-tflint@v6
       # 구현 전 스텁(TODO 로 남긴 module 호출 등) 때문에 생기는 미사용 선언 경고는 실패로 보지 않는다
@@ -30,7 +59,8 @@ jobs:
       # 클라우드 자격 증명 없이 가능한 정적 검증
       - run: terraform init -backend=false -input=false
       - run: terraform validate -no-color
-      # TODO: 클라우드 인증 (aws-main → AWS OIDC / gcp-* → GCP WIF) 구성 후 Variables 에 TF_PLAN_ENABLED=true
+      # TODO: 클라우드 인증 (aws-* → AWS OIDC / gcp-* → GCP WIF) 구성 후 Variables 에 TF_PLAN_ENABLED=true
+      #   remote state 를 읽는 계층(20-data, 30-cluster)은 아래 계층이 apply 된 뒤에만 plan 이 된다
       - name: terraform plan (원격 state)
         if: vars.TF_PLAN_ENABLED == 'true'
         run: |
