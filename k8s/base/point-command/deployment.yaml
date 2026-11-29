@@ -1,0 +1,63 @@
+# 포인트 쓰기 서비스 (ADR-0024) — 포인트 사용 + 보상 Stream 적립. 원장에 쓰는 곳은 여기뿐
+# DB: point_command 계정 (원장은 INSERT·SELECT 만). Redis: 보상 Stream 읽기 (consumer group point-ledger)
+# DR(gcp-dr)은 REWARD_STREAM_ENABLED=false — Redis 없이 기동, 사용 API 만 동작
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: point-command
+  labels: { app: point-command }
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"   # db-migration Job(wave 0) 성공 후 (ADR-0024)
+spec:
+  # 고정 2개 — consumer 확장 트리거(KEDA redis-streams)는 미정 (k8s/platform/keda/README.md, ADR-0019)
+  replicas: 2
+  strategy:
+    rollingUpdate: { maxUnavailable: 0, maxSurge: 1 }
+  selector:
+    matchLabels: { app: point-command }
+  template:
+    metadata:
+      labels: { app: point-command }
+    spec:
+      serviceAccountName: point-command
+      securityContext: { runAsNonRoot: true, runAsUser: 10001 }
+      # consumer 가 처리 중인 항목은 XACK 전이면 PEL 에 남아 다른 파드가 reclaim 한다 (min-idle 60s) — 종료 유예는 기본값
+      containers:
+        - name: point-command
+          image: point-command:latest   # overlay 에서 레지스트리/태그 치환
+          ports: [{ containerPort: 8082 }]
+          envFrom:
+            - configMapRef: { name: point-command-config }
+            - secretRef: { name: point-command-db }   # DB_URL·DB_USERNAME(point_command)·DB_PASSWORD·JWT_PUBLIC_KEY (External Secrets)
+          resources:
+            requests: { cpu: 250m, memory: 512Mi }
+            limits: { memory: 512Mi }
+          readinessProbe:   # readiness 그룹에 Redis 없음 → Redis 장애로 사용 API 트래픽이 끊기지 않는다
+            httpGet: { path: /actuator/health/readiness, port: 8082 }
+          livenessProbe:
+            httpGet: { path: /actuator/health/liveness, port: 8082 }
+            initialDelaySeconds: 60
+          lifecycle:
+            preStop: { exec: { command: ["sleep", "10"] } }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: point-command
+spec:
+  selector: { app: point-command }
+  ports: [{ port: 80, targetPort: 8082 }]
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: point-command
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: point-command
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels: { app: point-command }
