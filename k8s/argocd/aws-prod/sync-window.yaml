@@ -1,4 +1,4 @@
-# 이벤트 시간대 배포 금지 (매주 수요일 09:30~11:00 KST)
+# 이벤트 시간대 배포 금지 (매주 수요일 09:30~11:00 KST) — prod 만. dev 는 이벤트 리허설·검증을 위해 막지 않는다
 apiVersion: argoproj.io/v1alpha1
 kind: AppProject
 metadata:
@@ -13,5 +13,5 @@ spec:
       schedule: "30 9 * * 3"
       duration: 1h30m
       timeZone: Asia/Seoul
-      applications: ["apps-aws"]
+      applications: ["apps-aws-prod"]
       manualSync: false

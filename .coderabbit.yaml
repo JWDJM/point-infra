@@ -48,7 +48,7 @@ reviews:
 
     - path: "k8s/**"
       instructions: |
-        - k8s/base 에 환경 특정 값이 없어야 한다 (환경 차이는 overlays/{aws,gcp-dr})
+        - k8s/base 에 환경 특정 값이 없어야 한다 (환경 차이는 overlays/{aws-dev,aws-prod,gcp-dr}, AWS 공통은 components/aws)
         - overlays/gcp-dr 에 event-service 추가 금지 (ADR-0004)
         - images: newTag 를 사람이 직접 수정했는지 확인 (backend CI 봇의 태그 bump PR 만 허용)
         - Deployment 에 resources.requests, readiness/liveness probe, PDB, non-root securityContext 필수

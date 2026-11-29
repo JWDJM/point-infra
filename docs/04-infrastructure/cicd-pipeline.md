@@ -9,7 +9,7 @@
  merge ─▶ 이미지 빌드 → Trivy
         → ECR + Artifact Registry 이중 푸시
         → point-infra 에 "태그 bump PR" 자동 생성 ─▶ PR 리뷰·머지 ─▶ ArgoCD(EKS) 동기화
-                                                  (overlays/aws, overlays/gcp-dr)
+                                                  (overlays/aws-dev, overlays/aws-prod, overlays/gcp-dr)
 
  point-frontend
  ─────────────
@@ -49,9 +49,11 @@
 
 ```
 k8s/argocd/
-├── aws/          # EKS root → user-service·point-command·point-query·event-service (+ db-migration Job) + platform, 이벤트 시간 Sync Window
+├── aws-dev/      # EKS(point-dev-eks) root → apps-aws-dev(overlays/aws-dev) + karpenter·NodePool·LBC·ESO·KEDA (ADR-0023)
+├── aws-prod/     # EKS(point-prod-eks) root → apps-aws-prod(overlays/aws-prod) + 같은 플랫폼, 이벤트 시간 Sync Window
 └── gcp-dr/       # GKE root (Terraform argocd-bootstrap 이 등록) → user-service·point-command·point-query (+ db-migration Job) + maintenance
 ```
+- 컨트롤러 Helm values 는 `k8s/platform/<컨트롤러>/values*.yaml` 을 multi-source `$values` 로 참조한다 (환경 공통 + `values-aws-<env>.yaml`). 모두 system 노드그룹에 고정 (ADR-0022)
 - AWS: `user-service`, `point-command`, `point-query`, `event-service`, `web` 생성 + Gateway(ALB). DB 를 쓰는 서비스는 `db-migration` Job(sync-wave 0) 성공 후 wave 1
 - GCP-DR: `user-service`, `point-command`(Stream consumer 끔), `point-query`, `web` 생성 + `maintenance` (이벤트 경로 503) → **선택적 복구가 Git에 선언됨**
 
