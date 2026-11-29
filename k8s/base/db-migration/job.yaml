@@ -2,10 +2,10 @@
 #
 # ArgoCD Sync 단계 hook + sync-wave 로 순서를 잡는다 (PreSync 가 아님):
 #   wave 0 : Gateway·HTTPRoute·maintenance·event-service (DB 미사용) + 이 Job
-#   wave 1 : DB 를 쓰는 서비스 (core-service …) — 이 Job 이 성공해야 적용된다
+#   wave 1 : DB 를 쓰는 서비스 (user-service·point-command·point-query) — 이 Job 이 성공해야 적용된다
 # PreSync 로 두면 Job 이 실패하는 동안 같은 Application 의 모든 리소스(Gateway LB 생성 포함)가 멈춘다.
 # DR 에서는 Cloud SQL 승격(dr-runbook 7단계) 전까지 앱 계정이 NOLOGIN 이라 Job 이 실패하므로,
-# Gateway·점검 페이지는 먼저 뜨고, 승격 후 Job 재시도가 성공하면 core-service 가 배포된다.
+# Gateway·점검 페이지는 먼저 뜨고, 승격 후 Job 재시도가 성공하면 서비스들이 배포된다.
 apiVersion: batch/v1
 kind: Job
 metadata:

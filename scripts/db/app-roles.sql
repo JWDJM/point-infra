@@ -44,7 +44,12 @@ GRANT CREATE ON DATABASE point TO point_migrator;              -- Flyway 가 use
 GRANT USAGE, CREATE ON SCHEMA public TO point_migrator;        -- public.flyway_schema_history (PostgreSQL 15+ 는 public CREATE 가 기본으로 없다)
 
 -- 4. 기존 환경 이행: app_rw 가 만든 스키마·테이블을 point_migrator 가 바꿀 수 있게 (소유 계정의 멤버면 ALTER 가능)
---    app_rw 는 core-service 가 user-service 로 바뀔 때(#60) 제거하고, 그때 REASSIGN OWNED BY app_rw TO point_migrator
+--    user-service 배포가 user_service 계정을 쓰게 된 뒤(#60) 어떤 서비스도 app_rw 를 쓰지 않는다 → 운영자가 아래를 1회 실행해 정리한다.
+--    (RDS·Cloud SQL 각각, 관리 계정으로. 이 스크립트에는 넣지 않는다 — 되돌리기 어려운 작업이라 확인 후 수동 실행)
+--      REASSIGN OWNED BY app_rw TO point_migrator;   -- 스키마·테이블 소유권을 마이그레이션 계정으로
+--      DROP OWNED BY app_rw;                         -- 남은 권한 정리 (소유 객체는 위에서 넘겨 없음)
+--      DROP ROLE app_rw;
+--    afterMigrate.sql 의 app_rw 블록은 계정이 없으면 건너뛴다 (point-backend 에서 정리 후보)
 SELECT 'GRANT app_rw TO point_migrator'
 WHERE EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'app_rw')
 \gexec
