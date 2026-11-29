@@ -50,26 +50,26 @@ variable "admin_principal_arns" {
   default     = []
 }
 
-variable "core_instance_types" {
-  description = "core 노드그룹 인스턴스 타입"
+variable "system_instance_types" {
+  description = "system 노드그룹 인스턴스 타입 (컨트롤러 전용, ADR-0022)"
   type        = list(string)
-  default     = ["t3.large"]
+  default     = ["t3.medium"]
 }
 
-variable "core_min_size" {
-  description = "core 노드 최소 수"
+variable "system_min_size" {
+  description = "system 노드 최소 수 (한 대가 죽어도 컨트롤러가 남도록 2 이상)"
   type        = number
   default     = 2
 }
 
-variable "core_max_size" {
-  description = "core 노드 최대 수"
+variable "system_max_size" {
+  description = "system 노드 최대 수"
   type        = number
-  default     = 4
+  default     = 3
 }
 
-variable "core_desired_size" {
-  description = "core 노드 처음 수 (모듈이 이후 변경을 무시)"
+variable "system_desired_size" {
+  description = "system 노드 처음 수 (모듈이 이후 변경을 무시)"
   type        = number
   default     = 2
 }

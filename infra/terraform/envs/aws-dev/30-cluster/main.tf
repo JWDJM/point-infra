@@ -15,11 +15,12 @@ module "eks" {
   alb_ingress_cidrs    = var.alb_ingress_cidrs
   admin_principal_arns = var.admin_principal_arns
 
-  core_instance_types = ["t3.medium"]
-  core_min_size       = 2
-  core_max_size       = 3
-  core_desired_size   = 2
-  log_retention_days  = 7
+  # system 노드그룹 = 컨트롤러 전용 (ADR-0022). 앱 노드는 Karpenter NodePool (k8s/platform/karpenter)
+  system_instance_types = ["t3.medium"]
+  system_min_size       = 2
+  system_max_size       = 3
+  system_desired_size   = 2
+  log_retention_days    = 7
 
   # ESO 는 이 환경의 앱 비밀 칸만 읽는다 (dev ESO 는 prod 비밀을 못 읽는다)
   eso_secret_arns = values(local.data.app_secret_arns)

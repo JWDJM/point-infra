@@ -1,0 +1,14 @@
+# 모든 Karpenter NodePool(general, event, monitoring)이 같이 쓰는 노드 설정 (ADR-0022)
+# 클러스터 이름이 들어가는 값(role, discovery 태그)은 환경별 overlay 가 patch 한다 — base 의 CLUSTER_NAME 은 자리표시자
+apiVersion: karpenter.k8s.aws/v1
+kind: EC2NodeClass
+metadata:
+  name: default
+spec:
+  amiSelectorTerms:
+    - alias: al2023@latest   # latest 는 AMI 가 바뀔 때마다 노드가 교체된다 — 운영 안정화 단계에서 버전 고정 검토
+  role: KarpenterNodeRole-CLUSTER_NAME   # modules/aws/karpenter 출력 node_iam_role_name
+  subnetSelectorTerms:
+    - tags: { karpenter.sh/discovery: CLUSTER_NAME }   # modules/aws/vpc 의 Private-App 서브넷 태그
+  securityGroupSelectorTerms:
+    - tags: { karpenter.sh/discovery: CLUSTER_NAME }   # modules/aws/eks 의 노드 SG 태그

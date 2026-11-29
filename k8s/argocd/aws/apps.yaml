@@ -31,7 +31,7 @@ spec:
   source:
     repoURL: https://github.com/ZZGG2/point-infra.git
     targetRevision: main
-    path: k8s/platform/karpenter
+    path: k8s/platform/karpenter/overlays/aws-prod   # NodePool 3개 + EC2NodeClass (ADR-0022). 환경별 Application 분리는 #82
   destination:
     server: https://kubernetes.default.svc
   syncPolicy:
@@ -61,6 +61,10 @@ spec:
           serviceAccount:
             create: true
             name: aws-load-balancer-controller   # Terraform 의 EKS Pod Identity association 과 같은 이름이어야 한다
+          # 컨트롤러는 system 노드그룹에만 (ADR-0022). values 파일(k8s/platform/aws-lbc)로 옮기는 것은 #82
+          nodeSelector: { workload: system }
+          tolerations:
+            - { key: CriticalAddonsOnly, operator: Exists }
     - repoURL: https://github.com/ZZGG2/point-infra.git   # TODO(#7): 기준 리포 결정 후 변경
       targetRevision: main
       path: k8s/platform/gateway/aws

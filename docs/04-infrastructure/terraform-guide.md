@@ -12,7 +12,7 @@ infra/terraform/
 ├── modules/
 │   ├── aws/
 │   │   ├── vpc/          # 3-tier subnet, NAT, S3 Gateway Endpoint (Interface Endpoint 는 필요 시)
-│   │   ├── eks/          # 클러스터, Managed NodeGroup(AL2023), 애드온, Access Entry, Pod Identity(LBC·ESO), sg-alb
+│   │   ├── eks/          # 클러스터, system Managed NodeGroup(AL2023, taint CriticalAddonsOnly — ADR-0022), 애드온, Access Entry, Pod Identity(LBC·ESO), sg-alb
 │   │   ├── karpenter/    # IAM(Pod Identity), 노드 역할, SQS(Interruption)·EventBridge — Helm 은 ArgoCD
 │   │   ├── rds/          # PostgreSQL 16 Multi-AZ, 파라미터 그룹(logical replication, force_ssl, pg_cron, max_slot_wal_keep_size), KMS, sg-rds
 │   │   ├── elasticache/  # Valkey replication group, sg-redis(규칙 없음)
@@ -69,7 +69,8 @@ infra/terraform/
 | RDS | `db.t4g.micro`, 단일 AZ, 백업 1일, 삭제 보호 끔 | `db.t4g.medium`, Multi-AZ, 백업 7일, 삭제 보호 + 최종 스냅샷 |
 | ElastiCache | 1노드 | 2노드 Multi-AZ |
 | Secrets Manager 복구 기간 | 0일 (즉시 재생성) | 7일 |
-| core 노드 / 로그 보관 | t3.medium 2~3 / 7일 | t3.large 2~4 / 30일 |
+| system 노드(컨트롤러 전용) / 로그 보관 | t3.medium 2~3 / 7일 | t3.medium 2~4 / 30일 |
+| Karpenter NodePool 상한 general / event / monitoring | 8 / 16 / 4 vCPU | 32 / 400 / 16 vCPU |
 
 ## 3. 환경 분리 이유 — 왜 GCP를 standby / compute 둘로 나눴나
 

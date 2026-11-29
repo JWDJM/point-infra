@@ -1,0 +1,38 @@
+# 모니터링 NodePool (ADR-0022): On-Demand. 모니터링 스택(#19)이 생기기 전에는 노드 0대
+# 모니터링 파드에 넣을 것: nodeSelector { workload: monitoring } + toleration workload=monitoring:NoSchedule
+apiVersion: karpenter.sh/v1
+kind: NodePool
+metadata:
+  name: monitoring
+spec:
+  template:
+    metadata:
+      labels: { workload: monitoring }
+    spec:
+      taints:
+        - { key: workload, value: monitoring, effect: NoSchedule }
+      nodeClassRef:
+        group: karpenter.k8s.aws
+        kind: EC2NodeClass
+        name: default
+      requirements:
+        - key: karpenter.sh/capacity-type
+          operator: In
+          values: ["on-demand"]   # 장애 때 모니터링이 같이 죽으면 원인을 볼 수 없다
+        - key: karpenter.k8s.aws/instance-category
+          operator: In
+          values: ["m", "r"]      # 메모리 위주 (Prometheus TSDB)
+        - key: karpenter.k8s.aws/instance-generation
+          operator: Gt
+          values: ["5"]
+        - key: karpenter.k8s.aws/instance-size
+          operator: In
+          values: ["large", "xlarge"]
+        - key: kubernetes.io/arch
+          operator: In
+          values: ["amd64"]
+  limits:
+    cpu: "16"   # 운영 값. dev 는 overlays/aws-dev 에서 줄인다
+  disruption:
+    consolidationPolicy: WhenEmpty   # EBS PVC 는 AZ 에 묶인다 → 덜 쓴다고 옮기지 않고 비었을 때만 회수
+    consolidateAfter: 10m

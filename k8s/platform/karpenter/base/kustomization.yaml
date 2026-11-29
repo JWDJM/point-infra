@@ -1,0 +1,8 @@
+# Karpenter NodePool 3개 + EC2NodeClass (ADR-0022). 환경 값은 overlays/aws-{dev,prod}
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ec2nodeclass.yaml
+  - nodepool-general.yaml
+  - nodepool-event.yaml
+  - nodepool-monitoring.yaml

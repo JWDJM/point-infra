@@ -1,0 +1,5 @@
+# aws-prod: modules/aws/karpenter 가 이름을 고정한다 (큐 Karpenter-<cluster>)
+settings:
+  clusterName: point-prod-eks
+  interruptionQueue: Karpenter-point-prod-eks
+replicas: 2   # prod: HA (차트 기본값)

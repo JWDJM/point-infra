@@ -1,4 +1,5 @@
-# 이벤트 전용 NodePool: Spot 우선, 다양한 인스턴스, 빈 노드 즉시 회수
+# 이벤트 전용 NodePool (ADR-0022): Spot 우선, 다양한 인스턴스, 빈 노드 1분 뒤 회수
+# event-service 만 뜬다 (taint + base/event-service 의 nodeSelector·toleration). limits.cpu 는 환경별 overlay
 apiVersion: karpenter.sh/v1
 kind: NodePool
 metadata:
@@ -24,24 +25,14 @@ spec:
         - key: karpenter.k8s.aws/instance-generation
           operator: Gt
           values: ["5"]
+        - key: karpenter.k8s.aws/instance-size
+          operator: In
+          values: ["large", "xlarge", "2xlarge"]
         - key: kubernetes.io/arch
           operator: In
           values: ["amd64"]
   limits:
-    cpu: "400"
+    cpu: "400"   # 운영 값. dev 는 overlays/aws-dev 에서 줄인다
   disruption:
     consolidationPolicy: WhenEmptyOrUnderutilized
     consolidateAfter: 1m
----
-apiVersion: karpenter.k8s.aws/v1
-kind: EC2NodeClass
-metadata:
-  name: default
-spec:
-  amiSelectorTerms:
-    - alias: al2023@latest
-  role: KarpenterNodeRole-point-main-eks   # modules/aws/karpenter 출력
-  subnetSelectorTerms:
-    - tags: { karpenter.sh/discovery: point-main-eks }
-  securityGroupSelectorTerms:
-    - tags: { karpenter.sh/discovery: point-main-eks }
