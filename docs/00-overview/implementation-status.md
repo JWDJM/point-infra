@@ -4,16 +4,17 @@
 > 다른 문서는 **목표 설계(ADR)** 기준으로 쓰여 있다. 이 문서는 "그중 무엇이 실제 코드로 있는가"만 기록한다.
 > 문서와 코드가 다르면 ADR 이 우선이다 (AGENTS.md §6) — 아래 ❌/🟡 는 "문서를 고칠 곳"이 아니라 **구현할 곳**이다.
 > 상태: ✅ 구현 · 🟡 일부/스텁 · ❌ 없음
+> **2026-11-29 KST 부분 갱신 (ADR-0024 서비스 분리):** 아래 행 중 서비스 이름·경로·계정이 나오는 곳만 고쳤다 (point-infra `main` 2919d9b · point-backend `main` #31 머지 후). 나머지는 위 기준 시점 그대로다.
 
 ## 1. 한눈에 보기
 
 | 영역 | 상태 | 요약 |
 |---|---|---|
-| 애플리케이션 (point-backend) | ✅ 핵심 경로 | 회원가입·로그인(JWT + refresh token), 잔액·내역·사용, 출석, 퀴즈(즉시 지급, ADR-0018), 원장 반영 Redis Stream(Lua 판정 + `XADD`, consumer group·재시도·DLQ·7일 보존, ADR-0019), 운영 API. asset·cs·대기열·환불은 없음 |
+| 애플리케이션 (point-backend) | ✅ 핵심 경로 | 회원가입·로그인(JWT + refresh token), 잔액·내역·사용, 출석, 퀴즈(즉시 지급, ADR-0018), 원장 반영 Redis Stream(Lua 판정 + `XADD`, consumer group·재시도·DLQ·7일 보존, ADR-0019), 운영 API. **서비스 분리(ADR-0024) ✅**: user-service·point-command·point-query + db-migration(Flyway Job)·libs/common, 서비스별 DB 계정·권한(원장은 INSERT 만). asset·cs·대기열·환불은 없음 |
 | 프론트엔드 (point-frontend) | ✅ 핵심 화면 | 로그인/가입, 홈, 이벤트, 결제, 내역, 관리자(이벤트 현황은 조회 전용) |
 | Terraform (AWS) | 🟡 | vpc, eks, DB 모듈(ADR-0006 기준 — RDS 로 교체 예정) 작성. karpenter·elasticache·ecr·edge 는 스텁, `argocd-bootstrap` 없음 |
 | Terraform (GCP) | 🟡 | argocd-bootstrap 작성. network·cloudsql·gke·vpn 스텁 |
-| K8s / GitOps | 🟡 | base(core-service, event-service, maintenance), overlays, argocd apps 일부. Gateway API(Gateway·HTTPRoute) 매니페스트 ✅, web·db-init·ExternalSecret 없음 |
+| K8s / GitOps | 🟡 | base(user-service, point-command, point-query, event-service, db-migration Job, maintenance), overlays, argocd apps 일부 (sync retry). Gateway API(Gateway·HTTPRoute) 매니페스트 ✅, web·db-init·ExternalSecret 없음 |
 | CI/CD | 🟡 | backend·frontend `ci.yml`(테스트·빌드·Trivy), infra `terraform-plan.yml`(정적 검증). 이미지 push·태그 bump·apply·drift 는 TODO |
 | DR 복제 (`cdc/`) | ✅ 설정 SQL | 논리 복제 Publication(RDS)·Subscription(Cloud SQL) SQL (ADR-0020). 적용 자동화·sg-rds 규칙·RDS 파라미터(pg_cron, `max_slot_wal_keep_size`)는 없음 |
 | DR 자동화 | 🟡 | `dr-failover.yml` 단계 골격, SQL 2종(시퀀스·지갑) 작성. 셸 스크립트 5종은 TODO |
@@ -39,17 +40,17 @@
 ### 2.2 K8s / GitOps (`k8s/`)
 | 항목 | 설계 | 현재 | 근거 |
 |---|---|---|---|
-| 트래픽 진입 | Gateway + HTTPRoute (`/api/events` → event-service, `/api` → core-service, `/` → web) | 🟡 `overlays/{aws,gcp-dr}/gateway.yaml` ✅ (HTTP 80 리스너, AWS: `LoadBalancerConfiguration`·`TargetGroupConfiguration`, GCP: `HealthCheckPolicy`). **적용 전 필요**: Terraform sg-alb(`point-main-alb`)·LBC Pod Identity IAM(#8 영역), GKE Gateway API 활성화(gke 모듈 스텁), `/` → web 은 #15 전까지 backend 없음. HTTPS 443 은 도메인·ACM 후 | ADR-0014 |
+| 트래픽 진입 | Gateway + HTTPRoute (`/api/events` → event-service, `/api/points/use` → point-command, `/api/points`·`/api/health` → point-query, `/api/system/{서비스}` → 각 서비스, `/api` → user-service, `/` → web — 경로 매칭만, HTTPRoute 는 sync-wave 2) | 🟡 `overlays/{aws,gcp-dr}/gateway.yaml` ✅ (HTTP 80 리스너, AWS: `LoadBalancerConfiguration`·`TargetGroupConfiguration`, GCP: `HealthCheckPolicy`). **적용 전 필요**: Terraform sg-alb(`point-main-alb`)·LBC Pod Identity IAM(#8 영역), GKE Gateway API 활성화(gke 모듈 스텁), `/` → web 은 #15 전까지 backend 없음. HTTPS 443 은 도메인·ACM 후 | ADR-0014 |
 | 프론트 | `k8s/base/web` (nginx 파드) | ❌ 없음 | ADR-0015 |
-| DB 초기화 | `overlays/aws/db-init.yaml` (`app_rw` 생성 Sync Job) | ❌ 없음 | ADR-0013 |
-| 시크릿 | ExternalSecret `core-service-db` (+ event-service 공개키) | ❌ 매니페스트 없음 (`platform/external-secrets/README.md` 에 키 목록만) | ADR-0010 |
+| DB 초기화 | 서비스별 계정 생성 + 마이그레이션 | 🟡 계정: `scripts/db/app-roles.sql` (운영자 수동 실행, 자동화 없음) · 마이그레이션: `base/db-migration` Job (ArgoCD Sync hook, wave 0) ✅ · 평시 Cloud SQL 적용 경로 없음 (#64) | ADR-0013, 0024 |
+| 시크릿 | ExternalSecret `db-migration-db`·`user-service-db`·`point-command-db`·`point-query-db` (+ event-service 공개키) | ❌ 매니페스트 없음 (`platform/external-secrets/README.md` 에 키 목록만) | ADR-0010 |
 | event-service 시크릿 | `JWT_PUBLIC_KEY` 주입 | ❌ base deployment 에 `secretRef` 없음 → aws 프로필에서 **기동 실패** (공개키·JWKS URI 둘 다 없으면 예외) | — |
-| 앱 설정 | Redis 주소 등 | ❌ overlay ConfigMap 에 `REDIS_HOST` 없음 (기본값 localhost) — core-service(원장 반영 Stream)·event-service 둘 다 필요, elasticache 모듈 스텁이라 엔드포인트 없음. `REWARD_STREAM_ENABLED` 는 ✅ (aws=true, gcp-dr=false) | ADR-0019 |
+| 앱 설정 | Redis 주소 등 | ❌ overlay ConfigMap 에 `REDIS_HOST` 없음 (기본값 localhost) — point-command(원장 반영 Stream)·event-service 둘 다 필요, elasticache 모듈 스텁이라 엔드포인트 없음. `REWARD_STREAM_ENABLED` 는 ✅ (point-command: aws=true, gcp-dr=false) | ADR-0019 |
 | 플랫폼 Application | LBC, ESO, KEDA, Karpenter, 모니터링 | 🟡 `argocd/aws/apps.yaml` 에 apps-aws·karpenter-nodepools·aws-load-balancer-controller(차트 3.6.3 + Gateway API CRD v1.6.0 + GatewayClass, `platform/gateway/aws`). ESO·KEDA·모니터링 TODO | ADR-0009, 0014 |
 | Sync Window | 이벤트 시간 배포 금지 | ✅ `argocd/aws/sync-window.yaml` | |
-| KEDA | Cron + CPU (event-service), Redis Stream pending (core-service) | 🟡 event-service ScaledObject ✅, core-service Stream 트리거 ❌ | ADR-0002, 0019 |
+| KEDA | Cron + CPU (event-service), Redis Stream pending (point-command) · point-query 는 HPA(CPU) | 🟡 event-service ScaledObject ✅, point-query HPA ✅, point-command Stream 트리거 ❌ (replicas 2 고정) | ADR-0002, 0019 |
 | maintenance (DR) | `/api/events/**` 503 | ✅ `base/maintenance` (nginx, LB 헬스체크용 `/healthz` 200) | ADR-0004 |
-| PDB / probe / non-root | 모든 Deployment 필수 | ✅ core-service·event-service base | AGENTS.md |
+| PDB / probe / non-root | 모든 Deployment 필수 | ✅ user-service·point-command·point-query·event-service base | AGENTS.md |
 
 ### 2.3 CI/CD (`.github/workflows`, 각 레포)
 | 워크플로 | 상태 | 비고 |
@@ -78,7 +79,7 @@
 | asset / cs | — | `GET /api/assets`, `GET /api/cs/notices` (프론트 폴더도 비어 있음) |
 | 이벤트 | `attendance`, `{id}/answers` | `GET /api/events/active`, 대기열 `{id}/queue`, `{id}/queue/me` |
 | 이벤트 운영 | 생성 `POST /api/events/admin/{id}`(`X-Admin-Token`), 현황 `{id}/status`, local 전용 `{id}/open` | 시작 시각 예약 생성 Job, 관리자 역할(JWT role) |
-| 운영·헬스 | `/api/system/{info,whoami,ledger}`, `/api/events/system/{info,whoami}`, `/api/health`, actuator | |
+| 운영·헬스 | `/api/system/{user,point-command,point-query,event}/{info,whoami}`, `/api/system/point-query/ledger`, `/api/health`(point-query), actuator | |
 
 ### 3.2 데이터·도메인
 | 항목 | 상태 | 비고 |
@@ -119,8 +120,8 @@ point-infra 밖의 검증 환경에서 실제로 구축하며 확인한 것. 이
 |---|---|
 | `app_rw` 권한 | Flyway 가 `app_rw` 로 스키마·테이블을 만든다 → `GRANT CONNECT, CREATE ON DATABASE` 와 함께 **PostgreSQL 15+ 는 `GRANT USAGE, CREATE ON SCHEMA public`** 도 필요 (없으면 `permission denied for schema public`) |
 | db-init Job SQL | K8s 는 `command`/`args` 의 `$$` 를 `$` 로 바꾼다 → `DO $$` 대신 `DO $do$ ... $do$` |
-| db-init 를 ArgoCD hook 으로 | PreSync Job 이 읽는 Secret 을 만드는 ExternalSecret 도 PreSync hook 이어야 한다 (일반 리소스는 hook 뒤에 생성 → 교착) |
-| event-service 인증 | `JWT_PUBLIC_KEY` 가 `JWT_JWK_SET_URI` 보다 우선. 공개키는 core-service 개인키(PKCS#8)와 같은 쌍 |
+| db-init 를 ArgoCD hook 으로 | PreSync Job 이 읽는 Secret 을 만드는 ExternalSecret 도 PreSync hook 이어야 한다 (일반 리소스는 hook 뒤에 생성 → 교착). **`db-migration` Job(Sync hook, wave 0)도 같다** — ExternalSecret `db-migration-db` 를 만들 때 sync-wave `-1` 로 둔다 (같은 wave 면 Secret 이 없어 Job 이 재시도하다 늦어진다) |
+| 서비스 JWT 검증 | `JWT_PUBLIC_KEY` 가 `JWT_JWK_SET_URI` 보다 우선. 공개키는 user-service 개인키(PKCS#8)와 같은 쌍 (point-command·point-query·event-service 공통) |
 | local 프로필 오버라이드 | `application-local.yml` 의 고정값이 `${ENV}` 자리표시자를 이긴다 → 속성 직접 지정 환경변수(하이픈 제거 — 예: `app.auth.cookie-secure` → `APP_AUTH_COOKIESECURE`) 사용 |
 | Karpenter IAM | 컨트롤러 정책이 관리형 정책 한도(6,144자)를 넘음 → EKS 모듈 karpenter 서브모듈 `enable_inline_policy = true` |
 | 노드 SG | EKS 모듈 기본 노드 간 허용은 1025-65535 + 53 → 컨테이너 포트는 1025 이상 사용 |

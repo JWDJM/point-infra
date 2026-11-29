@@ -4,11 +4,11 @@
 
 | 저장소 | 엔진 | 용도 | DR 복제 |
 |---|---|---|---|
-| RDS for PostgreSQL | 16.x (Multi-AZ) | core-service 전 도메인 (Source of Truth) | ✅ 핵심 테이블만 |
+| RDS for PostgreSQL | 16.x (Multi-AZ) | user-service·point-command·point-query (서비스별 계정·스키마 권한, ADR-0024) (Source of Truth) | ✅ 핵심 테이블만 |
 | ElastiCache | Valkey 7.2, Primary + Replica, **Multi-AZ + 자동 장애 조치 필수** (Cluster mode 비활성) | 이벤트 대기열, 중복 방지, 카운터, **당첨·출석 보상 Stream (원장 반영 버퍼, ADR-0019)** | ❌ (DR 시 이벤트 닫음. 미반영 Stream 항목은 Failback 후 반영) |
 | S3 | - | 로그 아카이브, 백업 | 선택 (Cross-cloud 불필요) |
 
-## 2. 스키마 개요 (core-service)
+## 2. 스키마 개요 (users → user-service, point → point-command 소유·point-query 조회)
 
 | 스키마/테이블 | 설명 | DR 복제 |
 |---|---|---|

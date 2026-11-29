@@ -73,4 +73,4 @@ COMMIT;
 |---|---|---|
 | 내역 (`GET /api/points/history`) | 최근 20건 (`ORDER BY created_at DESC, id DESC`), 인덱스 `(user_id, created_at DESC)` | 커서 `(created_at, id)` keyset 페이지네이션, 기간·유형 필터 (OFFSET 미사용) |
 | 일자별 적립·사용 | 없음 | 일자 경계는 **KST** (`created_at AT TIME ZONE 'Asia/Seoul'`, `created_at` 은 UTC 저장). 전체 통계는 일별 집계 테이블을 전날분 멱등 재계산(UPSERT) |
-| 운영 집계 | `GET /api/system/ledger`: 지갑 수·잔액 합·source×type 누적 합계·최근 활동 | |
+| 운영 집계 | `GET /api/system/point-query/ledger` (point-query): 지갑 수·잔액 합·source×type 누적 합계·최근 활동 | |

@@ -12,27 +12,51 @@ Base: `https://api.<domain>` · 인증: `Authorization: Bearer <access token>` �
 | refresh token | 256bit 랜덤 | 14일 (`JWT_REFRESH_TTL`) | HttpOnly 쿠키 `point_refresh` (`Path=/api/auth`, `SameSite=Strict`, Secure=`AUTH_COOKIE_SECURE`). DB 에는 SHA-256 해시만 |
 
 - refresh 는 **한 번 쓰면 폐기하고 새로 발급**(rotation) → 탈취된 토큰은 한 번만 유효. 로그아웃 시 폐기.
-- event-service 는 core-service 를 호출하지 않고 공개키(`JWT_PUBLIC_KEY`, 없으면 `JWT_JWK_SET_URI`)로 자체 검증 (hybrid-msa §4).
+- JWT 는 user-service 만 발급한다. point-command·point-query·event-service 는 user-service 를 호출하지 않고 공개키(`JWT_PUBLIC_KEY`, 없으면 `JWT_JWK_SET_URI`)로 자체 검증 (hybrid-msa §4). 발급자 `iss=point-core` 는 서비스 이름과 무관하게 유지
 - `refresh_token` 테이블은 CDC 복제 대상이 아니다 → DR 전환 후에는 다시 로그인 (access token 은 양쪽 같은 서명 키면 유효).
 
-## core-service
+> 서비스 구성 (ADR-0024): **user-service** · **point-command** · **point-query** · event-service. 경로는 HTTPRoute 경로 매칭으로 나뉜다 (메서드 매칭 없음 — GKE 미지원).
 
-| Method | Path | 설명 | 도메인 | 상태 |
-|---|---|---|---|---|
-| POST | `/api/auth/signup` | 회원가입 → 바로 로그인 (access 본문 + refresh 쿠키) | user | ✅ |
-| POST | `/api/auth/login` | 로그인 (JWT 발급 + refresh 쿠키) | user | ✅ |
-| POST | `/api/auth/refresh` | refresh 쿠키로 access 재발급 + refresh 교체 | user | ✅ |
-| POST | `/api/auth/logout` | refresh 폐기 + 쿠키 삭제 | user | ✅ |
-| GET | `/api/auth/jwks.json` | 서명 공개키 (JWKS) | user | ✅ |
-| GET | `/api/users/me` | 내 정보 | user | ✅ |
-| GET | `/api/assets` | 연동 자산 목록 (Mock 마이데이터) | asset | ❌ |
-| GET | `/api/points/balance` | 포인트 잔액 | point | ✅ |
-| GET | `/api/points/history` | 포인트 거래 내역 — **현재 최근 20건 고정** | point | ✅ |
-| GET | `/api/points/history?cursor=` | 커서 페이지네이션 (`(created_at, id)` keyset) · 기간/유형 필터 | point | ❌ |
-| POST | `/api/points/use` | 포인트 사용 (헤더 `Idempotency-Key` 필수, 사용자별로 범위 구분 `use:{userId}:{key}`) · 잔액 부족 409 | point | ✅ |
-| POST | `/api/points/refunds` | 환불 요청 | point | ❌ |
-| GET | `/api/cs/notices` | 공지 목록 | cs | ❌ |
-| GET | `/api/health` | 앱 헬스 (화면 점검 감지용) | common | ✅ |
+## user-service
+
+| Method | Path | 설명 | 상태 |
+|---|---|---|---|
+| POST | `/api/auth/signup` | 회원가입 → 바로 로그인 (access 본문 + refresh 쿠키) | ✅ |
+| POST | `/api/auth/login` | 로그인 (JWT 발급 + refresh 쿠키) | ✅ |
+| POST | `/api/auth/refresh` | refresh 쿠키로 access 재발급 + refresh 교체 | ✅ |
+| POST | `/api/auth/logout` | refresh 폐기 + 쿠키 삭제 | ✅ |
+| GET | `/api/auth/jwks.json` | 서명 공개키 (JWKS) | ✅ |
+| GET | `/api/users/me` | 내 정보 | ✅ |
+
+## point-command (원장 쓰기)
+
+| Method | Path | 설명 | 상태 |
+|---|---|---|---|
+| POST | `/api/points/use` | 포인트 사용 (헤더 `Idempotency-Key` 필수, 사용자별로 범위 구분 `use:{userId}:{key}`) · 잔액 부족 409 | ✅ |
+| — | 보상 Stream consumer | 출석·퀴즈 보상 적립 (아래 "보상 Stream") | ✅ |
+
+- 쓰기 API 를 추가하면 HTTPRoute 에 경로 규칙도 추가한다. 조회 경로(`/api/points/**` → point-query)와 접두어가 겹치지 않게 (ADR-0024 원칙 8).
+
+## point-query (조회 전용)
+
+| Method | Path | 설명 | 상태 |
+|---|---|---|---|
+| GET | `/api/points/balance` | 포인트 잔액 | ✅ |
+| GET | `/api/points/history` | 포인트 거래 내역 — **현재 최근 20건 고정** | ✅ |
+| GET | `/api/points/history?cursor=` | 커서 페이지네이션 (`(created_at, id)` keyset) · 기간/유형 필터 | ❌ |
+| GET | `/api/health` | 서비스 이용 가능 여부 (화면 점검 감지용) | ✅ |
+
+- `point_query` 계정(SELECT 만) + read-only 커넥션으로 Primary 를 읽는다 (사용 직후 잔액이 바로 보인다).
+
+## 미구현 — 서비스 미정
+
+ADR-0024 는 구현된 기능만 분리했다. 아래는 구현할 때 어느 서비스에 둘지 정한다.
+
+| Method | Path | 설명 | 상태 |
+|---|---|---|---|
+| GET | `/api/assets` | 연동 자산 목록 (Mock 마이데이터) | ❌ |
+| POST | `/api/points/refunds` | 환불 요청 (쓰기 → point-command 후보) | ❌ |
+| GET | `/api/cs/notices` | 공지 목록 | ❌ |
 
 ## event-service
 
@@ -58,13 +82,16 @@ Base: `https://api.<domain>` · 인증: `Authorization: Bearer <access token>` �
 
 읽기 전용. 구성요소가 죽어 있어도 200 으로 응답하고 각 `status`(UP/DOWN/DISABLED) 로 구분한다. 끄려면 `OPS_API_ENABLED=false`.
 
+경로 형식은 모든 서비스가 **`/api/system/{서비스}/**`** (ADR-0024).
+
 | 서비스 | Method | Path | 설명 |
 |---|---|---|---|
-| core-service | GET | `/api/system/info` | 응답 Pod·프로필·DR 모드, PostgreSQL(버전·접속 노드·`pg_is_in_recovery`·`dr_heartbeat` 경과), Redis Stream(consumer group `point-ledger` 의 pending 수·DLQ 길이) |
-| core-service | GET | `/api/system/whoami` | 응답 Pod 정보만 (부하 분산 확인용) |
-| core-service | GET | `/api/system/ledger?recent=` | 원장 집계(지갑 수·잔액 합·출처별 합계) + 전체 사용자 최근 활동 |
-| event-service | GET | `/api/events/system/info` | 응답 Pod, Redis(버전·role·PING·등록된 보상 Stream 수 `rewardStreams`). DR 모드에서는 503 `EVENT_MAINTENANCE` |
-| event-service | GET | `/api/events/system/whoami` | 응답 Pod 정보만 |
+| user-service | GET | `/api/system/user/info` | 응답 Pod·프로필·DR 모드, PostgreSQL(버전·접속 노드·`pg_is_in_recovery`·`dr_heartbeat` 경과) |
+| point-command | GET | `/api/system/point-command/info` | 위 + Redis Stream(consumer group `point-ledger` 의 pending 수·DLQ 길이) |
+| point-query | GET | `/api/system/point-query/info` | 응답 Pod·PostgreSQL |
+| point-query | GET | `/api/system/point-query/ledger?recent=` | 원장 집계(지갑 수·잔액 합·출처별 합계) + 전체 사용자 최근 활동 |
+| event-service | GET | `/api/system/event/info` | 응답 Pod, Redis(버전·role·PING·등록된 보상 Stream 수 `rewardStreams`). DR 모드에서는 Gateway 가 maintenance 로 보내 503 `EVENT_MAINTENANCE` |
+| (각 서비스) | GET | `/api/system/{user,point-command,point-query,event}/whoami` | 응답 Pod 정보만 (부하 분산 확인용) |
 
 ## 관리자 (admin)
 
@@ -97,5 +124,5 @@ Stream 항목의 필드. 스키마는 `point.reward.requested` 그대로 쓴다 
 | `reason` | `QUIZ_REWARD`, `ATTENDANCE_REWARD` → 둘 다 원장에 즉시 멱등 반영 (ADR-0018). 로그·대사 구분용 |
 | `idempotencyKey` | `{eventId}:{userId}` — 출석은 `eventId = attendance-{yyyyMMdd}` |
 | Stream | 퀴즈 `event:{id}:rewards`, 출석 `attendance:{yyyyMMdd}:rewards`. event-service Lua 가 판정과 같은 스크립트에서 `XADD` |
-| Consumer group | `point-ledger` (core-service). 반영 성공 시 `XACK` |
+| Consumer group | `point-ledger` (point-command). 반영 성공 시 `XACK` |
 - 소비 실패: PEL 에 남은 항목을 min-idle 후 `XPENDING` + `XCLAIM` 으로 재시도, 전달 횟수 한도(예: 5) 초과 또는 비재시도 오류면 `reward:dlq` Stream 으로 이동

@@ -49,16 +49,16 @@
 
 ```
 k8s/argocd/
-├── aws/          # EKS root → core-service + event-service + platform, 이벤트 시간 Sync Window
-└── gcp-dr/       # GKE root (Terraform argocd-bootstrap 이 등록) → core-service + maintenance
+├── aws/          # EKS root → user-service·point-command·point-query·event-service (+ db-migration Job) + platform, 이벤트 시간 Sync Window
+└── gcp-dr/       # GKE root (Terraform argocd-bootstrap 이 등록) → user-service·point-command·point-query (+ db-migration Job) + maintenance
 ```
-- AWS: `core-service`, `event-service`, `web` 생성 + Gateway(ALB)
-- GCP-DR: `core-service`, `web` 생성 + `maintenance` (이벤트 경로 503) → **선택적 복구가 Git에 선언됨**
+- AWS: `user-service`, `point-command`, `point-query`, `event-service`, `web` 생성 + Gateway(ALB). DB 를 쓰는 서비스는 `db-migration` Job(sync-wave 0) 성공 후 wave 1
+- GCP-DR: `user-service`, `point-command`(Stream consumer 끔), `point-query`, `web` 생성 + `maintenance` (이벤트 경로 503) → **선택적 복구가 Git에 선언됨**
 
 ## 5. 배포 전략
 
 | 서비스 | 전략 | 이유 |
 |---|---|---|
-| core-service | Rolling Update (maxUnavailable 0) | 단순, 무중단 |
+| user-service·point-command·point-query | Rolling Update (maxUnavailable 0) | 단순, 무중단 |
 | event-service | Rolling Update + **이벤트 시간대 배포 금지 (Sync Window)** | 피크 중 변경 리스크 제거 |
 | (확장) | Argo Rollouts Canary | Phase 6 선택 과제 |
