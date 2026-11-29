@@ -1,10 +1,10 @@
-# 3-Tier VPC: Public / Private-App(/19, EKS) / Private-Data
-# docs/01-architecture/network-design.md 참조
+# 3-Tier VPC: Public / Private-App(/19, EKS) / Private-Data — docs/01-architecture/network-design.md
+# 대역은 환경별 (prod 10.10.0.0/16, dev 10.11.0.0/16 — ADR-0023). envs/aws-<env>/10-network 에서 넘긴다
 module "vpc" {
   source  = "terraform-aws-modules/vpc/aws"
   version = "~> 6.0" # AWS provider 6 과 맞춤 (EKS 모듈 v21 이 provider >= 6 필요)
 
-  name = "${var.name}-vpc"
+  name = "${var.name}-vpc" # LBC 가 이 Name 태그로 VPC 를 찾는다 (k8s/platform/aws-lbc values vpcTags)
   cidr = var.cidr
   azs  = var.azs
 
@@ -13,18 +13,30 @@ module "vpc" {
   database_subnets = var.data_subnets
 
   enable_nat_gateway     = true
-  single_nat_gateway     = var.single_nat_gateway # 학습 환경 true (FinOps), 운영 false
+  single_nat_gateway     = var.single_nat_gateway # dev true (FinOps), prod false
   one_nat_gateway_per_az = !var.single_nat_gateway
 
   create_database_subnet_group = true
-  enable_dns_hostnames         = true
+  # Data 서브넷 전용 라우트 테이블 (0.0.0.0/0 없음 → DB 계층 인터넷 격리).
+  # 없으면 모듈이 Data 서브넷을 App 라우트 테이블에 붙여 NAT 경로가 생긴다
+  create_database_subnet_route_table = true
+  enable_dns_hostnames               = true
 
   public_subnet_tags = { "kubernetes.io/role/elb" = 1 }
   private_subnet_tags = {
     "kubernetes.io/role/internal-elb" = 1
-    "karpenter.sh/discovery"          = var.cluster_name
+    "karpenter.sh/discovery"          = var.cluster_name # Karpenter 가 노드를 둘 서브넷
   }
   tags = var.tags
 }
 
-# TODO: VPC Endpoints (S3 GW, ecr.api, ecr.dkr, sts, secretsmanager, logs)
+# S3 Gateway 엔드포인트 (무료): 노드 → S3(ECR 이미지 레이어 등) 트래픽이 NAT 를 거치지 않는다
+resource "aws_vpc_endpoint" "s3" {
+  vpc_id            = module.vpc.vpc_id
+  service_name      = "com.amazonaws.${var.region}.s3"
+  vpc_endpoint_type = "Gateway"
+  route_table_ids   = concat(module.vpc.private_route_table_ids, module.vpc.database_route_table_ids)
+  tags              = merge(var.tags, { Name = "${var.name}-s3-gw" })
+}
+
+# Interface 엔드포인트(ecr.api, ecr.dkr, sts, secretsmanager, logs)는 시간당 과금 → 트래픽·망분리 요구가 생기면 추가 (network-design §3)

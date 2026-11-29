@@ -1,0 +1,36 @@
+# 30-cluster 가 읽는 값 + 운영자가 비밀값을 넣을 때 쓰는 값. 비밀값 자체는 없다
+
+output "rds_endpoint" {
+  description = "RDS 호스트 (DB_URL)"
+  value       = module.rds.endpoint
+}
+
+output "rds_security_group_id" {
+  description = "sg-rds"
+  value       = module.rds.security_group_id
+}
+
+output "rds_master_secret_arn" {
+  description = "RDS 관리 마스터 비밀 ARN (값은 state 에 없음)"
+  value       = module.rds.master_secret_arn
+}
+
+output "redis_primary_endpoint" {
+  description = "Redis primary (REDIS_HOST)"
+  value       = module.redis.primary_endpoint
+}
+
+output "redis_security_group_id" {
+  description = "sg-redis"
+  value       = module.redis.security_group_id
+}
+
+output "app_secret_arns" {
+  description = "앱 비밀 칸 ARN"
+  value       = module.app_secrets.arns
+}
+
+output "app_secret_names" {
+  description = "앱 비밀 칸 이름"
+  value       = module.app_secrets.names
+}

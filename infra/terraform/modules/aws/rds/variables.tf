@@ -14,7 +14,7 @@ variable "db_subnet_group" {
 }
 
 variable "allowed_security_group_ids" {
-  description = "5432 접속을 허용할 보안 그룹 (EKS 노드)"
+  description = "5432 접속을 허용할 보안 그룹. 계층 분리 구조(ADR-0023)에서는 [] 로 두고 cluster 계층이 노드 SG 규칙을 추가한다"
   type        = list(string)
 }
 
@@ -27,7 +27,7 @@ variable "replication_source_cidrs" {
 variable "engine_version" {
   description = "PostgreSQL 버전 (16.x 고정 — ADR-0013, Decision Lock)"
   type        = string
-  default     = "16.4"
+  default     = "16.16" # 16.4 는 더 이상 제공되지 않는다 (2026-11-29 KST ap-northeast-2 기준 16.11~16.16)
 }
 
 variable "instance_class" {
