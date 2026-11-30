@@ -1,0 +1,13 @@
+# External Secrets Operator Helm values — 3개 Deployment 모두 system 노드그룹에 (ADR-0022)
+# SA external-secrets/external-secrets 는 modules/aws/eks 의 Pod Identity association 과 같아야 한다 (차트 기본값)
+nodeSelector: { workload: system }
+tolerations:
+  - { key: CriticalAddonsOnly, operator: Exists }
+webhook:
+  nodeSelector: { workload: system }
+  tolerations:
+    - { key: CriticalAddonsOnly, operator: Exists }
+certController:
+  nodeSelector: { workload: system }
+  tolerations:
+    - { key: CriticalAddonsOnly, operator: Exists }

@@ -45,7 +45,7 @@
 | VPC Endpoint | ECR/S3 트래픽 | NAT 처리 비용 절감 |
 | NAT Gateway 1개 (학습 환경) | Public subnet 1곳 | NAT 고정비 절감 (가용성 트레이드오프 문서화) |
 | Graviton (ARM) | user·point 서비스 노드 | 동일 성능 대비 비용 절감 (멀티아키 이미지 필요) |
-| 학습 기간 destroy | aws-main 비작업 시간 | 실습 비용 최소화 |
+| 학습 기간 destroy | `aws-dev/30-cluster` 비작업 시간 (VPC·DB 는 남김) | 실습 비용 최소화 |
 | Kafka(MSK) 제거 | 원장 반영 → Redis Stream (ADR-0019), DR 복제 → PostgreSQL 논리 복제 (ADR-0020) | MSK 브로커·MSK Connect 고정비 제거 |
 
 ## 4. 태깅 정책 (비용 배분)

@@ -89,8 +89,9 @@ point-infra/
 ├── infra/terraform/
 │   ├── bootstrap/           # State 저장소 (S3 / GCS)
 │   ├── modules/{aws,gcp,shared}/
-│   └── envs/{aws-main, gcp-dr-standby, gcp-dr-compute}/
-├── k8s/{base, overlays/{aws,gcp-dr}, platform, argocd}/
+│   ├── global/aws/ecr/
+│   └── envs/{aws-dev,aws-prod}/{10-network,20-data,30-cluster}/, envs/{gcp-dr-standby,gcp-dr-compute}/
+├── k8s/{base, components/aws, overlays/{aws-dev,aws-prod,gcp-dr}, platform, argocd/{aws-dev,aws-prod,gcp-dr}}/
 ├── cdc/                     # DR 논리 복제 SQL (RDS Publication / Cloud SQL Subscription)
 ├── load-test/k6/
 ├── scripts/                 # dr/, setup-github.sh, sync-ai-rules.sh

@@ -225,7 +225,7 @@ Terraform, K8s 매니페스트(GitOps 원천), DR 복제 SQL(`cdc/`, 논리 복�
 - **동일 `envs/<env>` 디렉터리를 두 명이 동시에 작업하지 않는다.** 착수 전 이슈에 `env:<이름>` 라벨 + 담당자 지정으로 선점.
 
 ## Kubernetes / GitOps
-- 구조: `k8s/base` (환경 공통) → `k8s/overlays/{aws,gcp-dr}` (환경 차이만). base에 환경 특정 값 금지.
+- 구조: `k8s/base` (환경 공통) → `k8s/components/aws` (AWS dev·prod 공통, Kustomize Component) → `k8s/overlays/{aws-dev,aws-prod,gcp-dr}` (환경 차이만, ADR-0023). base·component 에 환경 특정 값 금지.
 - **`overlays/gcp-dr`에 event-service를 추가하지 않는다** (선택적 복구, ADR-0004).
 - 이미지 태그(`images:` newTag)는 **사람·AI가 직접 수정하지 않는다.** backend CI 봇의 태그 bump PR만 허용.
 - 모든 Deployment: resources.requests, readiness/liveness probe, PDB, non-root securityContext 필수.

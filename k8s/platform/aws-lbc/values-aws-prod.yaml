@@ -1,0 +1,3 @@
+# aws-prod: 클러스터 이름과 VPC (vpcId 대신 Name 태그로 조회 — 노드 IMDS hop limit 때문에 자동 탐지 불가)
+clusterName: point-prod-eks   # envs/aws-prod local.cluster_name
+vpcTags: { Name: point-prod-vpc }

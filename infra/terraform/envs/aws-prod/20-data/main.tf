@@ -1,0 +1,48 @@
+# prod: 운영 — Multi-AZ, 삭제 보호, 백업 (ADR-0013, 0019)
+# SG 는 인바운드 규칙 없이 만든다 → 30-cluster 가 "노드 SG → 5432 / 6379" 를 추가 (30 을 지우면 DB 가 다시 닫힌다)
+module "rds" {
+  source                     = "../../../modules/aws/rds" # RDS for PostgreSQL 16 (ADR-0013)
+  name                       = local.name
+  vpc_id                     = data.terraform_remote_state.network.outputs.vpc_id
+  db_subnet_group            = data.terraform_remote_state.network.outputs.database_subnet_group
+  allowed_security_group_ids = [] # 30-cluster 가 노드 SG 규칙을 추가
+  # replication_source_cidrs 기본값 = GCP Cloud SQL 대역 10.30.0.0/20 (논리 복제 구독, ADR-0020)
+
+  engine_version           = "16.16"
+  instance_class           = "db.t4g.medium"
+  multi_az                 = true
+  allocated_storage_gb     = 50
+  max_allocated_storage_gb = 200
+  backup_retention_days    = 7
+  deletion_protection      = true
+  tags                     = local.tags
+}
+
+module "redis" {
+  source     = "../../../modules/aws/elasticache" # Valkey — 이벤트 판정 + 보상 Stream (ADR-0007, 0019)
+  name       = local.name
+  vpc_id     = data.terraform_remote_state.network.outputs.vpc_id
+  subnet_ids = data.terraform_remote_state.network.outputs.data_subnet_ids
+
+  node_type               = "cache.t4g.small"
+  num_cache_clusters      = 2
+  multi_az                = true
+  snapshot_retention_days = 1
+  apply_immediately       = false
+  tags                    = local.tags
+}
+
+# 키 구성은 k8s/platform/external-secrets/README.md
+module "app_secrets" {
+  source = "../../../modules/aws/app-secrets"
+  name   = local.name
+  secrets = {
+    db-migration  = "db-migration Job - point_migrator DB credentials"
+    user-service  = "user-service - user_service DB credentials, JWT private key"
+    point-command = "point-command - point_command DB credentials, JWT public key, Redis endpoint"
+    point-query   = "point-query - point_query DB credentials, JWT public key"
+    event-service = "event-service - JWT public key, admin API token, Redis endpoint"
+  }
+  recovery_window_days = 7
+  tags                 = local.tags
+}

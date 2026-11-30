@@ -1,0 +1,4 @@
+# KEDA Helm values — operator·metrics-apiserver·admission webhook 모두 system 노드그룹에 (최상위 값이 전 컴포넌트에 적용, ADR-0022)
+nodeSelector: { workload: system }
+tolerations:
+  - { key: CriticalAddonsOnly, operator: Exists }

@@ -1,0 +1,10 @@
+# Karpenter 컨트롤러 Helm values — 환경 공통 (차트 1.15.3, K8s 1.37)
+# Karpenter 는 자기가 만든 노드에 뜨면 안 된다 → system 관리형 노드그룹에 고정 (ADR-0022)
+# toleration CriticalAddonsOnly 는 차트 기본값
+nodeSelector:
+  kubernetes.io/os: linux
+  workload: system
+controller:
+  resources:
+    requests: { cpu: 250m, memory: 512Mi }
+    limits: { memory: 512Mi }

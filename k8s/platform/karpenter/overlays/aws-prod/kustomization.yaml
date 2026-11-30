@@ -1,0 +1,12 @@
+# Karpenter NodePool·EC2NodeClass — aws-prod (point-prod-eks)
+# prod: limits 는 base 값 (운영)
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../../base
+patches:
+  - target: { kind: EC2NodeClass, name: default }
+    patch: |-
+      - { op: replace, path: /spec/role, value: KarpenterNodeRole-point-prod-eks }
+      - { op: replace, path: /spec/subnetSelectorTerms/0/tags/karpenter.sh~1discovery, value: point-prod-eks }
+      - { op: replace, path: /spec/securityGroupSelectorTerms/0/tags/karpenter.sh~1discovery, value: point-prod-eks }

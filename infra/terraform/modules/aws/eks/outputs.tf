@@ -1,4 +1,34 @@
-output "cluster_name" { value = module.eks.cluster_name }
-output "cluster_endpoint" { value = module.eks.cluster_endpoint }
-output "cluster_certificate_authority_data" { value = module.eks.cluster_certificate_authority_data }
-output "node_security_group_id" { value = module.eks.node_security_group_id }
+output "cluster_name" {
+  description = "EKS 클러스터 이름"
+  value       = module.eks.cluster_name
+}
+
+output "cluster_endpoint" {
+  description = "EKS API 주소"
+  value       = module.eks.cluster_endpoint
+}
+
+output "cluster_certificate_authority_data" {
+  description = "EKS CA (base64, 공개 인증서)"
+  value       = module.eks.cluster_certificate_authority_data
+}
+
+output "node_security_group_id" {
+  description = "노드 SG (RDS·Redis 인바운드 규칙의 출처)"
+  value       = module.eks.node_security_group_id
+}
+
+output "alb_security_group_id" {
+  description = "sg-alb (point-<env>-alb)"
+  value       = aws_security_group.alb.id
+}
+
+output "aws_lbc_role_arn" {
+  description = "LB Controller IAM 역할"
+  value       = aws_iam_role.aws_lbc.arn
+}
+
+output "eso_role_arn" {
+  description = "External Secrets IAM 역할"
+  value       = aws_iam_role.eso.arn
+}

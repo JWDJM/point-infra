@@ -1,0 +1,18 @@
+# AWS 환경 공통 (dev·prod overlay 가 함께 쓰는 Kustomize Component, ADR-0023)
+# 환경 차이(ALB 이름, 비밀 이름 접두사, 이미지 태그, KEDA·HPA 상한)는 overlays/aws-<env> 에만 둔다
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+resources:
+  - gateway.yaml          # Gateway + HTTPRoute + TargetGroupConfiguration (ADR-0014)
+configMapGenerator:
+  - name: user-service-config   # user-service 는 Redis 를 쓰지 않는다 (보상 Stream 은 point-command)
+    # AUTH_COOKIE_SECURE=false: ALB 가 HTTP 만이라 Secure 쿠키는 브라우저가 저장하지 않는다 → 도메인·ACM(443) 후 true (기본값)로 되돌린다
+    literals: [SPRING_PROFILES_ACTIVE=aws, DR_MODE=false, AUTH_COOKIE_SECURE=false]
+  - name: db-migration-config   # aws 프로필 = db/migration 만 적용 (데모 시드 제외)
+    literals: [SPRING_PROFILES_ACTIVE=aws]
+  - name: point-command-config   # REWARD_STREAM_ENABLED=true = 보상 Stream consumer 활성 (ADR-0019). REDIS_HOST·PORT 는 Secret point-command-db
+    literals: [SPRING_PROFILES_ACTIVE=aws, REWARD_STREAM_ENABLED=true, DR_MODE=false]
+  - name: point-query-config
+    literals: [SPRING_PROFILES_ACTIVE=aws, DR_MODE=false]
+  - name: event-config   # REDIS_HOST·PORT, JWT_PUBLIC_KEY, ADMIN_API_TOKEN 은 Secret event-secrets
+    literals: [SPRING_PROFILES_ACTIVE=aws]

@@ -11,11 +11,12 @@ infra/terraform/
 │   └── gcp/              # GCS state 버킷 (AWS 비의존)
 ├── modules/
 │   ├── aws/
-│   │   ├── vpc/          # 3-tier subnet, NAT, VPC Endpoints
-│   │   ├── eks/          # 클러스터, Managed NodeGroup(AL2023), Pod Identity, 애드온
-│   │   ├── karpenter/    # IAM, SQS(Interruption), Helm
+│   │   ├── vpc/          # 3-tier subnet, NAT, S3 Gateway Endpoint (Interface Endpoint 는 필요 시)
+│   │   ├── eks/          # 클러스터, system Managed NodeGroup(AL2023, taint CriticalAddonsOnly — ADR-0022), 애드온, Access Entry, Pod Identity(LBC·ESO), sg-alb
+│   │   ├── karpenter/    # IAM(Pod Identity), 노드 역할, SQS(Interruption)·EventBridge — Helm 은 ArgoCD
 │   │   ├── rds/          # PostgreSQL 16 Multi-AZ, 파라미터 그룹(logical replication, force_ssl, pg_cron, max_slot_wal_keep_size), KMS, sg-rds
-│   │   ├── elasticache/
+│   │   ├── elasticache/  # Valkey replication group, sg-redis(규칙 없음)
+│   │   ├── app-secrets/  # Secrets Manager 빈 칸 (값은 Terraform 밖에서)
 │   │   ├── ecr/          # db-migration, user-service, point-command, point-query, event-service, web
 │   │   ├── waf/          # 리전 WAF + Gateway ALB 연결  ※ 현재 스캐폴딩: edge/
 │   │   └── argocd-bootstrap/  # ArgoCD + Application 등록 (LB Controller·External Secrets·KEDA·앱)  ※ 구현 예정
@@ -26,8 +27,14 @@ infra/terraform/
 │   │   └── argocd-bootstrap/  # helm_release + root Application
 │   └── shared/
 │       └── vpn/          # AWS VPN ↔ GCP HA VPN (양쪽 provider 사용)
+├── global/
+│   └── aws/ecr/          # ECR (dev·prod 공용) — state: S3 aws/global/ecr
 └── envs/
-    ├── aws-main/         # state: S3
+    ├── aws-dev/          # 개발·검증 (ADR-0023) — 계층별 root, state: S3 aws/dev/<계층>
+    │   ├── 10-network/   #   vpc
+    │   ├── 20-data/      #   rds, elasticache, app-secrets
+    │   └── 30-cluster/   #   eks, karpenter, 노드 SG → RDS·Redis 규칙
+    ├── aws-prod/         # 운영 (옛 aws-main) — 같은 구조, 값만 다름
     ├── gcp-dr-standby/   # state: GCS (상시)
     └── gcp-dr-compute/   # state: GCS (장애 시 apply, 복구 후 destroy)
 ```
@@ -36,12 +43,34 @@ infra/terraform/
 
 | 환경 | Backend | 이유 |
 |---|---|---|
-| `aws-main` | S3 (`use_lockfile = true`, Terraform 1.10+ 네이티브 락) | 표준 |
+| `aws-dev/*`, `aws-prod/*`, `global/aws/ecr` | S3 (`use_lockfile = true`, Terraform 1.10+ 네이티브 락), key `aws/<env>/<계층>/terraform.tfstate` | 표준. 환경 × 계층마다 state 분리 (ADR-0023) |
 | `gcp-dr-standby` | GCS | AWS 장애와 무관하게 접근 |
 | `gcp-dr-compute` | GCS | **DR 실행 시 AWS 접근 불가 상황에서 apply 해야 함** |
 
 - 환경 간 값 참조는 `terraform_remote_state` 대신 **명시적 변수/출력 파일**로 전달 → DR 시 AWS state 조회 실패로 막히는 상황 방지.
   - 예: `gcp-dr-compute`는 `gcp-dr-standby`(GCS)의 출력만 참조한다.
+- **예외: 같은 AWS 환경 안의 계층 사이**(`20-data` → `10-network`, `30-cluster` → `10-network`·`20-data`)는 `terraform_remote_state` 를 쓴다 (ADR-0023). 다른 환경(dev ↔ prod)이나 GCP 는 읽지 않는다.
+
+### AWS 계층 (ADR-0023)
+
+| 계층 | 담는 것 | 바뀌는 빈도 / 지우는 주기 |
+|---|---|---|
+| `10-network` | VPC, 서브넷, NAT, S3 엔드포인트 | 거의 없음 / 환경 전체 정리 때 |
+| `20-data` | RDS, ElastiCache, Secrets Manager 칸 (SG 는 규칙 없이) | 드묾 / 환경 전체 정리 때 (prod 는 삭제 보호) |
+| `30-cluster` | EKS, 노드그룹, Karpenter AWS 쪽, Pod Identity, sg-alb, **노드 SG → RDS·Redis 규칙** | 자주 / dev 는 작업 후 destroy 가능 (ALB·Karpenter 노드 먼저 정리) |
+
+- "접속하는 쪽이 자기 문을 연다": 20 의 SG 에 30 이 인바운드 규칙을 추가한다 → 20 ↔ 30 순환 의존이 없고, 30 을 지우면 DB 가 자동으로 닫힌다.
+- 계층의 `outputs.tf` 는 위 계층이 읽는 "공개 API" — 이름을 바꾸면 위 계층이 깨진다. 비밀값은 output 에 넣지 않는다.
+
+| 환경별 값 | dev | prod |
+|---|---|---|
+| VPC | `10.11.0.0/16` | `10.10.0.0/16` |
+| NAT | 1개 | AZ별 |
+| RDS | `db.t4g.micro`, 단일 AZ, 백업 1일, 삭제 보호 끔 | `db.t4g.medium`, Multi-AZ, 백업 7일, 삭제 보호 + 최종 스냅샷 |
+| ElastiCache | 1노드 | 2노드 Multi-AZ |
+| Secrets Manager 복구 기간 | 0일 (즉시 재생성) | 7일 |
+| system 노드(컨트롤러 전용) / 로그 보관 | t3.medium 2~3 / 7일 | t3.medium 2~4 / 30일 |
+| Karpenter NodePool 상한 general / event / monitoring | 8 / 16 / 4 vCPU | 32 / 400 / 16 vCPU |
 
 ## 3. 환경 분리 이유 — 왜 GCP를 standby / compute 둘로 나눴나
 
@@ -66,8 +95,10 @@ infra/terraform/
 # 1. state 저장소
 cd infra/terraform/bootstrap/aws && terraform init && terraform apply
 cd infra/terraform/bootstrap/gcp && terraform init && terraform apply
-# 2. Main
-cd infra/terraform/envs/aws-main && terraform init && terraform apply
+# 2. AWS 공용 → 환경별 계층 순서 (dev 먼저, 검증 후 prod)
+cd infra/terraform/global/aws/ecr && terraform init && terraform apply
+for l in 10-network 20-data 30-cluster; do (cd infra/terraform/envs/aws-dev/$l && terraform init && terraform apply); done
+#    destroy 는 역순 (30 → 20 → 10). 30 을 지우기 전에 클러스터 안의 Gateway(ALB)·NodePool(Karpenter 노드)을 먼저 지운다
 # 3. DR Standby (VPN은 양쪽 출력 필요 → 변수로 AWS VPN 정보 전달)
 cd infra/terraform/envs/gcp-dr-standby && terraform init && terraform apply
 # 4. DR Compute — 평시 실행하지 않음. DR 훈련 시 dr-failover 워크플로가 실행.
@@ -82,5 +113,5 @@ cd infra/terraform/envs/gcp-dr-standby && terraform init && terraform apply
 
 ## 6. 비용 안전장치
 
-- 학습 기간에는 `aws-main`도 **작업 종료 시 destroy** 가능하도록 설계 (데이터는 스냅샷)
+- 학습 기간에는 `aws-dev/30-cluster`(EKS)를 **작업 종료 시 destroy** — VPC·DB 는 다른 state 라 남는다. prod 는 삭제 보호 (ADR-0023)
 - AWS Budgets / GCP Budget 알림: 월 예산 50%, 80%, 100%
