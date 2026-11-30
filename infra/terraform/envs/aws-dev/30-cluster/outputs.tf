@@ -29,3 +29,13 @@ output "karpenter_node_role_name" {
   description = "Karpenter 노드 역할 (EC2NodeClass.spec.role)"
   value       = module.karpenter.node_iam_role_name
 }
+
+output "argocd_root_application_name" {
+  description = "ArgoCD root Application 이름 (kubectl -n argocd get application <이름>)"
+  value       = module.argocd.root_application_name
+}
+
+output "argocd_admin_password_command" {
+  description = "ArgoCD 초기 admin 비밀번호 확인 명령"
+  value       = "kubectl -n ${module.argocd.argocd_namespace} get secret argocd-initial-admin-secret -o jsonpath='{.data.password}' | base64 -d"
+}
