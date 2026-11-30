@@ -9,7 +9,7 @@ metadata:
 spec:
   project: default
   source:
-    repoURL: https://github.com/ZZGG2/point-infra.git   # TODO(#7): 기준 리포 결정 후 변경
+    repoURL: https://github.com/JWDJM/point-infra.git
     targetRevision: main
     path: k8s/overlays/aws-prod
   destination:
@@ -42,7 +42,7 @@ spec:
         valueFiles:
           - $values/k8s/platform/karpenter/helm/values.yaml
           - $values/k8s/platform/karpenter/helm/values-aws-prod.yaml
-    - repoURL: https://github.com/ZZGG2/point-infra.git   # TODO(#7): 기준 리포 결정 후 변경
+    - repoURL: https://github.com/JWDJM/point-infra.git
       targetRevision: main
       ref: values
   destination:
@@ -62,7 +62,7 @@ metadata:
 spec:
   project: default
   source:
-    repoURL: https://github.com/ZZGG2/point-infra.git   # TODO(#7): 기준 리포 결정 후 변경
+    repoURL: https://github.com/JWDJM/point-infra.git
     targetRevision: main
     path: k8s/platform/karpenter/overlays/aws-prod   # NodePool 3개 + EC2NodeClass (ADR-0022)
   destination:
@@ -89,10 +89,10 @@ spec:
         valueFiles:
           - $values/k8s/platform/aws-lbc/values.yaml
           - $values/k8s/platform/aws-lbc/values-aws-prod.yaml   # clusterName, vpcTags
-    - repoURL: https://github.com/ZZGG2/point-infra.git   # TODO(#7): 기준 리포 결정 후 변경
+    - repoURL: https://github.com/JWDJM/point-infra.git
       targetRevision: main
       ref: values
-    - repoURL: https://github.com/ZZGG2/point-infra.git   # TODO(#7): 기준 리포 결정 후 변경
+    - repoURL: https://github.com/JWDJM/point-infra.git
       targetRevision: main
       path: k8s/platform/gateway/aws
   destination:
@@ -131,10 +131,10 @@ spec:
         releaseName: external-secrets
         valueFiles:
           - $values/k8s/platform/external-secrets/values.yaml
-    - repoURL: https://github.com/ZZGG2/point-infra.git   # TODO(#7): 기준 리포 결정 후 변경
+    - repoURL: https://github.com/JWDJM/point-infra.git
       targetRevision: main
       ref: values
-    - repoURL: https://github.com/ZZGG2/point-infra.git   # TODO(#7): 기준 리포 결정 후 변경
+    - repoURL: https://github.com/JWDJM/point-infra.git
       targetRevision: main
       path: k8s/platform/external-secrets
   destination:
@@ -162,7 +162,7 @@ spec:
         releaseName: keda
         valueFiles:
           - $values/k8s/platform/keda/values.yaml
-    - repoURL: https://github.com/ZZGG2/point-infra.git   # TODO(#7): 기준 리포 결정 후 변경
+    - repoURL: https://github.com/JWDJM/point-infra.git
       targetRevision: main
       ref: values
   destination:

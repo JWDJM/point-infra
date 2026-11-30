@@ -7,7 +7,7 @@ metadata:
 spec:
   project: default
   source:
-    repoURL: https://github.com/ZZGG2/point-infra.git
+    repoURL: https://github.com/JWDJM/point-infra.git
     targetRevision: main
     path: k8s/overlays/gcp-dr
   destination:
