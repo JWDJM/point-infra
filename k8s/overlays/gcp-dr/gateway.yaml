@@ -49,7 +49,6 @@ spec:
       backendRefs: [{ name: maintenance, port: 80 }]
     - matches: [{ path: { type: PathPrefix, value: /api } }]
       backendRefs: [{ name: user-service, port: 80 }]
-    # TODO(#15): k8s/base/web 이 생기기 전까지 이 규칙은 backend 없음 → "/" 만 500 (다른 경로는 정상)
     - matches: [{ path: { type: PathPrefix, value: / } }]
       backendRefs: [{ name: web, port: 80 }]
 ---
@@ -107,4 +106,4 @@ spec:
     config:
       type: HTTP
       httpHealthCheck: { requestPath: /healthz, port: 8080 }
-  targetRef: { group: "", kind: Service, name: web }   # TODO(#15): Service web 이 생기면 적용된다
+  targetRef: { group: "", kind: Service, name: web }

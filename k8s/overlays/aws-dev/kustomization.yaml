@@ -9,6 +9,7 @@ resources:
   - ../../base/point-command   # 포인트 쓰기 — 사용 + 보상 Stream 적립 (ADR-0024)
   - ../../base/point-query     # 포인트 조회 (ADR-0024)
   - ../../base/event-service
+  - ../../base/web             # 프론트엔드 SPA (ADR-0015)
   - external-secrets.yaml      # point-dev/<서비스> → *-db, event-secrets
 components:
   - ../../components/aws
@@ -37,3 +38,5 @@ images:   # CI 가 태그를 자동 커밋 (옛 overlays/aws 의 값을 그대�
   - name: event-service
     newName: ACCOUNT_ID.dkr.ecr.ap-northeast-2.amazonaws.com/event-service
     newTag: "0.1.0"
+  - name: web   # newTag 는 frontend CI 봇이 추가한다 (직접 수정 금지)
+    newName: ACCOUNT_ID.dkr.ecr.ap-northeast-2.amazonaws.com/web
