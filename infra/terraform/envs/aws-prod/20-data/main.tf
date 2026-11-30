@@ -14,7 +14,7 @@ module "rds" {
   allocated_storage_gb     = 50
   max_allocated_storage_gb = 200
   backup_retention_days    = 7
-  deletion_protection      = true
+  deletion_protection      = false
   tags                     = local.tags
 }
 
