@@ -5,5 +5,6 @@ metadata:
   name: aws-alb
   annotations:
     argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true   # 같은 Sync 에서 CRD 가 먼저 생긴다
+    argocd.argoproj.io/sync-wave: "1"   # LBC 컨트롤러가 뜬 뒤 (kustomization.yaml 순서 참고)
 spec:
   controllerName: gateway.k8s.aws/alb
