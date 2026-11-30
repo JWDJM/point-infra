@@ -28,5 +28,5 @@ variable "admin_principal_arns" {
 variable "git_repo_url" {
   description = "ArgoCD 가 감시하는 GitOps 리포 — k8s/argocd/*/apps.yaml 의 repoURL 과 같은 값"
   type        = string
-  default     = "https://github.com/ZZGG2/point-infra.git" # TODO(#7): 기준 리포 결정 후 변경
+  default     = "https://github.com/JWDJM/point-infra.git"
 }
