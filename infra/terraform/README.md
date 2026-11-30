@@ -7,6 +7,7 @@
 | `bootstrap/aws` | local → 이후 S3로 마이그레이션 | 1회 |
 | `bootstrap/gcp` | local → 이후 GCS | 1회 |
 | `global/aws/ecr` | S3 `aws/global/ecr` | 상시 (dev·prod 공용) |
+| `global/aws/github-oidc` | S3 `aws/global/github-oidc` | 상시 (dev·prod 공용). GitHub OIDC 공급자 + `gha-ecr-push` 역할 |
 | `envs/aws-dev/{10-network,20-data,30-cluster}` | S3 `aws/dev/<계층>` | 개발·검증. `30-cluster` 는 작업 후 destroy 가능 |
 | `envs/aws-prod/{10-network,20-data,30-cluster}` | S3 `aws/prod/<계층>` | 운영 (옛 `aws-main`) |
 | `envs/gcp-dr-standby` | GCS | 상시 |

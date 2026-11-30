@@ -1,0 +1,6 @@
+# 실제 값은 커밋하지 않는다 (CI 에서는 TF_VAR_* 환경 변수로 주입)
+github_org_id = "CHANGE_ME"
+github_repository_ids = {
+  "point-backend"  = "CHANGE_ME"
+  "point-frontend" = "CHANGE_ME"
+}
