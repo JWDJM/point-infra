@@ -19,7 +19,7 @@ infra/terraform/
 │   │   ├── app-secrets/  # Secrets Manager 빈 칸 (값은 Terraform 밖에서)
 │   │   ├── ecr/          # db-migration, user-service, point-command, point-query, event-service, web
 │   │   ├── waf/          # 리전 WAF + Gateway ALB 연결  ※ 현재 스캐폴딩: edge/
-│   │   └── argocd-bootstrap/  # ArgoCD + Application 등록 (LB Controller·External Secrets·KEDA·앱)  ※ 구현 예정
+│   │   └── argocd-bootstrap/  # ArgoCD + root Application 1개 (그 아래 LB Controller·External Secrets·KEDA·앱은 Git)
 │   ├── gcp/
 │   │   ├── network/      # VPC, subnet, PSA, Static IP
 │   │   ├── cloudsql/
@@ -33,7 +33,7 @@ infra/terraform/
     ├── aws-dev/          # 개발·검증 (ADR-0023) — 계층별 root, state: S3 aws/dev/<계층>
     │   ├── 10-network/   #   vpc
     │   ├── 20-data/      #   rds, elasticache, app-secrets
-    │   └── 30-cluster/   #   eks, karpenter, 노드 SG → RDS·Redis 규칙
+    │   └── 30-cluster/   #   eks, karpenter, 노드 SG → RDS·Redis 규칙, argocd-bootstrap
     ├── aws-prod/         # 운영 (옛 aws-main) — 같은 구조, 값만 다름
     ├── gcp-dr-standby/   # state: GCS (상시)
     └── gcp-dr-compute/   # state: GCS (장애 시 apply, 복구 후 destroy)
@@ -57,7 +57,7 @@ infra/terraform/
 |---|---|---|
 | `10-network` | VPC, 서브넷, NAT, S3 엔드포인트 | 거의 없음 / 환경 전체 정리 때 |
 | `20-data` | RDS, ElastiCache, Secrets Manager 칸 (SG 는 규칙 없이) | 드묾 / 환경 전체 정리 때 (prod 는 삭제 보호) |
-| `30-cluster` | EKS, 노드그룹, Karpenter AWS 쪽, Pod Identity, sg-alb, **노드 SG → RDS·Redis 규칙** | 자주 / dev 는 작업 후 destroy 가능 (ALB·Karpenter 노드 먼저 정리) |
+| `30-cluster` | EKS, 노드그룹, Karpenter AWS 쪽, Pod Identity, sg-alb, **노드 SG → RDS·Redis 규칙**, ArgoCD + root Application (helm provider) | 자주 / dev 는 작업 후 destroy 가능 (ALB·Karpenter 노드 먼저 정리) |
 
 - "접속하는 쪽이 자기 문을 연다": 20 의 SG 에 30 이 인바운드 규칙을 추가한다 → 20 ↔ 30 순환 의존이 없고, 30 을 지우면 DB 가 자동으로 닫힌다.
 - 계층의 `outputs.tf` 는 위 계층이 읽는 "공개 API" — 이름을 바꾸면 위 계층이 깨진다. 비밀값은 output 에 넣지 않는다.
@@ -98,6 +98,7 @@ cd infra/terraform/bootstrap/gcp && terraform init && terraform apply
 # 2. AWS 공용 → 환경별 계층 순서 (dev 먼저, 검증 후 prod)
 cd infra/terraform/global/aws/ecr && terraform init && terraform apply
 for l in 10-network 20-data 30-cluster; do (cd infra/terraform/envs/aws-dev/$l && terraform init && terraform apply); done
+#    30-cluster apply 가 ArgoCD 까지 설치한다 → root-aws-<env> 가 k8s/argocd/aws-<env> 를 sync (Karpenter → NodePool·LBC·ESO·KEDA → 앱)
 #    destroy 는 역순 (30 → 20 → 10). 30 을 지우기 전에 클러스터 안의 Gateway(ALB)·NodePool(Karpenter 노드)을 먼저 지운다
 # 3. DR Standby (VPN은 양쪽 출력 필요 → 변수로 AWS VPN 정보 전달)
 cd infra/terraform/envs/gcp-dr-standby && terraform init && terraform apply
