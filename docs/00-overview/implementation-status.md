@@ -14,7 +14,7 @@
 | 프론트엔드 (point-frontend) | ✅ 핵심 화면 | 로그인/가입, 홈, 이벤트, 결제, 내역, 관리자(이벤트 현황은 조회 전용) |
 | Terraform (AWS) | 🟡 | vpc, eks, rds(RDS for PostgreSQL 16 Multi-AZ, ADR-0013 — 2026-11-29 KST 교체, #72) 작성. karpenter·elasticache·ecr·edge 는 스텁, `argocd-bootstrap` 없음 |
 | Terraform (GCP) | 🟡 | argocd-bootstrap 작성. network·cloudsql·gke·vpn 스텁 |
-| K8s / GitOps | 🟡 | base(user-service, point-command, point-query, event-service, db-migration Job, maintenance), overlays, argocd apps 일부 (sync retry). Gateway API(Gateway·HTTPRoute) 매니페스트 ✅, web·db-init·ExternalSecret 없음 |
+| K8s / GitOps | 🟡 | base(user-service, point-command, point-query, event-service, web, db-migration Job, maintenance), overlays, argocd apps 일부 (sync retry). Gateway API(Gateway·HTTPRoute) 매니페스트 ✅, web·db-init·ExternalSecret 없음 |
 | CI/CD | 🟡 | backend·frontend `ci.yml`(테스트·빌드·Trivy), infra `terraform-plan.yml`(정적 검증). 이미지 push·태그 bump·apply·drift 는 TODO |
 | DR 복제 (`cdc/`) | ✅ 설정 SQL | 논리 복제 Publication(RDS)·Subscription(Cloud SQL) SQL (ADR-0020). 적용 자동화는 없음. sg-rds 규칙(Cloud SQL 대역)·RDS 파라미터(pg_cron, `max_slot_wal_keep_size`)는 `modules/aws/rds` ✅ (#72) |
 | DR 자동화 | 🟡 | `dr-failover.yml` 단계 골격, SQL 2종(시퀀스·지갑) 작성. 셸 스크립트 5종은 TODO |
@@ -41,7 +41,7 @@
 | 항목 | 설계 | 현재 | 근거 |
 |---|---|---|---|
 | 트래픽 진입 | Gateway + HTTPRoute (`/api/events` → event-service, `/api/points/use` → point-command, `/api/points`·`/api/health` → point-query, `/api/system/{서비스}` → 각 서비스, `/api` → user-service, `/` → web — 경로 매칭만, HTTPRoute 는 sync-wave 2) | 🟡 `overlays/{aws,gcp-dr}/gateway.yaml` ✅ (HTTP 80 리스너, AWS: `LoadBalancerConfiguration`·`TargetGroupConfiguration`, GCP: `HealthCheckPolicy`). **적용 전 필요**: Terraform sg-alb(`point-main-alb`)·LBC Pod Identity IAM(#8 영역), GKE Gateway API 활성화(gke 모듈 스텁), `/` → web 은 #15 전까지 backend 없음. HTTPS 443 은 도메인·ACM 후 | ADR-0014 |
-| 프론트 | `k8s/base/web` (nginx 파드) | ❌ 없음 | ADR-0015 |
+| 프론트 | `k8s/base/web` (nginx 파드) | ✅ Deployment(2, non-root, `/healthz` probe)·Service·PDB, overlays aws-dev·aws-prod·gcp-dr 에 포함 (#15). 태그 bump 는 frontend CI TODO | ADR-0015 |
 | DB 초기화 | 서비스별 계정 생성 + 마이그레이션 | 🟡 계정: `scripts/db/app-roles.sql` (운영자 수동 실행, 자동화 없음) · 마이그레이션: `base/db-migration` Job (ArgoCD Sync hook, wave 0) ✅ · 평시 Cloud SQL 적용 경로 없음 (#64) | ADR-0013, 0024 |
 | 시크릿 | ExternalSecret `db-migration-db`·`user-service-db`·`point-command-db`·`point-query-db`·`event-secrets` | ✅ `overlays/aws-<env>/external-secrets.yaml` (Secrets Manager `point-<env>/<서비스>`), `platform/external-secrets` ClusterSecretStore `aws-sm` (#82). gcp-dr 는 TODO | ADR-0010 |
 | event-service 시크릿 | `JWT_PUBLIC_KEY`·`ADMIN_API_TOKEN`·Redis 주입 | ✅ base deployment `secretRef: event-secrets` (#82) | — |

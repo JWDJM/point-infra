@@ -26,7 +26,6 @@
 |---|---|---|
 | `modules/aws/waf` — 리전 WAF + Gateway ALB 연결 | `modules/aws/edge` (Route 53·ACM·CloudFront·WAF 스텁, CloudFront 는 사용하지 않음) | ADR-0014, 0015 |
 | `modules/aws/argocd-bootstrap` | 없음 (`modules/gcp/argocd-bootstrap` 만 존재) | ADR-0009 |
-| `k8s/base/web` — 프론트엔드 web 파드 | 없음 | ADR-0015 |
 | DB 계정 생성 (서비스별 계정, ADR-0024) | `scripts/db/app-roles.sql` 수동 실행 (자동화 없음). 마이그레이션은 `k8s/base/db-migration` Job | ADR-0013, 0024 |
 
 - 동작 확인용 구현은 이 레포가 아니라 `point-cloud-test/aws-eks` 에서 한다.
