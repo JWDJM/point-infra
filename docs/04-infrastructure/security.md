@@ -20,7 +20,7 @@
 | Role | 신뢰 주체 | 권한 요약 |
 |---|---|---|
 | `gha-terraform` | GitHub OIDC (main 브랜치) | 인프라 프로비저닝 |
-| `gha-ecr-push` | GitHub OIDC | ECR push |
+| `gha-ecr-push` | GitHub OIDC (point-backend·point-frontend 의 main 브랜치만, immutable sub 정확히 일치) | `ecr:GetAuthorizationToken` + 지정한 ECR 저장소에 push 만 (`global/aws/github-oidc`) |
 | `karpenter-controller` | Pod Identity | EC2 생성/삭제, SQS 인터럽트 큐 |
 | `external-secrets` | Pod Identity | 특정 경로 Secrets Manager 읽기 |
 | `<서비스>-app` (예: `user-service-app`) | Pod Identity | S3 특정 prefix — 쓰는 서비스가 정해지면 그 서비스 SA 에만 (ADR-0024) |

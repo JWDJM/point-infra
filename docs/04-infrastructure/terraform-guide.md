@@ -28,7 +28,9 @@ infra/terraform/
 │   └── shared/
 │       └── vpn/          # AWS VPN ↔ GCP HA VPN (양쪽 provider 사용)
 ├── global/
-│   └── aws/ecr/          # ECR (dev·prod 공용) — state: S3 aws/global/ecr
+│   └── aws/
+│       ├── ecr/          # ECR (dev·prod 공용) — state: S3 aws/global/ecr
+│       └── github-oidc/  # GitHub OIDC 공급자 + gha-ecr-push 역할 (dev·prod 공용) — state: S3 aws/global/github-oidc
 └── envs/
     ├── aws-dev/          # 개발·검증 (ADR-0023) — 계층별 root, state: S3 aws/dev/<계층>
     │   ├── 10-network/   #   vpc
@@ -43,7 +45,7 @@ infra/terraform/
 
 | 환경 | Backend | 이유 |
 |---|---|---|
-| `aws-dev/*`, `aws-prod/*`, `global/aws/ecr` | S3 (`use_lockfile = true`, Terraform 1.10+ 네이티브 락), key `aws/<env>/<계층>/terraform.tfstate` | 표준. 환경 × 계층마다 state 분리 (ADR-0023) |
+| `aws-dev/*`, `aws-prod/*`, `global/aws/{ecr,github-oidc}` | S3 (`use_lockfile = true`, Terraform 1.10+ 네이티브 락), key `aws/<env>/<계층>/terraform.tfstate` (global 은 `aws/global/<root>/terraform.tfstate`) | 표준. 환경 × 계층마다 state 분리 (ADR-0023) |
 | `gcp-dr-standby` | GCS | AWS 장애와 무관하게 접근 |
 | `gcp-dr-compute` | GCS | **DR 실행 시 AWS 접근 불가 상황에서 apply 해야 함** |
 

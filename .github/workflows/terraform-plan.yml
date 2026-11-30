@@ -24,7 +24,7 @@ jobs:
           BASE: ${{ github.event.pull_request.base.sha }}
         run: |
           changed=$(git diff --name-only "$BASE" HEAD -- infra/terraform)
-          aws_roots=$(cd infra/terraform && ls -d global/aws/ecr envs/aws-*/*/ | sed 's#/$##')
+          aws_roots=$(cd infra/terraform && ls -d global/aws/ecr global/aws/github-oidc envs/aws-*/*/ | sed 's#/$##')
           gcp_roots="envs/gcp-dr-standby envs/gcp-dr-compute"
           roots=""
           if echo "$changed" | grep -q '^infra/terraform/modules/aws/'; then roots="$roots $aws_roots"; fi
