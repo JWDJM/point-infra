@@ -1,7 +1,6 @@
 # Point Platform — Hybrid MSA & Multi-Cloud Pilot Light DR
 
-> 마이데이터 기반 자산조회 + 트래픽 폭주형 포인트 이벤트를 처리하는 **금융 포인트 플랫폼**의 클라우드 인프라 포트폴리오.
-> 목표 직무: MSP(메가존클라우드, 베스핀글로벌 등) Cloud Engineer / Solutions Architect
+> 마이데이터 기반 자산조회 + 트래픽 폭주형 포인트 이벤트를 처리하는 **금융 포인트 플랫폼**의 클라우드 인프라.
 
 [![Architecture](https://img.shields.io/badge/Main-AWS-orange)]() [![DR](https://img.shields.io/badge/DR-GCP%20Pilot%20Light-blue)]() [![IaC](https://img.shields.io/badge/IaC-Terraform-purple)]() [![GitOps](https://img.shields.io/badge/GitOps-ArgoCD-green)]()
 

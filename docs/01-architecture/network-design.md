@@ -33,7 +33,7 @@ prod 기준. **dev 는 두 번째 자리만 11** (Public `10.11.0~2.0/24`, Priva
 
 | 경로 | 구성 | 비고 |
 |---|---|---|
-| Private → 인터넷 | NAT Gateway | 데모: 1개 (비용), 운영 권장: AZ별 1개 |
+| Private → 인터넷 | NAT Gateway | dev: 1개 (비용), prod: AZ별 1개 |
 | Private → AWS 서비스 | VPC Endpoint (S3 GW, ECR api/dkr, STS, Secrets Manager, CloudWatch Logs) | NAT 데이터 처리 비용 절감 + 망분리 |
 | AWS ↔ GCP | AWS Site-to-Site VPN ↔ GCP HA VPN (터널 2개 이상, BGP) | DR 복제 트래픽 전용 (Cloud SQL → RDS 5432 접속, ADR-0020) |
 
