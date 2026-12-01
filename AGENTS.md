@@ -3,7 +3,7 @@
 > 모든 AI 코딩 도구가 작업 전에 읽는 지침. 상단 COMMON 블록은 팀 공통(자동 동기화), 하단은 이 레포 전용 규칙.
 > 사람도 읽는다: 신규 팀원 온보딩 시 필독.
 
-<!-- ===================== COMMON RULES START (v1.8.0) =====================
+<!-- ===================== COMMON RULES START (v1.9.0) =====================
   원본: point-infra/team/ai/AGENTS.common.md
   이 블록은 scripts/sync-ai-rules.sh 로 각 레포 AGENTS.md 에 복사된다.
   ⚠️ 각 레포에서 이 블록을 직접 수정하지 말 것. 원본을 PR로 수정 → 동기화.
@@ -69,6 +69,7 @@ AI는 아래를 **제안하거나 실행하지 않는다.** 사용자가 요청�
 
 - 시크릿·키·비밀번호·토큰·계정 ID를 코드, 설정, 커밋, 로그, 예시에 하드코딩 (예시에는 `CHANGE_ME` 사용)
 - `terraform apply` / `destroy`, `kubectl apply/delete` 를 로컬에서 실제 환경에 실행 (적용은 CI 파이프라인만)
+  - 사람만 하는 예외 (AI 는 실행하지 않고 절차만 안내): `global/aws/github-oidc` 최초 1회 부트스트랩(#105), `envs/aws-*/30-cluster` 의 plan·apply — CI runner 가 EKS API 허용 IP 밖이라 승인된 사람이 로컬에서 한다(#116)
 - `git push --force` (본인 feature 브랜치의 `--force-with-lease` 는 예외), `main` 직접 push
 - 테스트를 통과시키기 위해 테스트를 삭제·`@Disabled`·skip 처리
 - `prevent_destroy`, `deletion_protection`, 브랜치 보호, 보안 스캔 비활성화
@@ -207,7 +208,7 @@ gh api --method POST repos/JWDJM/<레포>/issues/PARENT/sub_issues -F sub_issue_
 - 이슈를 만들기 전에는 반드시 Step 1의 검색을 먼저 한다 (중복 생성 금지).
 - 보드 설정, 라벨 정의, 워크플로 변경은 사람이 한다.
 
-<!-- ====================== COMMON RULES END (v1.8.0) ====================== -->
+<!-- ====================== COMMON RULES END (v1.9.0) ====================== -->
 
 # 레포별 규칙 — point-infra
 

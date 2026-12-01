@@ -102,6 +102,9 @@ cd infra/terraform/bootstrap/gcp && terraform init && terraform apply
 cd infra/terraform/global/aws/github-oidc && terraform init -backend-config="bucket=<state 버킷>" && terraform plan -out=tfplan && terraform apply tfplan
 #    → output 의 역할 ARN 을 GitHub Secrets 에 등록, environment terraform-apply 설정 후 TF_APPLY_ENABLED=true
 # 3. AWS 공용 → 환경별 계층 순서 (dev 먼저, 검증 후 prod). 여기부터는 CI(terraform-apply.yml)가 apply
+#    CI 는 vars.TF_ACTIVE_ENVS(예: "prod")에 있는 환경만 다룬다. 새 환경은 10·20 을 apply 한 뒤 목록에 추가 (#116)
+#    예외: 30-cluster 는 CI 가 apply 하지 않는다 — helm_release(ArgoCD)가 EKS API 에 접속해야 하는데 runner IP 가
+#    api_allowed_cidrs 밖이다. 승인된 사람이 로컬에서 plan·apply (AGENTS §4 예외, #116)
 cd infra/terraform/global/aws/ecr && terraform init && terraform apply
 for l in 10-network 20-data 30-cluster; do (cd infra/terraform/envs/aws-dev/$l && terraform init && terraform apply); done
 #    30-cluster apply 가 ArgoCD 까지 설치한다 → root-aws-<env> 가 k8s/argocd/aws-<env> 를 sync (Karpenter → NodePool·LBC·ESO·KEDA)
