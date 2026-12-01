@@ -1,0 +1,5 @@
+# aws-prod (point-prod-eks). 저장소(PVC)·다중화는 ADR-0026 후속 과제 — 지금은 dev 와 같은 emptyDir
+prometheus:
+  prometheusSpec:
+    externalLabels:
+      cluster: point-prod-eks   # envs/aws-prod local.cluster_name

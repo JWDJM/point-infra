@@ -1,0 +1,131 @@
+# Grafana 대시보드 "Point / 서비스 개요" — 라벨 grafana_dashboard=1 인 ConfigMap 을 Grafana sidecar 가 자동으로 읽는다
+# 화면에서 고친 내용은 저장되지 않는다 (파드가 다시 뜨면 이 파일로 돌아감) → Share > Export > JSON 을 이 파일에 붙여 넣는다
+# 데이터소스 uid: prometheus (차트 기본), loki (kube-prometheus-stack/values.yaml additionalDataSources)
+# 위쪽 service 변수로 서비스를 고른다 (job 라벨 = 서비스 이름, podmonitors.yaml)
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: dashboard-point-overview
+  labels:
+    grafana_dashboard: "1"
+data:
+  point-overview.json: |-
+    {
+      "uid": "point-overview",
+      "title": "Point / 서비스 개요",
+      "tags": ["point"],
+      "timezone": "browser",
+      "schemaVersion": 39,
+      "refresh": "30s",
+      "time": { "from": "now-1h", "to": "now" },
+      "templating": {
+        "list": [
+          {
+            "name": "service", "label": "서비스", "type": "query",
+            "datasource": { "type": "prometheus", "uid": "prometheus" },
+            "query": { "query": "label_values(up{namespace=\"point\"}, job)", "refId": "service" },
+            "definition": "label_values(up{namespace=\"point\"}, job)",
+            "refresh": 2, "sort": 1, "includeAll": false, "multi": false
+          }
+        ]
+      },
+      "panels": [
+        {
+          "id": 1, "type": "timeseries", "title": "서비스별 요청 수 (초당)",
+          "gridPos": { "h": 8, "w": 12, "x": 0, "y": 0 },
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "fieldConfig": { "defaults": { "unit": "reqps" }, "overrides": [] },
+          "targets": [
+            { "refId": "A", "legendFormat": "{{job}}",
+              "expr": "sum by (job) (rate(http_server_requests_seconds_count{namespace=\"point\", uri!~\"/actuator.*\"}[1m]))" }
+          ]
+        },
+        {
+          "id": 2, "type": "stat", "title": "서비스별 5xx 비율 (5분, SLO 99.9%)",
+          "gridPos": { "h": 8, "w": 12, "x": 12, "y": 0 },
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "percentunit", "decimals": 2,
+              "thresholds": { "mode": "absolute", "steps": [ { "color": "green", "value": null }, { "color": "red", "value": 0.01 } ] }
+            },
+            "overrides": []
+          },
+          "options": { "reduceOptions": { "calcs": ["lastNotNull"] }, "textMode": "value_and_name" },
+          "targets": [ { "refId": "A", "legendFormat": "{{job}}", "expr": "job:http_server_requests:error_ratio_5m" } ]
+        },
+        {
+          "id": 3, "type": "timeseries", "title": "$service 요청 수 (초당, URI별)",
+          "gridPos": { "h": 8, "w": 12, "x": 0, "y": 8 },
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "fieldConfig": { "defaults": { "unit": "reqps" }, "overrides": [] },
+          "targets": [
+            { "refId": "A", "legendFormat": "{{uri}} {{status}}",
+              "expr": "sum by (uri, status) (rate(http_server_requests_seconds_count{namespace=\"point\", job=\"$service\", uri!~\"/actuator.*\"}[1m]))" }
+          ]
+        },
+        {
+          "id": 4, "type": "timeseries", "title": "$service p95 지연 (SLO: event-service 500ms, point-query·user-service 300ms)",
+          "description": "앱이 http.server.requests 히스토그램을 내보내야 값이 나온다 (rules.yaml 주석)",
+          "gridPos": { "h": 8, "w": 12, "x": 12, "y": 8 },
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "s", "min": 0,
+              "thresholds": { "mode": "absolute", "steps": [ { "color": "green", "value": null }, { "color": "orange", "value": 0.3 }, { "color": "red", "value": 0.5 } ] },
+              "custom": { "thresholdsStyle": { "mode": "line" }, "axisSoftMax": 0.55 }
+            },
+            "overrides": []
+          },
+          "targets": [ { "refId": "A", "legendFormat": "p95", "expr": "job:http_server_requests:p95_5m{job=\"$service\"}" } ]
+        },
+        {
+          "id": 5, "type": "timeseries", "title": "보상 Stream — 미처리(pending) / DLQ 길이",
+          "gridPos": { "h": 8, "w": 12, "x": 0, "y": 16 },
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] },
+          "targets": [
+            { "refId": "A", "legendFormat": "pending {{stream}}", "expr": "sum by (stream) (redis_stream_group_messages_pending{group=\"point-ledger\"})" },
+            { "refId": "B", "legendFormat": "DLQ", "expr": "max(redis_stream_length{stream=\"reward:dlq\"}) or vector(0)" }
+          ]
+        },
+        {
+          "id": 6, "type": "timeseries", "title": "노드 수 (노드 풀 / On-Demand·Spot)",
+          "gridPos": { "h": 8, "w": 12, "x": 12, "y": 16 },
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "fieldConfig": { "defaults": { "unit": "short", "decimals": 0 }, "overrides": [] },
+          "targets": [
+            { "refId": "A", "legendFormat": "{{label_workload}} {{label_karpenter_sh_capacity_type}}",
+              "expr": "count by (label_workload, label_karpenter_sh_capacity_type) (kube_node_labels)" }
+          ]
+        },
+        {
+          "id": 7, "type": "timeseries", "title": "point 파드 수 (앱별 Running)",
+          "gridPos": { "h": 8, "w": 12, "x": 0, "y": 24 },
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "fieldConfig": { "defaults": { "unit": "short", "decimals": 0 }, "overrides": [] },
+          "targets": [
+            { "refId": "A", "legendFormat": "{{label_app}}",
+              "expr": "count by (label_app) (kube_pod_labels{namespace=\"point\"} * on (namespace, pod) group_left() (kube_pod_status_phase{phase=\"Running\"} == 1))" }
+          ]
+        },
+        {
+          "id": 8, "type": "timeseries", "title": "Alloy 메모리 (노드별)",
+          "gridPos": { "h": 8, "w": 12, "x": 12, "y": 24 },
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "fieldConfig": { "defaults": { "unit": "bytes" }, "overrides": [] },
+          "targets": [
+            { "refId": "A", "legendFormat": "{{node}}",
+              "expr": "max by (node) (container_memory_working_set_bytes{namespace=\"monitoring\", container=\"alloy\"})" }
+          ]
+        },
+        {
+          "id": 9, "type": "logs", "title": "point 경고·오류 로그 (Loki)",
+          "description": "앱 로그가 JSON 이어야 level 라벨이 생긴다 (alloy/values.yaml)",
+          "gridPos": { "h": 10, "w": 24, "x": 0, "y": 32 },
+          "datasource": { "type": "loki", "uid": "loki" },
+          "options": { "showTime": true, "wrapLogMessage": true, "sortOrder": "Descending" },
+          "targets": [ { "refId": "A", "expr": "{namespace=\"point\", level=~\"WARN|ERROR\"}" } ]
+        }
+      ]
+    }

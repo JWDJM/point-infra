@@ -1,0 +1,30 @@
+# prometheus-redis-exporter 6.39.0: ElastiCache 에 접속해 Redis·보상 Stream 지표를 Prometheus 형식으로 내보낸다
+# 설치: ArgoCD Application redis-exporter (k8s/argocd/aws-<env>/apps.yaml)
+#
+# 왜 필요한가: CloudWatch(ElastiCache)에는 Stream 의 pending·길이가 없다.
+#   보상 Stream (ADR-0019, point-command RewardStreams): event:{id}:rewards, attendance:{yyyyMMdd}:rewards
+#   consumer group point-ledger, 반영 실패 reward:dlq
+# 주소: Git 에 쓰지 않는다 (ElastiCache 엔드포인트는 환경·재생성마다 다름).
+#   Secret redis-exporter-addr 의 REDIS_ADDR 를 읽는다 ← ExternalSecret (manifests/, point-<env>/point-command 의 REDIS_HOST·PORT)
+
+redisAddressConfig:
+  enabled: true
+  isSecret: true
+  source:
+    name: redis-exporter-addr
+    key: REDIS_ADDR
+
+extraArgs:
+  check-streams: "db0=*:rewards,db0=reward:dlq" # 패턴에 맞는 Stream 의 길이·그룹·pending 을 내보낸다
+
+serviceMonitor:
+  enabled: true
+  interval: 30s
+
+nodeSelector: { workload: monitoring }
+tolerations:
+  - { key: workload, value: monitoring, effect: NoSchedule }
+
+resources:
+  requests: { cpu: 20m, memory: 32Mi }
+  limits: { memory: 64Mi }

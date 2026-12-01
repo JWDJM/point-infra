@@ -1,0 +1,5 @@
+# aws-dev (point-dev-eks)
+prometheus:
+  prometheusSpec:
+    externalLabels:
+      cluster: point-dev-eks   # envs/aws-dev local.cluster_name

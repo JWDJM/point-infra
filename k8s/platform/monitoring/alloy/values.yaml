@@ -1,0 +1,94 @@
+# Grafana Alloy 1.16.0 (DaemonSet): 노드의 컨테이너 로그 파일을 읽어 Loki 로 보낸다 — 로그 수집 전용 (ADR-0026)
+# 설치: ArgoCD Application alloy (k8s/argocd/aws-<env>/apps.yaml). 환경 차이(CLUSTER_NAME)는 values-aws-<env>.yaml
+#
+# 지표는 수집하지 않는다 (Prometheus 와 중복). 트레이스(OTLP → Tempo)는 #19 D 에서 이 설정에 추가한다.
+# 파이프라인 확인: kubectl -n monitoring port-forward ds/alloy 12345 → http://localhost:12345
+
+controller:
+  type: daemonset
+  # 모든 노드(system, general, event Spot, monitoring)의 로그를 읽어야 하므로 taint 를 전부 허용
+  tolerations:
+    - operator: Exists
+
+alloy:
+  mounts:
+    varlog: true # 노드의 /var/log (컨테이너 로그 /var/log/pods/...) 를 읽기 전용으로 붙인다
+  resources:
+    requests: { cpu: 50m, memory: 128Mi }
+    limits: { memory: 256Mi }
+  # extraEnv(CLUSTER_NAME) 는 values-aws-<env>.yaml
+  configMap:
+    create: true
+    content: |-
+      // 1) 이 노드에 있는 파드만 찾는다 (HOSTNAME = 노드 이름, 차트가 넣어 준다)
+      discovery.kubernetes "pods" {
+        role = "pod"
+        selectors {
+          role  = "pod"
+          field = "spec.nodeName=" + coalesce(sys.env("HOSTNAME"), constants.hostname)
+        }
+      }
+
+      // 2) 라벨을 정하고 로그 파일 경로를 만든다
+      //    라벨은 값 종류가 적은 것만: namespace, app, container (+ 아래 level). 파드 이름·traceId·userId 는 라벨로 쓰지 않는다 (ADR-0026)
+      discovery.relabel "pods" {
+        targets = discovery.kubernetes.pods.targets
+
+        rule {
+          source_labels = ["__meta_kubernetes_namespace"]
+          target_label  = "namespace"
+        }
+        rule {
+          source_labels = ["__meta_kubernetes_pod_label_app", "__meta_kubernetes_pod_label_app_kubernetes_io_name"]
+          regex         = "^;*([^;]+)(;.*)?$"
+          target_label  = "app"
+        }
+        rule {
+          source_labels = ["__meta_kubernetes_pod_container_name"]
+          target_label  = "container"
+        }
+        rule {
+          source_labels = ["__meta_kubernetes_pod_uid", "__meta_kubernetes_pod_container_name"]
+          separator     = "/"
+          replacement   = "/var/log/pods/*$1/*.log"
+          target_label  = "__path__"
+        }
+      }
+
+      local.file_match "pods" {
+        path_targets = discovery.relabel.pods.output
+      }
+
+      // 3) 파일을 읽는다
+      loki.source.file "pods" {
+        targets    = local.file_match.pods.targets
+        forward_to = [loki.process.pods.receiver]
+      }
+
+      // 4) 가공: containerd(CRI) 형식 → 앱 JSON 로그에서 level, traceId 추출
+      //    앱 로그가 JSON(LOGGING_STRUCTURED_FORMAT_CONSOLE=logstash)일 때만 값이 나온다. JSON 이 아닌 줄은 그대로 지나간다
+      loki.process "pods" {
+        stage.cri {}
+
+        stage.json {
+          expressions = { level = "level", trace_id = "traceId" }
+        }
+
+        stage.labels {
+          values = { level = "" }
+        }
+
+        stage.structured_metadata {
+          values = { trace_id = "" }
+        }
+
+        forward_to = [loki.write.default.receiver]
+      }
+
+      // 5) Loki 로 보낸다
+      loki.write "default" {
+        endpoint {
+          url = "http://loki.monitoring.svc.cluster.local:3100/loki/api/v1/push"
+        }
+        external_labels = { cluster = sys.env("CLUSTER_NAME") }
+      }

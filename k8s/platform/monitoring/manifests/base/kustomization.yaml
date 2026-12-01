@@ -1,0 +1,10 @@
+# 모니터링 매니페스트 (ADR-0026, observability.md). 환경 값은 overlays/aws-{dev,prod}
+# PodMonitor·PrometheusRule 종류(CRD)는 kube-prometheus-stack 이 만든다 → ArgoCD 에서 그 다음 wave
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: monitoring
+resources:
+  - podmonitors.yaml
+  - rules.yaml
+  - dashboards.yaml
+  - redis-exporter-secret.yaml
