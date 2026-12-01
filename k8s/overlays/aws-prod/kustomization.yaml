@@ -1,6 +1,6 @@
 # aws-prod (point-prod-eks). 공통은 components/aws, 여기에는 환경 차이만 (ADR-0023)
-# ArgoCD Application apps-aws-prod 가 동기화한다 — Application 은 Terraform(30-cluster, argocd-bootstrap)이 만든다 (#100)
-# images 의 ACCOUNT_ID 는 자리표시자: Application 의 kustomize.images 가 실제 ECR 주소로 덮어쓴다 (newTag 는 여기 값 그대로)
+# ArgoCD Application apps-aws-prod 가 래퍼(overlays/aws-prod-ecr)를 통해 동기화한다 — Application 은 Terraform(30-cluster, argocd-bootstrap)이 만든다 (#100)
+# images 의 ACCOUNT_ID 는 자리표시자: 래퍼에서 Application 의 kustomize.images 가 실제 ECR 주소로 바꾼다 (newTag 는 여기 값 그대로)
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 namespace: point
