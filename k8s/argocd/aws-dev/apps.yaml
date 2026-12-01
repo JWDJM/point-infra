@@ -150,4 +150,112 @@ spec:
   syncPolicy:
     automated: { prune: true, selfHeal: true }
     syncOptions: [CreateNamespace=true, ServerSideApply=true]
-# TODO(#19): 모니터링 스택 (NodePool monitoring 에 nodeSelector + toleration)
+---
+# 모니터링 (ADR-0026, observability.md) — monitoring 노드 풀(ADR-0022)에 nodeSelector + toleration. 설정: k8s/platform/monitoring/
+# 순서(sync-wave): -1 kube-prometheus-stack(PodMonitor·PrometheusRule CRD) → 0 Alloy·redis-exporter → 1 수집 대상·규칙·대시보드
+# Loki Application 은 여기 없다 — 버킷 이름에 계정 ID 가 들어가 Terraform(envs/aws-dev/30-cluster, modules/aws/observability)이 만든다 (#100 과 같은 이유)
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: kube-prometheus-stack
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"   # PodMonitor·PrometheusRule CRD 를 이 차트가 만든다 → monitoring-manifests 보다 먼저
+spec:
+  project: default
+  sources:
+    - repoURL: https://prometheus-community.github.io/helm-charts
+      chart: kube-prometheus-stack
+      targetRevision: 94.2.2
+      helm:
+        releaseName: kps
+        valueFiles:
+          - $values/k8s/platform/monitoring/kube-prometheus-stack/values.yaml
+          - $values/k8s/platform/monitoring/kube-prometheus-stack/values-aws-dev.yaml   # externalLabels.cluster
+    - repoURL: https://github.com/JWDJM/point-infra.git
+      targetRevision: main
+      ref: values
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: monitoring
+  syncPolicy:
+    automated: { prune: true, selfHeal: true }
+    syncOptions: [CreateNamespace=true, ServerSideApply=true]   # Prometheus Operator CRD 는 client-side apply 의 annotation 크기 제한을 넘는다
+---
+# Grafana Alloy (DaemonSet, 로그 수집 → Loki)
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: alloy
+  namespace: argocd
+spec:
+  project: default
+  sources:
+    - repoURL: https://grafana.github.io/helm-charts
+      chart: alloy
+      targetRevision: 1.16.0
+      helm:
+        releaseName: alloy
+        valueFiles:
+          - $values/k8s/platform/monitoring/alloy/values.yaml
+          - $values/k8s/platform/monitoring/alloy/values-aws-dev.yaml   # CLUSTER_NAME
+    - repoURL: https://github.com/JWDJM/point-infra.git
+      targetRevision: main
+      ref: values
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: monitoring
+  syncPolicy:
+    automated: { prune: true, selfHeal: true }
+    syncOptions: [CreateNamespace=true]
+---
+# redis-exporter (보상 Stream 지표). 주소는 Secret redis-exporter-addr (monitoring-manifests 의 ExternalSecret)
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: redis-exporter
+  namespace: argocd
+spec:
+  project: default
+  sources:
+    - repoURL: https://prometheus-community.github.io/helm-charts
+      chart: prometheus-redis-exporter
+      targetRevision: 6.39.0
+      helm:
+        releaseName: redis-exporter
+        valueFiles:
+          - $values/k8s/platform/monitoring/redis-exporter/values.yaml
+    - repoURL: https://github.com/JWDJM/point-infra.git
+      targetRevision: main
+      ref: values
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: monitoring
+  syncPolicy:
+    automated: { prune: true, selfHeal: true }
+    syncOptions: [CreateNamespace=true]
+---
+# 앱 수집 대상(PodMonitor), 기록·알람 규칙, 대시보드, redis-exporter 주소(ExternalSecret)
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: monitoring-manifests
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/JWDJM/point-infra.git
+    targetRevision: main
+    path: k8s/platform/monitoring/manifests/overlays/aws-dev
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: monitoring
+  syncPolicy:
+    automated: { prune: true, selfHeal: true }
+    syncOptions: [CreateNamespace=true]
+    # PodMonitor·PrometheusRule CRD 가 아직 없으면 실패한다 → kube-prometheus-stack 이 뜰 때까지 다시 시도
+    retry:
+      limit: 10
+      backoff: { duration: 30s, factor: 2, maxDuration: 5m }

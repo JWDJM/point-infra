@@ -1,0 +1,121 @@
+# kube-prometheus-stack 94.2.2: Prometheus Operator, Prometheus, Alertmanager, Grafana, node-exporter, kube-state-metrics
+# 설치: ArgoCD Application kube-prometheus-stack (k8s/argocd/aws-<env>/apps.yaml). 환경 차이는 values-aws-<env>.yaml
+#
+# - 배치: monitoring 노드 풀 (ADR-0022) — nodeSelector + toleration. DaemonSet(node-exporter)만 모든 노드
+# - 저장소: emptyDir (EBS CSI 드라이버 없음). 파드가 다시 뜨면 지표가 처음부터 쌓인다 — PVC 는 ADR-0026 후속 과제
+# - 알람 받는 곳(receiver) 없음: Alertmanager 화면에서 확인 (Slack 등은 별도 이슈)
+
+fullnameOverride: kps # 서비스 이름을 짧게: kps-prometheus, kps-alertmanager, kps-operator
+
+crds:
+  enabled: true
+
+# EKS 는 컨트롤 플레인(scheduler, controller-manager, etcd)을 AWS 가 운영해서 수집할 수 없다.
+# kube-proxy 지표는 노드의 127.0.0.1 에만 열려 있다. 켜 두면 Targets 가 DOWN 이고 기본 알람이 계속 울린다 → 끔
+kubeControllerManager: { enabled: false }
+kubeScheduler: { enabled: false }
+kubeEtcd: { enabled: false }
+kubeProxy: { enabled: false }
+
+defaultRules:
+  create: true
+  rules:
+    etcd: false
+    kubeControllerManager: false
+    kubeProxy: false
+    kubeSchedulerAlerting: false
+    kubeSchedulerRecording: false
+
+prometheusOperator:
+  nodeSelector: { workload: monitoring }
+  tolerations:
+    - { key: workload, value: monitoring, effect: NoSchedule }
+  resources:
+    requests: { cpu: 50m, memory: 128Mi }
+    limits: { memory: 256Mi }
+
+prometheus:
+  prometheusSpec:
+    nodeSelector: { workload: monitoring }
+    tolerations:
+      - { key: workload, value: monitoring, effect: NoSchedule }
+    replicas: 1
+    retention: 24h
+    retentionSize: 3GB # emptyDir 이 노드 디스크를 다 쓰지 않게
+    scrapeInterval: 30s
+    # externalLabels.cluster 는 values-aws-<env>.yaml
+    # 이 차트가 만들지 않은 PodMonitor·ServiceMonitor·PrometheusRule 도 읽는다 (manifests/, Loki, redis-exporter)
+    serviceMonitorSelectorNilUsesHelmValues: false
+    podMonitorSelectorNilUsesHelmValues: false
+    ruleSelectorNilUsesHelmValues: false
+    resources:
+      requests: { cpu: 200m, memory: 1Gi }
+      limits: { memory: 2Gi }
+
+alertmanager:
+  alertmanagerSpec:
+    nodeSelector: { workload: monitoring }
+    tolerations:
+      - { key: workload, value: monitoring, effect: NoSchedule }
+    replicas: 1
+    retention: 24h
+    resources:
+      requests: { cpu: 20m, memory: 64Mi }
+      limits: { memory: 128Mi }
+
+kube-state-metrics:
+  nodeSelector: { workload: monitoring }
+  tolerations:
+    - { key: workload, value: monitoring, effect: NoSchedule }
+  # 라벨을 지표에 남긴다 (기본은 하나도 안 남김)
+  #   nodes: 노드 풀(workload)·Spot/On-Demand 별 집계 / pods: 앱(app)별 파드 수 (대시보드)
+  metricLabelsAllowlist:
+    - nodes=[workload,karpenter.sh/capacity-type,node.kubernetes.io/instance-type]
+    - pods=[app]
+  resources:
+    requests: { cpu: 20m, memory: 64Mi }
+    limits: { memory: 128Mi }
+
+prometheus-node-exporter:
+  # DaemonSet: event(Spot)·system 처럼 taint 가 걸린 노드에도 떠야 한다
+  tolerations:
+    - operator: Exists
+  resources:
+    requests: { cpu: 20m, memory: 32Mi }
+    limits: { memory: 64Mi }
+
+grafana:
+  fullnameOverride: grafana # 서비스·Secret 이름 = grafana
+  nodeSelector: { workload: monitoring }
+  tolerations:
+    - { key: workload, value: monitoring, effect: NoSchedule }
+  serviceAccount:
+    create: true
+    name: grafana # Terraform modules/aws/observability 의 Pod Identity(monitoring/grafana) 와 같아야 CloudWatch 권한을 받는다
+  # adminPassword 를 적지 않는다 → 차트가 무작위로 만들어 Secret grafana 에 넣는다
+  defaultDashboardsTimezone: browser
+  grafana.ini:
+    date_formats:
+      default_timezone: browser
+    analytics:
+      reporting_enabled: false
+      check_for_updates: false
+  resources:
+    requests: { cpu: 100m, memory: 256Mi }
+    limits: { memory: 512Mi }
+  # Prometheus 데이터소스(uid: prometheus)는 차트가 자동으로 만든다. 나머지 2개:
+  additionalDataSources:
+    - name: Loki
+      type: loki
+      uid: loki
+      access: proxy
+      url: http://loki.monitoring.svc.cluster.local:3100
+      jsonData:
+        maxLines: 1000
+    - name: CloudWatch
+      type: cloudwatch
+      uid: cloudwatch
+      jsonData:
+        authType: default # 파드 자격증명 = Pod Identity (읽기 전용, Terraform modules/aws/observability)
+        defaultRegion: ap-northeast-2
+  # 대시보드: 라벨 grafana_dashboard=1 인 ConfigMap 을 sidecar 가 자동으로 읽는다 (manifests/base/dashboards.yaml)

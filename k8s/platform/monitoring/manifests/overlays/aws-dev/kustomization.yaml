@@ -1,0 +1,10 @@
+# 모니터링 매니페스트 — aws-dev (point-dev-eks)
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../../base
+patches:
+  - target: { kind: ExternalSecret, name: redis-exporter-addr }
+    patch: |-
+      - { op: replace, path: /spec/data/0/remoteRef/key, value: point-dev/point-command }
+      - { op: replace, path: /spec/data/1/remoteRef/key, value: point-dev/point-command }

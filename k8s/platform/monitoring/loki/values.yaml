@@ -1,0 +1,88 @@
+# Loki 7.7.0 (SingleBinary): 로그 저장·검색. 로그 본문과 인덱스는 S3 에 둔다 (ADR-0026)
+# 설치: ArgoCD Application loki — Git 이 아니라 Terraform(envs/aws-<env>/30-cluster, modules/aws/observability)이 만든다.
+#   버킷 이름에 계정 ID 가 들어가 Git 에 쓸 수 없으므로, 그 Application 이 helm parameters 로 bucketNames 를 덮어쓴다 (#100 과 같은 이유)
+#
+# - SingleBinary 1개: 쓰기·읽기·압축을 한 파드가 한다 (다중화는 ADR-0026 후속 과제)
+# - 로컬 디스크 없음(emptyDir): 아직 S3 에 올리지 않은 최근 로그(WAL)는 파드가 다시 뜨면 사라질 수 있다
+# - 보관 7일 (compactor 가 삭제) + S3 수명 주기 안전망 (Terraform)
+
+deploymentMode: SingleBinary
+
+serviceAccount:
+  create: true
+  name: loki # Terraform modules/aws/observability 의 Pod Identity(monitoring/loki) 와 같아야 S3 권한을 받는다
+
+loki:
+  auth_enabled: false # 테넌트 1개
+  commonConfig:
+    replication_factor: 1
+  schemaConfig:
+    configs:
+      - from: "2026-01-01"
+        store: tsdb
+        object_store: s3
+        schema: v13
+        index:
+          prefix: loki_index_
+          period: 24h
+  storage:
+    type: s3
+    bucketNames:
+      chunks: CHANGE_ME # Terraform 이 만든 Application 이 덮어쓴다
+      ruler: CHANGE_ME
+      admin: CHANGE_ME
+    s3:
+      region: ap-northeast-2
+      # accessKeyId / secretAccessKey 를 쓰지 않는다 → Pod Identity 자격증명
+  limits_config:
+    retention_period: 168h # 7일
+    allow_structured_metadata: true # traceId 는 라벨이 아니라 structured metadata (ADR-0026 라벨 규칙)
+    volume_enabled: true
+    ingestion_rate_mb: 8 # 이벤트 피크 적정값은 미검증 (ADR-0026)
+    ingestion_burst_size_mb: 16
+  compactor:
+    retention_enabled: true
+    delete_request_store: s3
+
+singleBinary:
+  replicas: 1
+  nodeSelector: { workload: monitoring }
+  tolerations:
+    - { key: workload, value: monitoring, effect: NoSchedule }
+  persistence:
+    enabled: false # PVC 없음 (EBS CSI 드라이버 없음) → emptyDir
+  extraVolumes:
+    - name: data
+      emptyDir: {}
+  extraVolumeMounts:
+    - name: data
+      mountPath: /var/loki
+  resources:
+    requests: { cpu: 100m, memory: 512Mi }
+    limits: { memory: 1Gi }
+
+# SingleBinary 외의 구성 요소는 0개
+read: { replicas: 0 }
+write: { replicas: 0 }
+backend: { replicas: 0 }
+
+# Loki 자신의 지표(수집량, 오류)를 Prometheus 가 수집
+monitoring:
+  serviceMonitor:
+    enabled: true
+    interval: 30s
+    metricsInstance:
+      enabled: false # 폐기된 Grafana Agent Operator 용. 그 CRD 가 없어서 켜면 설치가 실패한다
+
+gateway:
+  enabled: false # Alloy·Grafana 가 loki:3100 에 바로 붙는다
+chunksCache:
+  enabled: false
+resultsCache:
+  enabled: false
+lokiCanary:
+  enabled: false
+test:
+  enabled: false
+minio:
+  enabled: false

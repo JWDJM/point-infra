@@ -1,0 +1,47 @@
+# 앱 지표 수집 대상: point namespace 의 4개 서비스 → /actuator/prometheus (Micrometer)
+# ServiceMonitor 가 아니라 PodMonitor 인 이유: 앱 매니페스트(Service 라벨·포트 이름)를 바꾸지 않고 파드 라벨 app + 컨테이너 포트 번호로 찾는다
+# job 라벨 = 파드 라벨 app 값 (jobLabel) → rules.yaml·대시보드가 이 이름을 쓴다
+# 포트는 point-backend 각 서비스 application.yml 의 server.port, k8s/base/<서비스>/deployment.yaml 의 containerPort 와 같다
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: user-service
+spec:
+  jobLabel: app
+  namespaceSelector: { matchNames: [point] }
+  selector: { matchLabels: { app: user-service } }
+  podMetricsEndpoints:
+    - { portNumber: 8080, path: /actuator/prometheus, interval: 30s }
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: point-command
+spec:
+  jobLabel: app
+  namespaceSelector: { matchNames: [point] }
+  selector: { matchLabels: { app: point-command } }
+  podMetricsEndpoints:
+    - { portNumber: 8082, path: /actuator/prometheus, interval: 30s }
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: point-query
+spec:
+  jobLabel: app
+  namespaceSelector: { matchNames: [point] }
+  selector: { matchLabels: { app: point-query } }
+  podMetricsEndpoints:
+    - { portNumber: 8083, path: /actuator/prometheus, interval: 30s }
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: event-service
+spec:
+  jobLabel: app
+  namespaceSelector: { matchNames: [point] }
+  selector: { matchLabels: { app: event-service } }
+  podMetricsEndpoints:
+    - { portNumber: 8081, path: /actuator/prometheus, interval: 30s }

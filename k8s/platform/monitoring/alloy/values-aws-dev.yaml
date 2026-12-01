@@ -1,0 +1,4 @@
+# aws-dev (point-dev-eks) — 로그 라벨 cluster
+alloy:
+  extraEnv:
+    - { name: CLUSTER_NAME, value: point-dev-eks }   # envs/aws-dev local.cluster_name

@@ -1,5 +1,5 @@
 # ADR-0026: AWS 로그 수집·저장을 Grafana Alloy + Loki(S3) 로 한다
-- 상태: Proposed
+- 상태: **Accepted** (승인: 2026-12-01 KST, PR #112 머지 — 구현 #113)
 - 날짜: 2026-12-01 KST
 - 대체: 없음 (`docs/05-operations/observability.md` 1장 Logs 행의 "Fluent Bit → CloudWatch Logs (AWS)" 를 바꾼다. 승인되면 문서를 갱신한다)
 - 관련: ADR-0009 (Terraform / ArgoCD 역할 분리), ADR-0010 (DR 경로의 AWS 비의존성), ADR-0022 (monitoring 노드 풀), #9 (관측성 조사), #19 (관측성 도구 선정)

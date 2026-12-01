@@ -1,0 +1,4 @@
+# aws-prod (point-prod-eks) — 로그 라벨 cluster
+alloy:
+  extraEnv:
+    - { name: CLUSTER_NAME, value: point-prod-eks }   # envs/aws-prod local.cluster_name

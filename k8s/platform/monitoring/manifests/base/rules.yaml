@@ -1,0 +1,98 @@
+# 기록 규칙(SLO 계산) + 알람 규칙. 기준: docs/05-operations/observability.md 2장(SLO), 4장(알람)
+# job 라벨 = 서비스 이름 (podmonitors.yaml 의 jobLabel: app)
+# 알람 받는 곳은 아직 없다 → Alertmanager 화면에서 확인. severity: critical(P1) / warning(P2) / info(P3)
+#
+# ⚠️ p95 는 앱이 http.server.requests 히스토그램(_bucket)을 내보내야 계산된다.
+#    point-backend 기본값에는 없다 (observability.md 1장 주석) → 앱 설정 전까지 job:http_server_requests:p95_5m 은 비어 있다
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: point
+spec:
+  groups:
+    # ---------- 1. 기록 규칙: 대시보드·알람이 같은 계산을 쓰도록 미리 계산 ----------
+    - name: point.slo.recording
+      interval: 30s
+      rules:
+        # 서비스별 p95 지연. actuator(헬스체크·지표 수집) 요청은 뺀다
+        - record: job:http_server_requests:p95_5m
+          expr: |
+            histogram_quantile(0.95,
+              sum by (job, le) (rate(http_server_requests_seconds_bucket{namespace="point", uri!~"/actuator.*"}[5m])))
+        # 서비스별 5xx 비율 (가용성 SLO 99.9%)
+        #   5xx 가 한 번도 없으면 분자 시계열이 없어 결과가 빈다 → "전체 × 0" 으로 job 라벨이 있는 0 을 채운다
+        #   (요청 자체가 없으면 분모가 비어 No data → "에러 0" 과 "수집 안 됨" 을 구분한다)
+        - record: job:http_server_requests:error_ratio_5m
+          expr: |
+            (
+              sum by (job) (rate(http_server_requests_seconds_count{namespace="point", uri!~"/actuator.*", status=~"5.."}[5m]))
+              or
+              sum by (job) (rate(http_server_requests_seconds_count{namespace="point", uri!~"/actuator.*"}[5m])) * 0
+            )
+            /
+            sum by (job) (rate(http_server_requests_seconds_count{namespace="point", uri!~"/actuator.*"}[5m]))
+
+    # ---------- 2. 알람 ----------
+    - name: point.alerts
+      rules:
+        - alert: PointServiceUnavailable
+          # 파드가 하나도 없으면 up 시계열 자체가 사라진다 → absent 로 같이 잡는다 (absent 는 by 를 못 써서 서비스마다)
+          expr: |
+            sum by (job) (up{namespace="point", job=~"user-service|point-command|point-query|event-service"}) < 1
+            or absent(up{job="user-service"})
+            or absent(up{job="point-command"})
+            or absent(up{job="point-query"})
+            or absent(up{job="event-service"})
+          for: 2m
+          labels: { severity: critical }
+          annotations:
+            summary: "{{ $labels.job }} 수집 대상이 2분 넘게 없거나 모두 DOWN"
+            description: "kubectl -n point get pods -l app={{ $labels.job }} 로 파드 상태를 확인한다"
+
+        - alert: PointServiceErrorRateHigh
+          # observability.md 2장: user-service·point-command·point-query 가용성 99.9% / 4장: 5xx > 1% (5분) P1
+          expr: job:http_server_requests:error_ratio_5m{job=~"user-service|point-command|point-query"} > 0.01
+          for: 5m
+          labels: { severity: critical }
+          annotations:
+            summary: "{{ $labels.job }} 5xx 비율이 1% 초과: {{ $value | humanizePercentage }}"
+
+        - alert: PointServiceLatencyHigh
+          # observability.md 2장: point-query·user-service p95 < 300ms
+          expr: job:http_server_requests:p95_5m{job=~"point-query|user-service"} > 0.3
+          for: 5m
+          labels: { severity: warning }
+          annotations:
+            summary: "{{ $labels.job }} p95 지연이 SLO(300ms)를 5분 넘게 초과: {{ $value | humanizeDuration }}"
+
+        - alert: PointEventLatencyHigh
+          # observability.md 2장: event p95 < 500ms (피크)
+          expr: job:http_server_requests:p95_5m{job="event-service"} > 0.5
+          for: 5m
+          labels: { severity: warning }
+          annotations:
+            summary: "event-service p95 지연이 SLO(500ms)를 5분 넘게 초과: {{ $value | humanizeDuration }}"
+
+        - alert: PointRewardPendingHigh
+          # observability.md 4장: 보상 Stream pending > 10만 건 P2. consumer group point-ledger (point-command)
+          expr: sum(redis_stream_group_messages_pending{group="point-ledger"}) > 100000
+          for: 5m
+          labels: { severity: warning }
+          annotations:
+            summary: "보상 Stream 미처리(pending) {{ $value }}건 — point-command consumer·KEDA 확장 확인"
+
+        - alert: PointRewardDlqNotEmpty
+          # observability.md 4장: DLQ(reward:dlq) 유입 > 0 P3
+          expr: max(redis_stream_length{stream="reward:dlq"}) > 0
+          for: 1m
+          labels: { severity: info }
+          annotations:
+            summary: "보상 DLQ(reward:dlq)에 {{ $value }}건 — 원인 분석 후 재처리"
+
+        - alert: PointPodPendingLong
+          # observability.md 4장: Karpenter Pending 파드 2분 이상 P2 (Spot 용량·서브넷 IP 확인)
+          expr: max by (namespace, pod) (kube_pod_status_phase{namespace="point", phase="Pending"}) == 1
+          for: 2m
+          labels: { severity: warning }
+          annotations:
+            summary: "{{ $labels.namespace }}/{{ $labels.pod }} 가 2분 넘게 Pending — Karpenter·Spot 용량·서브넷 IP 확인"
