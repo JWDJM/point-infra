@@ -29,6 +29,7 @@
 | [0023](0023-terraform-env-split.md) | AWS Terraform 을 dev / prod 환경 × 계층별 state 로 분리, dev VPC `10.11.0.0/16` | Accepted |
 | [0024](0024-full-msa-split.md) | core-service 를 user-service · point-command · point-query 로 분리 (ADR-0001 대체) | Accepted |
 | [0025](0025-cloudsql-migration-via-vpn.md) | 평시 Cloud SQL 마이그레이션을 EKS db-migration Job 으로 HA VPN 경유 선적용 | Proposed |
+| [0026](0026-log-stack-alloy-loki.md) | AWS 로그 수집·저장을 Grafana Alloy + Loki(S3) 로 (observability.md 의 Fluent Bit → CloudWatch Logs 대체) | Proposed |
 
 ## 템플릿
 ```markdown
