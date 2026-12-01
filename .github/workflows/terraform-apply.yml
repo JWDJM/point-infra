@@ -11,7 +11,11 @@ name: terraform-apply
 #       역할 신뢰 조건이 environment 이름만 보므로(sub 에 브랜치 없음) 이 제한이 브랜치 제한 역할을 한다
 #   - 위가 끝나면 Variables 에 TF_APPLY_ENABLED=true
 #
+#   - Variables 에 TF_ACTIVE_ENVS (운영 중인 AWS 환경, 공백 구분. 예: "prod" / "dev prod") (#116)
+#
 # 범위: AWS root 만. GCP root 는 WIF 구성 후 추가 (TODO(#105))
+#   envs/aws-*/30-cluster 는 제외한다 (#116, AGENTS §4 예외): helm_release(ArgoCD)가 EKS API 에 접속해야 하는데
+#   EKS public 엔드포인트는 api_allowed_cidrs 만 허용하고 hosted runner IP 는 고정되지 않는다 → 승인된 사람이 로컬 apply
 on:
   push:
     branches: [main]
@@ -27,10 +31,8 @@ on:
           - global/aws/github-oidc
           - envs/aws-dev/10-network
           - envs/aws-dev/20-data
-          - envs/aws-dev/30-cluster
           - envs/aws-prod/10-network
           - envs/aws-prod/20-data
-          - envs/aws-prod/30-cluster
 
 permissions:
   contents: read
@@ -51,7 +53,8 @@ env:
 
 jobs:
   # 바뀐 root 를 apply 순서대로 고른다 (terraform-plan.yml 의 detect 와 같은 규칙)
-  #   global(ecr → github-oidc) → aws-dev(10 → 20 → 30) → aws-prod(10 → 20 → 30)
+  #   global(ecr → github-oidc) → aws-dev(10 → 20) → aws-prod(10 → 20). 환경은 vars.TF_ACTIVE_ENVS 에 있는 것만
+  #   30-cluster 는 대상이 아니다 — 바뀌면 로컬 apply 가 필요하다고 notice 만 남긴다 (#116)
   #   20-data·30-cluster 는 아래 계층의 output 을 읽으므로 순서가 중요하다 → matrix 대신 한 job 에서 차례로 실행
   detect:
     if: vars.TF_APPLY_ENABLED == 'true'
@@ -66,11 +69,13 @@ jobs:
           EVENT: ${{ github.event_name }}
           INPUT_ROOT: ${{ inputs.root }}
           BEFORE: ${{ github.event.before }}
+          ACTIVE_ENVS: ${{ vars.TF_ACTIVE_ENVS }}
         run: |
           set -euo pipefail
-          ordered="global/aws/ecr global/aws/github-oidc
-                   envs/aws-dev/10-network envs/aws-dev/20-data envs/aws-dev/30-cluster
-                   envs/aws-prod/10-network envs/aws-prod/20-data envs/aws-prod/30-cluster"
+          ordered="global/aws/ecr global/aws/github-oidc"
+          for e in dev prod; do   # 순서 고정: dev 에서 먼저 적용 (ADR-0023)
+            case " $ACTIVE_ENVS " in *" $e "*) ordered="$ordered envs/aws-$e/10-network envs/aws-$e/20-data" ;; esac
+          done
           if [ "$EVENT" = "workflow_dispatch" ]; then
             roots="$INPUT_ROOT"
           else
@@ -86,6 +91,9 @@ jobs:
             for r in $ordered; do
               if $aws_module_changed || echo "$changed" | grep -q "^infra/terraform/$r/"; then roots="$roots $r"; fi
             done
+            if $aws_module_changed || echo "$changed" | grep -qE '^infra/terraform/envs/aws-[a-z]+/30-cluster/'; then
+              echo "::notice::30-cluster 는 CI 가 apply 하지 않음 — 변경이 있으면 승인된 사람이 로컬에서 plan·apply (#116, AGENTS §4 예외)"
+            fi
             if echo "$changed" | grep -qE '^infra/terraform/(envs/gcp-|modules/(gcp|shared)/)'; then
               echo "::notice::GCP root 변경은 아직 자동 apply 하지 않음 (WIF 구성 전)"
             fi

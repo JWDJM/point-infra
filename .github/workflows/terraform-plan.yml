@@ -19,12 +19,17 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with: { fetch-depth: 0 }
+      # AWS 환경 root 는 운영 중인 환경(vars.TF_ACTIVE_ENVS, 공백 구분 예: "prod")만 고른다 (#116)
+      #   만든 적 없는 환경(예: dev)은 remote state 가 없어 plan 이 실패한다. dev 를 만들면 목록에 추가
       - id: roots
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
+          ACTIVE_ENVS: ${{ vars.TF_ACTIVE_ENVS }}
         run: |
           changed=$(git diff --name-only "$BASE" HEAD -- infra/terraform)
-          aws_roots=$(cd infra/terraform && ls -d global/aws/ecr global/aws/github-oidc envs/aws-*/*/ | sed 's#/$##')
+          env_roots=""
+          for e in $ACTIVE_ENVS; do env_roots="$env_roots $(cd infra/terraform && ls -d envs/aws-$e/*/ 2>/dev/null | sed 's#/$##')"; done
+          aws_roots="global/aws/ecr global/aws/github-oidc $env_roots"
           gcp_roots="envs/gcp-dr-standby envs/gcp-dr-compute"
           roots=""
           if echo "$changed" | grep -q '^infra/terraform/modules/aws/'; then roots="$roots $aws_roots"; fi
@@ -63,15 +68,18 @@ jobs:
       #   TODO(#105): gcp-* root 는 GCP WIF 구성 후 추가
       #   remote state 를 읽는 계층(20-data, 30-cluster)은 아래 계층이 apply 된 뒤에만 plan 이 된다
       #   fork PR 은 id-token 을 받지 못해 이 단계가 실패한다 (팀 레포 브랜치 PR 만 대상)
+      #   30-cluster 는 원격 plan 을 하지 않는다 (#116): helm_release(ArgoCD)가 plan 에서도 EKS API 에 접속하는데,
+      #   EKS public 엔드포인트는 api_allowed_cidrs 만 허용하고 hosted runner IP 는 고정되지 않는다.
+      #   위의 fmt·tflint·validate 까지만 하고, plan·apply 는 승인된 사람이 로컬에서 한다 (AGENTS §4 예외)
       - name: AWS 인증 (OIDC)
-        if: vars.TF_PLAN_ENABLED == 'true' && !startsWith(matrix.root, 'envs/gcp-')
+        if: vars.TF_PLAN_ENABLED == 'true' && !startsWith(matrix.root, 'envs/gcp-') && !endsWith(matrix.root, '/30-cluster')
         uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
         with:
           role-to-assume: ${{ secrets.AWS_TF_PLAN_ROLE_ARN }}
           aws-region: ap-northeast-2
           mask-aws-account-id: true
       - name: terraform plan (원격 state)
-        if: vars.TF_PLAN_ENABLED == 'true' && !startsWith(matrix.root, 'envs/gcp-')
+        if: vars.TF_PLAN_ENABLED == 'true' && !startsWith(matrix.root, 'envs/gcp-') && !endsWith(matrix.root, '/30-cluster')
         env:
           TF_VAR_state_bucket: ${{ secrets.TF_STATE_BUCKET }}
           TF_VAR_github_org_id: ${{ github.repository_owner_id }}
