@@ -8,9 +8,10 @@
 
 locals {
   labels = {
-    project    = "point-platform"
-    env        = "dr-standby"
-    managed-by = "terraform"
+    project     = "point-platform"
+    env         = "dr-standby"
+    managed-by  = "terraform"
+    cost-center = "portfolio" # AWS 공통 태그와 같은 값
   }
 }
 
@@ -26,6 +27,8 @@ resource "google_artifact_registry_repository" "apps" {
 
   # 같은 태그 덮어쓰기·이동·삭제 금지 (ECR IMMUTABLE 과 같은 정책). 새 태그 생성은 막지 않는다
   #   point-backend ci.yml 의 이중 push 가 "양쪽 digest 가 같다"는 전제로 동작한다
+  # 정리 정책(cleanup_policies)은 두지 않는다: 불변 태그 저장소에서는 태그 붙은 이미지를 정리 정책으로 지울 수 없고,
+  #   CI 는 항상 sha- 태그로 push 해서 태그 없는 이미지가 거의 생기지 않는다 → 수동 정리 절차는 security.md
   docker_config {
     immutable_tags = true
   }
