@@ -19,8 +19,9 @@
 
 | Role | 신뢰 주체 | 권한 요약 |
 |---|---|---|
-| `gha-terraform` | GitHub OIDC (main 브랜치) | 인프라 프로비저닝 |
-| `gha-ecr-push` | GitHub OIDC (point-backend·point-frontend 의 main 브랜치만, immutable sub 정확히 일치) | `ecr:GetAuthorizationToken` + 지정한 ECR 저장소에 push 만 (`global/aws/github-oidc`) |
+| `gha-terraform-plan` | GitHub OIDC (point-infra 의 PR·main, immutable sub 정확히 일치) | `ReadOnlyAccess` + state 버킷의 `*.tflock` 쓰기만 (`global/aws/github-oidc`) |
+| `gha-terraform-apply` | GitHub OIDC (point-infra 의 environment `terraform-apply` 만 — environment 는 main 만 배포 허용 + 승인자 지정) | `AdministratorAccess` + deny 가드레일(IAM 사용자·Access Key 생성, state 버킷 삭제·버전 관리 해제 금지). 세션 최대 2시간 |
+| `gha-ecr-push` | GitHub OIDC (point-backend·point-frontend 의 main 브랜치만, immutable sub 정확히 일치) | `ecr:GetAuthorizationToken` + 지정한 ECR 저장소에 push·레이어 읽기(`GetDownloadUrlForLayer`, ECR→AR 복사용)만 (`global/aws/github-oidc`) |
 | `karpenter-controller` | Pod Identity | EC2 생성/삭제, SQS 인터럽트 큐 |
 | `external-secrets` | Pod Identity | 특정 경로 Secrets Manager 읽기 |
 | `<서비스>-app` (예: `user-service-app`) | Pod Identity | S3 특정 prefix — 쓰는 서비스가 정해지면 그 서비스 SA 에만 (ADR-0024) |

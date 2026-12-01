@@ -30,7 +30,7 @@ infra/terraform/
 ├── global/
 │   └── aws/
 │       ├── ecr/          # ECR (dev·prod 공용) — state: S3 aws/global/ecr
-│       └── github-oidc/  # GitHub OIDC 공급자 + gha-ecr-push 역할 (dev·prod 공용) — state: S3 aws/global/github-oidc
+│       └── github-oidc/  # GitHub OIDC 공급자 + gha-ecr-push·gha-terraform-plan·gha-terraform-apply 역할 (dev·prod 공용) — state: S3 aws/global/github-oidc
 └── envs/
     ├── aws-dev/          # 개발·검증 (ADR-0023) — 계층별 root, state: S3 aws/dev/<계층>
     │   ├── 10-network/   #   vpc
@@ -97,15 +97,19 @@ infra/terraform/
 # 1. state 저장소
 cd infra/terraform/bootstrap/aws && terraform init && terraform apply
 cd infra/terraform/bootstrap/gcp && terraform init && terraform apply
-# 2. AWS 공용 → 환경별 계층 순서 (dev 먼저, 검증 후 prod)
+# 2. CI 인증 부트스트랩 — 로컬 apply 는 이 root 의 최초 1회만 허용 (관리자, #105)
+#    CI 가 apply 하려면 OIDC 역할이 먼저 있어야 해서 생기는 순환을 끊는 예외. 이후는 terraform-apply.yml 이 apply
+cd infra/terraform/global/aws/github-oidc && terraform init -backend-config="bucket=<state 버킷>" && terraform plan -out=tfplan && terraform apply tfplan
+#    → output 의 역할 ARN 을 GitHub Secrets 에 등록, environment terraform-apply 설정 후 TF_APPLY_ENABLED=true
+# 3. AWS 공용 → 환경별 계층 순서 (dev 먼저, 검증 후 prod). 여기부터는 CI(terraform-apply.yml)가 apply
 cd infra/terraform/global/aws/ecr && terraform init && terraform apply
 for l in 10-network 20-data 30-cluster; do (cd infra/terraform/envs/aws-dev/$l && terraform init && terraform apply); done
 #    30-cluster apply 가 ArgoCD 까지 설치한다 → root-aws-<env> 가 k8s/argocd/aws-<env> 를 sync (Karpenter → NodePool·LBC·ESO·KEDA)
 #    앱 Application apps-aws-<env> 도 30-cluster 가 만든다 — overlay 의 ACCOUNT_ID 자리표시자를 aws_caller_identity 로 만든 ECR 주소로 덮어쓴다 (#100)
 #    destroy 는 역순 (30 → 20 → 10). 30 을 지우기 전에 클러스터 안의 Gateway(ALB)·NodePool(Karpenter 노드)을 먼저 지운다
-# 3. DR Standby (VPN은 양쪽 출력 필요 → 변수로 AWS VPN 정보 전달)
+# 4. DR Standby (VPN은 양쪽 출력 필요 → 변수로 AWS VPN 정보 전달)
 cd infra/terraform/envs/gcp-dr-standby && terraform init && terraform apply
-# 4. DR Compute — 평시 실행하지 않음. DR 훈련 시 dr-failover 워크플로가 실행.
+# 5. DR Compute — 평시 실행하지 않음. DR 훈련 시 dr-failover 워크플로가 실행.
 ```
 
 ### 구현 시 놓치기 쉬운 순서·인증 요구사항

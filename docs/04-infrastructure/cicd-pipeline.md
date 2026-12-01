@@ -33,7 +33,7 @@
 | backend | `ci.yml` | PR, push main | Gradle test, ArchUnit, 이미지 빌드·스캔·이중 푸시, infra 태그 bump PR |
 | frontend | `ci.yml` | PR, push main | lint, typecheck, test, web 이미지 빌드·이중 푸시, infra 태그 bump PR |
 | infra | `terraform-plan.yml` | PR (infra/terraform/**) | 바뀐 root 만 골라(`modules/aws/**` → AWS root 전체, `envs/<root>/**` → 그 root) fmt, validate, tflint, checkov, plan → PR 코멘트 (ADR-0023) |
-| infra | `terraform-apply.yml` | push main (infra/**) | 환경별 apply, `environment` 승인 |
+| infra | `terraform-apply.yml` | push main (infra/terraform/**), 수동(root 선택) | 바뀐 AWS root 를 순서대로(global → dev 10·20·30 → prod) plan(`gha-terraform-plan`) → `terraform-apply` environment 승인 → apply(`gha-terraform-apply`). `vars.TF_APPLY_ENABLED` 일 때만. GCP root 는 WIF 구성 후 |
 | infra | `drift-detect.yml` | 주 1회 cron | 모든 env plan → 변경 감지 시 이슈 생성 |
 | infra | `dr-failover.yml` | workflow_dispatch | DR 전환 (승인 필수) |
 | infra | `dr-failback.yml` | workflow_dispatch | AWS 복귀 |

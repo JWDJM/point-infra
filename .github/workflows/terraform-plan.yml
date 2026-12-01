@@ -59,11 +59,24 @@ jobs:
       # 클라우드 자격 증명 없이 가능한 정적 검증
       - run: terraform init -backend=false -input=false
       - run: terraform validate -no-color
-      # TODO: 클라우드 인증 (aws-* → AWS OIDC / gcp-* → GCP WIF) 구성 후 Variables 에 TF_PLAN_ENABLED=true
+      # 원격 plan: AWS root 만 gha-terraform-plan 역할로 (부트스트랩 후 Variables 에 TF_PLAN_ENABLED=true)
+      #   TODO(#105): gcp-* root 는 GCP WIF 구성 후 추가
       #   remote state 를 읽는 계층(20-data, 30-cluster)은 아래 계층이 apply 된 뒤에만 plan 이 된다
+      #   fork PR 은 id-token 을 받지 못해 이 단계가 실패한다 (팀 레포 브랜치 PR 만 대상)
+      - name: AWS 인증 (OIDC)
+        if: vars.TF_PLAN_ENABLED == 'true' && !startsWith(matrix.root, 'envs/gcp-')
+        uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+        with:
+          role-to-assume: ${{ secrets.AWS_TF_PLAN_ROLE_ARN }}
+          aws-region: ap-northeast-2
+          mask-aws-account-id: true
       - name: terraform plan (원격 state)
-        if: vars.TF_PLAN_ENABLED == 'true'
+        if: vars.TF_PLAN_ENABLED == 'true' && !startsWith(matrix.root, 'envs/gcp-')
+        env:
+          TF_VAR_state_bucket: ${{ secrets.TF_STATE_BUCKET }}
+          TF_VAR_github_org_id: ${{ github.repository_owner_id }}
+          TF_VAR_github_repository_ids: ${{ vars.TF_GITHUB_REPOSITORY_IDS }}
         run: |
-          terraform init -input=false -reconfigure
+          terraform init -input=false -reconfigure -backend-config="bucket=$TF_VAR_state_bucket"
           terraform plan -input=false -no-color
       # TODO: plan 결과 PR 코멘트

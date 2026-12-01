@@ -3,4 +3,6 @@ github_org_id = "CHANGE_ME"
 github_repository_ids = {
   "point-backend"  = "CHANGE_ME"
   "point-frontend" = "CHANGE_ME"
+  "point-infra"    = "CHANGE_ME"
 }
+state_bucket = "point-platform-tfstate-CHANGE_ME"
