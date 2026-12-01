@@ -33,6 +33,8 @@
 | `gha-ar-push` | GitHub OIDC → WIF 풀 `github-actions` / 공급자 `github-oidc` (조건: JWDJM 조직 ID + point-backend·point-frontend 레포 ID + `refs/heads/main`). SA 에는 레포 ID 별 `principalSet` 으로 `roles/iam.workloadIdentityUser` | `point-apps` 저장소에만 `roles/artifactregistry.writer` (프로젝트 수준 권한 없음, 태그 삭제 불가). 키 없음 (`envs/gcp-dr-standby/github-wif.tf`) |
 
 - `point-apps` 는 불변 태그(`docker_config.immutable_tags`)라 같은 태그를 덮어쓸 수 없다 (ECR IMMUTABLE 과 동일).
+- **`point-apps` 에는 정리 정책이 없다 (이미지가 쌓인다).** ECR 은 불변이어도 수명주기 정책(최근 `keep_last` 개)으로 지울 수 있지만, AR 은 불변 태그를 켜면 태그 붙은 이미지를 정리 정책으로도 지울 수 없다. digest 일치(ECR=AR) 보장을 자동 정리보다 우선했다. Pilot Light 라 push 는 main 머지 때만이어서 증가량이 작다.
+- 정리가 필요해지면 (수동, main 머지가 없는 시간에): ① `immutable_tags = false` PR → apply ② 오래된 `sha-` 태그 이미지 삭제 — **현재 overlay(`k8s/overlays/gcp-dr`)가 가리키는 태그와 직전 롤백용 태그는 남긴다** ③ `immutable_tags = true` 로 되돌리는 PR → apply. 해제 중에는 같은 태그 덮어쓰기가 막히지 않는다.
 - 프로젝트의 다른 풀(OpsNow 용, GKE 자동 풀 `<프로젝트>.svc.id.goog`)은 이 Terraform 이 관리하지 않는다.
 
 ## 3. DB 계정 분리
