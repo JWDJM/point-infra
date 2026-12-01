@@ -56,8 +56,9 @@ resource "helm_release" "root_app" {
 
 # 앱 Application(apps-aws-<env>)은 Git 이 아니라 여기서 만든다 (#100).
 # overlays/aws-<env> 의 이미지 주소는 ACCOUNT_ID 자리표시자다 — Public 레포라 계정 ID 를 커밋할 수 없다.
-# kustomize.images 로 주소(newName)만 덮어쓰고, 태그(newTag)는 Git(CI 봇 커밋) 값을 그대로 쓴다
-# (ArgoCD 는 `kustomize edit set image <이름>=<주소>` 를 실행 — 태그를 주지 않으면 기존 newTag 가 유지된다).
+# kustomize.images 로 주소만 덮어쓰고, 태그(newTag)는 Git(CI 봇 커밋) 값을 그대로 쓴다.
+# ArgoCD 는 `kustomize edit set image <이름>=<주소>` 를 path 의 kustomization 에 실행한다. overlay 에 직접 하면 같은 이름 항목이
+# 바뀌며 newTag 가 지워지므로, overlay 를 감싼 래퍼(overlays/aws-<env>-ecr)를 보고 overlay 가 만든 자리표시자 주소를 바꾼다.
 resource "helm_release" "apps_app" {
   depends_on = [helm_release.argocd]
   name       = local.apps_app_name
@@ -74,9 +75,9 @@ resource "helm_release" "apps_app" {
         source = {
           repoURL        = var.git_repo_url
           targetRevision = var.git_revision
-          path           = "k8s/overlays/aws-${var.env}"
+          path           = "k8s/overlays/aws-${var.env}-ecr"
           kustomize = {
-            images = [for name in var.app_images : "${name}=${var.image_registry}/${name}"]
+            images = [for name in var.app_images : "${var.image_placeholder_registry}/${name}=${var.image_registry}/${name}"]
           }
         }
         destination = { server = "https://kubernetes.default.svc", namespace = "point" }

@@ -37,6 +37,12 @@ variable "image_registry" {
   type        = string
 }
 
+variable "image_placeholder_registry" {
+  description = "overlays/aws-<env> images 의 newName 에 쓴 자리표시자 레지스트리 — 래퍼가 이 주소를 image_registry 로 바꾼다"
+  type        = string
+  default     = "ACCOUNT_ID.dkr.ecr.ap-northeast-2.amazonaws.com"
+}
+
 variable "app_images" {
   description = "kustomize.images 로 주소를 덮어쓸 이미지 이름 (overlays/aws-<env> images 의 name 과 같아야 한다)"
   type        = list(string)

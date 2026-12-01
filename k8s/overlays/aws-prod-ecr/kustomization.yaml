@@ -1,0 +1,8 @@
+# aws-prod 래퍼 — ArgoCD Application apps-aws-prod 가 이 경로를 동기화한다 (#100)
+# Application 의 kustomize.images 가 여기에 "ACCOUNT_ID.dkr.ecr.../<서비스>=<실제 ECR 주소>/<서비스>" 를 넣는다 (Terraform argocd-bootstrap).
+# overlay(aws-prod)를 한 겹 감싸는 이유: overlay 에 직접 덮어쓰면 같은 이름 항목이 바뀌며 newTag 가 지워진다.
+# 안쪽 overlay 가 태그를 붙이고, 이 래퍼는 주소만 바꾼다. 여기에 images 를 직접 쓰지 않는다 (계정 ID 커밋 금지).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../aws-prod
