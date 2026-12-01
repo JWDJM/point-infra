@@ -26,6 +26,15 @@
 | `external-secrets` | Pod Identity | 특정 경로 Secrets Manager 읽기 |
 | `<서비스>-app` (예: `user-service-app`) | Pod Identity | S3 특정 prefix — 쓰는 서비스가 정해지면 그 서비스 SA 에만 (ADR-0024) |
 
+## 2-1. 서비스 계정 (GCP)
+
+| SA | 신뢰 주체 | 권한 요약 |
+|---|---|---|
+| `gha-ar-push` | GitHub OIDC → WIF 풀 `github-actions` / 공급자 `github-oidc` (조건: JWDJM 조직 ID + point-backend·point-frontend 레포 ID + `refs/heads/main`). SA 에는 레포 ID 별 `principalSet` 으로 `roles/iam.workloadIdentityUser` | `point-apps` 저장소에만 `roles/artifactregistry.writer` (프로젝트 수준 권한 없음, 태그 삭제 불가). 키 없음 (`envs/gcp-dr-standby/github-wif.tf`) |
+
+- `point-apps` 는 불변 태그(`docker_config.immutable_tags`)라 같은 태그를 덮어쓸 수 없다 (ECR IMMUTABLE 과 동일).
+- 프로젝트의 다른 풀(OpsNow 용, GKE 자동 풀 `<프로젝트>.svc.id.goog`)은 이 Terraform 이 관리하지 않는다.
+
 ## 3. DB 계정 분리
 
 | 계정 | 위치 | 권한 |

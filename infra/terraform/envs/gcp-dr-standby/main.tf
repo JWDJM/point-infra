@@ -3,6 +3,7 @@
 #  - Cloud SQL (논리 복제 구독자 — ADR-0020, prevent_destroy)
 #  - Global Static IP (Route 53 Secondary 레코드에 사전 등록)
 #  - Artifact Registry (CI 이중 푸시), Secret Manager
+#  - GitHub Actions WIF + AR push SA (github-wif.tf)
 #  - HA VPN + Cloud Router
 
 locals {
@@ -22,4 +23,12 @@ resource "google_artifact_registry_repository" "apps" {
   repository_id = "point-apps"
   format        = "DOCKER"
   labels        = local.labels
+
+  # 같은 태그 덮어쓰기·이동·삭제 금지 (ECR IMMUTABLE 과 같은 정책). 새 태그 생성은 막지 않는다
+  #   point-backend ci.yml 의 이중 push 가 "양쪽 digest 가 같다"는 전제로 동작한다
+  docker_config {
+    immutable_tags = true
+  }
+
+  depends_on = [google_project_service.wif] # github-wif.tf
 }
