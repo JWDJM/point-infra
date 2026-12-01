@@ -24,7 +24,11 @@
 ```
 
 - **배포의 단일 창구는 point-infra.** 앱 레포는 이미지만 만들고, "무엇을 어디에 배포할지"는 항상 infra 레포 PR로 기록된다 → 감사 추적 + 롤백 = `git revert`.
-- 태그 bump PR 생성: GitHub App(또는 Fine-grained PAT, infra 레포 contents/pull-requests 권한만) 사용.
+- 태그 bump PR 생성: GitHub App `point-infra-bot`(point-infra 에만 설치, Contents·Pull requests Read & write) 사용. 앱 레포에 `vars.INFRA_BOT_APP_ID`, `secrets.INFRA_BOT_PRIVATE_KEY` (#84)
+  - 대상: 실제로 push 한 레지스트리의 overlay 만 — ECR → `overlays/aws-dev`·`aws-prod`, Artifact Registry → `overlays/gcp-dr`(event-service 제외). 없는 태그를 가리키지 않게
+  - 방법: `scripts/ci/set-image-tag.py` 로 `newTag` 줄만 바꾼다 (yq·`kustomize edit` 는 주석·서식을 다시 써서 diff 가 커지고, `kustomize edit` 는 `ACCOUNT_ID` 자리표시자 `newName` 까지 다시 쓴다)
+  - 브랜치 `bot/bump-<backend|frontend>-<태그>`, 제목 `chore(k8s): <앱> 이미지 태그를 <태그> 로`. 같은 앱의 이전 열린 bump PR 은 대체 코멘트 후 닫는다
+  - **머지 = 배포 승인.** 사람이 리뷰·머지하면 ArgoCD 가 동기화한다
 
 ## 2. 워크플로 목록
 
