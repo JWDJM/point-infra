@@ -17,13 +17,14 @@
 | 시나리오 | 패턴 | 목표 | 검증 포인트 |
 |---|---|---|---|
 | S1 Baseline | user-service·point-query 100 RPS 30분 (잔액 조회 위주) | p95 < 300ms | 평시 기준선 |
-| S2 Spike | event 0 → 5,000 RPS (10초 내) 5분 유지 | p95 < 500ms, 에러 < 0.1% | KEDA 사전 확장 有/無 비교 |
+| S2 Spike | event 0 → 20,000 RPS (10초 내) 5분 유지 | p95 < 500ms, 에러 < 0.1% | KEDA 사전 확장 有/無 비교 |
 | S3 Duplicate | 동일 사용자 동시 10회 제출 | 지급 1회 | Redis 원자성 + 원장 멱등 |
-| S4 Stock | 당첨 1,000명, 참여 50,000명 | 정확히 1,000건 지급 | 초과 지급 0 |
+| S4 Stock | 당첨 5,000명, 참여 50,000명 | 정확히 5,000건 지급 | 초과 지급 0 |
 | S5 Isolation | S2 실행 중 point-query·user-service 지연 측정 | p95 변화 < 10% | 장애/부하 격리 |
 | S6 Spot 회수 | S2 중 Spot 노드 강제 종료 | 에러율 < 1% | PDB, 재스케줄 |
 
 - 스크립트: `load-test/k6/s2-event-spike.js`, `s3-duplicate.js` 만 있다 (S1, S4~S6 없음).
+- ⚠️ `s2-event-spike.js` 는 아직 5,000 RPS 이고 정답 제출만 보낸다. S2 목표(20,000 RPS)와, 조회 요청이 대부분인 [NFR-01 산정 가정](../00-overview/requirements.md#2-비기능-요구사항)에 맞춘 변경이 남아 있다.
 - ⚠️ 두 스크립트 모두 **`X-User-Id` 헤더로 사용자를 지정**한다. 이 방식은 point-backend 에서 제거됐다(JWT 전환) → 그대로 돌리면 전부 401. 로그인으로 받은 access token 을 `Authorization: Bearer` 로 보내도록 바꾸고, 사용자 분포가 필요하면 토큰 풀(가입 API 로 계정 N개)을 만든다. access token 수명 15분에 주의.
 
 ### 비교 실험 (포트폴리오 핵심 그래프)
