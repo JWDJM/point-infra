@@ -44,3 +44,18 @@ output "argocd_admin_password_command" {
   description = "ArgoCD 초기 admin 비밀번호 확인 명령"
   value       = "kubectl -n ${module.argocd.argocd_namespace} get secret argocd-initial-admin-secret -o jsonpath='{.data.password}' | base64 -d"
 }
+
+output "loki_role_arn" {
+  description = "Loki Pod Identity 역할 ARN (monitoring/loki)"
+  value       = module.observability.loki_role_arn
+}
+
+output "grafana_role_arn" {
+  description = "Grafana Pod Identity 역할 ARN (monitoring/grafana, CloudWatch 읽기)"
+  value       = module.observability.grafana_role_arn
+}
+
+output "loki_application_name" {
+  description = "Loki Application 이름 — 버킷 이름을 Terraform 이 넣는다 (#100)"
+  value       = module.observability.loki_application_name
+}
