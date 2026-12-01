@@ -19,7 +19,7 @@ infra/terraform/
 │   │   ├── app-secrets/  # Secrets Manager 빈 칸 (값은 Terraform 밖에서)
 │   │   ├── ecr/          # db-migration, user-service, point-command, point-query, event-service, web
 │   │   ├── waf/          # 리전 WAF + Gateway ALB 연결  ※ 현재 스캐폴딩: edge/
-│   │   └── argocd-bootstrap/  # ArgoCD + root Application 1개 (그 아래 LB Controller·External Secrets·KEDA·앱은 Git)
+│   │   └── argocd-bootstrap/  # ArgoCD + root Application + 앱 Application(ECR 주소 주입, #100). 그 아래 LB Controller·External Secrets·KEDA 는 Git
 │   ├── gcp/
 │   │   ├── network/      # VPC, subnet, PSA, Static IP
 │   │   ├── cloudsql/
@@ -100,7 +100,8 @@ cd infra/terraform/bootstrap/gcp && terraform init && terraform apply
 # 2. AWS 공용 → 환경별 계층 순서 (dev 먼저, 검증 후 prod)
 cd infra/terraform/global/aws/ecr && terraform init && terraform apply
 for l in 10-network 20-data 30-cluster; do (cd infra/terraform/envs/aws-dev/$l && terraform init && terraform apply); done
-#    30-cluster apply 가 ArgoCD 까지 설치한다 → root-aws-<env> 가 k8s/argocd/aws-<env> 를 sync (Karpenter → NodePool·LBC·ESO·KEDA → 앱)
+#    30-cluster apply 가 ArgoCD 까지 설치한다 → root-aws-<env> 가 k8s/argocd/aws-<env> 를 sync (Karpenter → NodePool·LBC·ESO·KEDA)
+#    앱 Application apps-aws-<env> 도 30-cluster 가 만든다 — overlay 의 ACCOUNT_ID 자리표시자를 aws_caller_identity 로 만든 ECR 주소로 덮어쓴다 (#100)
 #    destroy 는 역순 (30 → 20 → 10). 30 을 지우기 전에 클러스터 안의 Gateway(ALB)·NodePool(Karpenter 노드)을 먼저 지운다
 # 3. DR Standby (VPN은 양쪽 출력 필요 → 변수로 AWS VPN 정보 전달)
 cd infra/terraform/envs/gcp-dr-standby && terraform init && terraform apply

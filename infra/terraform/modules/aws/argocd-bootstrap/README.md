@@ -1,6 +1,14 @@
 # modules/aws/argocd-bootstrap
 
-EKS 에 ArgoCD(Helm `argo-cd`)를 설치하고 root Application `root-aws-<env>` 1개만 만든다 (ADR-0009). root Application 은 `k8s/argocd/aws-<env>/` 를 보고, 그 안의 Application 들이 Karpenter → NodePool·LBC·ESO·KEDA → 앱 순서(sync-wave)로 채운다.
+EKS 에 ArgoCD(Helm `argo-cd`)를 설치하고 Application 2개를 만든다 (ADR-0009).
+
+| Application | 보는 경로 | 역할 |
+|---|---|---|
+| `root-aws-<env>` | `k8s/argocd/aws-<env>/` | App of Apps — Karpenter → NodePool·LBC·ESO·KEDA 순서(sync-wave)로 채운다 |
+| `apps-aws-<env>` | `k8s/overlays/aws-<env>/` | 앱(서비스 4개 + web + db-migration). 이미지 주소를 `kustomize.images` 로 덮어쓴다 (#100) |
 
 - ArgoCD 파드는 system 노드그룹에 뜬다 (`nodeSelector workload=system` + `CriticalAddonsOnly` toleration). 설치 시점에는 Karpenter 노드가 아직 없기 때문이다 (ADR-0022).
+- **앱 Application 을 Git 이 아니라 여기서 만드는 이유**: overlay 의 이미지 주소는 `ACCOUNT_ID` 자리표시자다. Public 레포라 계정 ID 를 커밋할 수 없으므로, 호출하는 쪽(30-cluster)이 `aws_caller_identity` 로 만든 `image_registry` 를 Application 에 넣는다. 태그(`newTag`)는 Git 값(CI 봇 커밋)을 그대로 쓴다 — ArgoCD 는 `kustomize edit set image <이름>=<주소>` 를 실행하고, 태그를 주지 않으면 기존 `newTag` 가 유지된다.
+- 앱 Application 은 root 의 sync-wave 밖에 있다. 새 클러스터에서는 플랫폼(Karpenter·ESO)보다 먼저 sync 를 시작할 수 있으며, db-migration Sync hook 이 실패하면 `retry`(최대 10회, 최대 5분 간격)로 플랫폼이 준비될 때까지 다시 시도한다.
+- Application 설정(경로·이미지 목록·syncPolicy)을 바꾸려면 Git 머지가 아니라 30-cluster `terraform apply` 가 필요하다. 이미지를 추가하면 `app_images` 와 overlay `images` 를 함께 고친다.
 - 입력·출력: `variables.tf`, `outputs.tf`. helm provider 는 `envs/aws-<env>/30-cluster` 에서 선언한다 (EKS 와 같은 root).

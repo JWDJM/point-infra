@@ -35,12 +35,16 @@ module "karpenter" {
 
 # ArgoCD + root Application(root-aws-<env> → k8s/argocd/aws-<env>). 그 위는 Git 이 채운다 (ADR-0009)
 # system 노드그룹과 Karpenter 권한이 먼저 있어야 ArgoCD 파드가 뜨고, 이어서 Karpenter 컨트롤러가 뜬다
+# 계정 ID 는 apply 시점에 읽는다 — 코드·Git 에 쓰지 않는다 (#100)
+data "aws_caller_identity" "current" {}
+
 module "argocd" {
-  source       = "../../../modules/aws/argocd-bootstrap"
-  env          = local.env
-  git_repo_url = var.git_repo_url
-  labels       = local.tags
-  depends_on   = [module.eks, module.karpenter]
+  source         = "../../../modules/aws/argocd-bootstrap"
+  env            = local.env
+  git_repo_url   = var.git_repo_url
+  image_registry = "${data.aws_caller_identity.current.account_id}.dkr.ecr.${var.region}.amazonaws.com"
+  labels         = local.tags
+  depends_on     = [module.eks, module.karpenter]
 }
 
 # 접속하는 쪽이 자기 문을 연다: 20-data 의 SG 에 "노드 SG → 5432 / 6379" (Karpenter 노드도 같은 노드 SG)

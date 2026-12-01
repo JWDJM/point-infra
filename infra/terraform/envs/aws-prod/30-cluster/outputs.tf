@@ -35,6 +35,11 @@ output "argocd_root_application_name" {
   value       = module.argocd.root_application_name
 }
 
+output "argocd_apps_application_name" {
+  description = "앱 Application 이름 — 이미지 주소(ECR)를 Terraform 이 넣는다 (#100)"
+  value       = module.argocd.apps_application_name
+}
+
 output "argocd_admin_password_command" {
   description = "ArgoCD 초기 admin 비밀번호 확인 명령"
   value       = "kubectl -n ${module.argocd.argocd_namespace} get secret argocd-initial-admin-secret -o jsonpath='{.data.password}' | base64 -d"
