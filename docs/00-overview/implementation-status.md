@@ -57,9 +57,10 @@
 |---|---|---|
 | backend `ci.yml` | 🟡 | Gradle test(Testcontainers·ArchUnit) ✅, 이미지 빌드 + Trivy ✅, **ECR·AR 이중 푸시와 infra 태그 bump PR 은 `echo TODO`** |
 | frontend `ci.yml` | 🟡 | lint·typecheck·test·build ✅, web 이미지 빌드 + Trivy ✅, 푸시·bump 는 TODO |
-| infra `terraform-plan.yml` | 🟡 | fmt·tflint·checkov(soft fail)·`init -backend=false`·validate ✅. 원격 plan 은 `vars.TF_PLAN_ENABLED` 일 때만, PR 코멘트 TODO |
+| infra `terraform-plan.yml` | 🟡 | fmt·tflint·checkov(soft fail)·`init -backend=false`·validate ✅. 원격 plan 은 `vars.TF_PLAN_ENABLED` 일 때만(AWS root, `gha-terraform-plan`), PR 코멘트 TODO |
 | infra `pr-title-lint.yml` | ✅ | Conventional Commits |
-| infra `terraform-apply.yml`, `drift-detect.yml` | ❌ | [cicd-pipeline](../04-infrastructure/cicd-pipeline.md) 표에만 있음 |
+| infra `terraform-apply.yml` | 🟡 | AWS root 만, `vars.TF_APPLY_ENABLED` 일 때만 (github-oidc 부트스트랩 apply 후 켬, #105). GCP root·30-cluster 필수 변수 주입은 TODO |
+| infra `drift-detect.yml` | ❌ | [cicd-pipeline](../04-infrastructure/cicd-pipeline.md) 표에만 있음 |
 | infra `dr-failover.yml` | 🟡 | 승인 환경·단계 골격 ✅, 호출하는 스크립트가 TODO |
 | infra `dr-failback.yml` | 🟡 | 골격 |
 

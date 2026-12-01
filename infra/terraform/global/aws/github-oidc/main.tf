@@ -47,12 +47,14 @@ data "aws_iam_policy_document" "ecr_push" {
   }
 
   # 이미지 push 에 필요한 액션만, 지정한 저장소에만 허용 (삭제·설정 변경 없음)
+  # GetDownloadUrlForLayer: 이미 ECR 에 있는 이미지를 AR 로 복사할 때 레이어를 읽는다 (point-backend ci.yml)
   statement {
     sid = "EcrPush"
     actions = [
       "ecr:BatchCheckLayerAvailability",
       "ecr:BatchGetImage",
       "ecr:CompleteLayerUpload",
+      "ecr:GetDownloadUrlForLayer",
       "ecr:InitiateLayerUpload",
       "ecr:PutImage",
       "ecr:UploadLayerPart",
@@ -71,4 +73,136 @@ resource "aws_iam_role_policy" "ecr_push" {
   name   = "ecr-push"
   role   = aws_iam_role.ecr_push.id
   policy = data.aws_iam_policy_document.ecr_push.json
+}
+
+# ---------------------------------------------------------------------------
+# point-infra 의 Terraform CI 역할 (#105)
+#   gha-terraform-plan  : PR·main 에서 plan 만 (읽기 + state 락)
+#   gha-terraform-apply : main 머지 후 environment 승인을 거친 job 만 apply
+# 이 root 를 처음 apply 하는 것만 관리자가 로컬에서 1회 한다 (부트스트랩 예외). 이후는 CI 가 apply 한다
+# ---------------------------------------------------------------------------
+
+data "aws_iam_policy_document" "terraform_plan_trust" {
+  statement {
+    actions = ["sts:AssumeRoleWithWebIdentity"]
+
+    principals {
+      type        = "Federated"
+      identifiers = [aws_iam_openid_connect_provider.github.arn]
+    }
+
+    condition {
+      test     = "StringEquals"
+      variable = "${local.oidc_host}:aud"
+      values   = ["sts.amazonaws.com"]
+    }
+
+    condition {
+      test     = "StringEquals"
+      variable = "${local.oidc_host}:sub"
+      values   = local.terraform_plan_subjects
+    }
+  }
+}
+
+resource "aws_iam_role" "terraform_plan" {
+  name               = "gha-terraform-plan"
+  description        = "GitHub Actions terraform plan (point-infra PR, main)"
+  assume_role_policy = data.aws_iam_policy_document.terraform_plan_trust.json
+}
+
+# plan 은 모든 리소스를 읽어야 하므로 AWS 관리형 읽기 전용 정책을 쓴다 (쓰기 권한 없음)
+resource "aws_iam_role_policy_attachment" "terraform_plan_readonly" {
+  role       = aws_iam_role.terraform_plan.name
+  policy_arn = "arn:${data.aws_partition.current.partition}:iam::aws:policy/ReadOnlyAccess"
+}
+
+# use_lockfile = true 라서 plan 도 state 옆에 <key>.tflock 을 만들고 지운다. 락 파일에만 쓰기 허용
+data "aws_iam_policy_document" "terraform_plan_lock" {
+  statement {
+    sid       = "StateLockFile"
+    actions   = ["s3:PutObject", "s3:DeleteObject"]
+    resources = ["${local.state_bucket_arn}/*.tflock"]
+  }
+}
+
+resource "aws_iam_role_policy" "terraform_plan_lock" {
+  name   = "tfstate-lock"
+  role   = aws_iam_role.terraform_plan.id
+  policy = data.aws_iam_policy_document.terraform_plan_lock.json
+}
+
+data "aws_iam_policy_document" "terraform_apply_trust" {
+  statement {
+    actions = ["sts:AssumeRoleWithWebIdentity"]
+
+    principals {
+      type        = "Federated"
+      identifiers = [aws_iam_openid_connect_provider.github.arn]
+    }
+
+    condition {
+      test     = "StringEquals"
+      variable = "${local.oidc_host}:aud"
+      values   = ["sts.amazonaws.com"]
+    }
+
+    condition {
+      test     = "StringEquals"
+      variable = "${local.oidc_host}:sub"
+      values   = local.terraform_apply_subjects
+    }
+  }
+}
+
+resource "aws_iam_role" "terraform_apply" {
+  name               = "gha-terraform-apply"
+  description        = "GitHub Actions terraform apply (point-infra main, environment terraform-apply)"
+  assume_role_policy = data.aws_iam_policy_document.terraform_apply_trust.json
+  # EKS·RDS 생성이 겹치면 1시간을 넘길 수 있다. workflow 의 role-duration-seconds 와 맞춘다
+  max_session_duration = 7200
+}
+
+# VPC·EKS·RDS·IAM 역할(IRSA·Pod Identity·Karpenter)까지 만들어야 해서 서비스 단위로 좁히기 어렵다
+# 대신 아래 deny 와 environment 승인(main 한정 + 리뷰어)으로 사용 경로를 막는다
+resource "aws_iam_role_policy_attachment" "terraform_apply_admin" {
+  #checkov:skip=CKV_AWS_274:Terraform apply 역할. 신뢰 조건(environment)·승인·deny 가드레일로 통제 (#105)
+  role       = aws_iam_role.terraform_apply.name
+  policy_arn = "arn:${data.aws_partition.current.partition}:iam::aws:policy/AdministratorAccess"
+}
+
+# 명시적 deny 는 AdministratorAccess 보다 우선한다
+data "aws_iam_policy_document" "terraform_apply_guardrails" {
+  # 장기 자격 증명(IAM 사용자·Access Key·콘솔 비밀번호)을 만들지 못하게 한다 (security.md: Access Key 0개)
+  statement {
+    sid    = "DenyLongLivedCredentials"
+    effect = "Deny"
+    actions = [
+      "iam:CreateUser",
+      "iam:CreateAccessKey",
+      "iam:CreateLoginProfile",
+      "iam:UpdateLoginProfile",
+    ]
+    resources = ["*"]
+  }
+
+  # state 버킷 삭제·버전 관리 해제·이전 버전 삭제를 막는다 (state 복구 수단 보호)
+  statement {
+    sid    = "ProtectStateBucket"
+    effect = "Deny"
+    actions = [
+      "s3:DeleteBucket",
+      "s3:DeleteBucketPolicy",
+      "s3:PutBucketVersioning",
+      "s3:PutLifecycleConfiguration",
+      "s3:DeleteObjectVersion",
+    ]
+    resources = [local.state_bucket_arn, "${local.state_bucket_arn}/*"]
+  }
+}
+
+resource "aws_iam_role_policy" "terraform_apply_guardrails" {
+  name   = "guardrails"
+  role   = aws_iam_role.terraform_apply.id
+  policy = data.aws_iam_policy_document.terraform_apply_guardrails.json
 }

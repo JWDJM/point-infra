@@ -19,6 +19,23 @@ locals {
     "repo:${var.github_org}@${var.github_org_id}/${repo}@${var.github_repository_ids[repo]}:ref:refs/heads/main"
   ]
 
+  # Terraform 을 실행하는 레포 (point-infra) 의 immutable subject 접두어
+  terraform_subject_prefix = "repo:${var.github_org}@${var.github_org_id}/point-infra@${var.github_repository_ids["point-infra"]}"
+
+  # plan: PR(같은 레포 브랜치) + main(머지 후 apply 전 plan, workflow_dispatch)
+  #   fork PR 은 id-token 을 받지 못하므로 여기에 해당하지 않는다
+  terraform_plan_subjects = [
+    "${local.terraform_subject_prefix}:pull_request",
+    "${local.terraform_subject_prefix}:ref:refs/heads/main",
+  ]
+
+  # apply: GitHub environment 를 지정한 job 만. environment 를 쓰면 sub 에 브랜치가 빠지므로
+  #   environment 설정에서 배포 브랜치를 main 으로 제한해야 한다 (terraform-apply.yml 주석 참고)
+  terraform_apply_environment = "terraform-apply"
+  terraform_apply_subjects    = ["${local.terraform_subject_prefix}:environment:${local.terraform_apply_environment}"]
+
+  state_bucket_arn = "arn:${data.aws_partition.current.partition}:s3:::${var.state_bucket}"
+
   # global/aws/ecr 의 repositories 와 같은 목록이어야 한다
   ecr_repositories = toset(["db-migration", "user-service", "point-command", "point-query", "event-service", "web"])
 
