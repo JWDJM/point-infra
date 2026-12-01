@@ -4,7 +4,7 @@
 - 대체: 없음 (`docs/05-operations/observability.md` 1장 Logs 행의 "Fluent Bit → CloudWatch Logs (AWS)" 를 바꾼다. 승인되면 문서를 갱신한다)
 - 관련: ADR-0009 (Terraform / ArgoCD 역할 분리), ADR-0010 (DR 경로의 AWS 비의존성), ADR-0022 (monitoring 노드 풀), #9 (관측성 조사), #19 (관측성 도구 선정)
 - 논의: #111
-- 근거 PoC: JWDJM/point-terraform#1 (2026-11-30 ~ 12-01 KST, 실제 EKS 적용·검증)
+- 근거: 모니터링 스택 PoC (2026-11-30 ~ 12-01 KST, 실제 EKS 적용·검증 — 아래 "PoC 검증 결과")
 
 ## 맥락
 - `observability.md` 의 로그 경로는 **Fluent Bit → CloudWatch Logs (AWS) / Cloud Logging (GCP)** 로 적혀 있지만 아직 구현되지 않았다
@@ -32,7 +32,7 @@
 - 파드 이름·userId 등 값 종류가 많은 값은 라벨로 쓰지 않는다.
 - 앱 로그는 JSON 한 줄(`LOGGING_STRUCTURED_FORMAT_CONSOLE=logstash`) 이어야 `level`·`traceId` 를 꺼낼 수 있다 → 앱 설정은 구현 이슈에서 앱 담당과 맞춘다.
 
-## PoC 검증 결과 (JWDJM/point-terraform#1)
+## PoC 검증 결과
 실제 EKS(1.37) 에 kube-prometheus-stack 94.2.2, Loki 7.7.0 (SingleBinary), Alloy 1.16.0 을 올려 확인했다.
 
 | 항목 | 결과 |
