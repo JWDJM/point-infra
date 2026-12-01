@@ -32,7 +32,7 @@
 | DB 모듈 | ✅ | `modules/aws/rds` — RDS for PostgreSQL 16 Multi-AZ, 파라미터 그룹(논리 복제·force_ssl·pg_cron·max_slot_wal_keep_size), sg-rds(EKS 노드 + Cloud SQL 대역 10.30.0.0/20), KMS, Secrets Manager 관리 비밀번호 (ADR-0013, 0020, #72). apply 전 |
 | `modules/aws/karpenter`, `elasticache`, `ecr`, `app-secrets` | ✅ | Karpenter AWS 쪽(IAM·SQS·EventBridge, Helm 은 ArgoCD), Valkey replication group, ECR 6개(IMMUTABLE·스캔), Secrets Manager 빈 칸 (#80). apply 전 |
 | `modules/aws/edge` | 🟡 스텁 | 목표는 `modules/aws/waf` (ADR-0014, 0015 — CloudFront 미사용) |
-| `modules/aws/argocd-bootstrap` | ✅ | helm_release ArgoCD(system 노드 고정) + root Application `root-aws-<env>`, 30-cluster 에서 호출 (#93) |
+| `modules/aws/argocd-bootstrap` | ✅ | helm_release ArgoCD(system 노드 고정) + root Application `root-aws-<env>` + 앱 Application `apps-aws-<env>`(kustomize.images 로 ECR 주소 주입, #100), 30-cluster 에서 호출 (#93) |
 | `modules/gcp/argocd-bootstrap` | ✅ | helm_release + root Application |
 | `modules/gcp/network`, `cloudsql`, `gke`, `shared/vpn` | 🟡 스텁 | |
 | `envs/aws-{dev,prod}/{10-network,20-data,30-cluster}`, `global/aws/ecr` | 🟡 | 환경 × 계층 root (ADR-0023, #80). vpc / rds·elasticache·app-secrets / eks·karpenter 조립, `terraform validate` 통과, apply 전. edge·vpn 은 TODO |
@@ -46,7 +46,7 @@
 | 시크릿 | ExternalSecret `db-migration-db`·`user-service-db`·`point-command-db`·`point-query-db`·`event-secrets` | ✅ `overlays/aws-<env>/external-secrets.yaml` (Secrets Manager `point-<env>/<서비스>`), `platform/external-secrets` ClusterSecretStore `aws-sm` (#82). gcp-dr 는 TODO | ADR-0010 |
 | event-service 시크릿 | `JWT_PUBLIC_KEY`·`ADMIN_API_TOKEN`·Redis 주입 | ✅ base deployment `secretRef: event-secrets` (#82) | — |
 | 앱 설정 | Redis 주소 등 | ✅ `REDIS_HOST`·`REDIS_PORT` 는 Secret(`point-command-db`, `event-secrets`) — 엔드포인트가 환경·재생성마다 달라 Git 에 두지 않는다. `REWARD_STREAM_ENABLED` (aws=true, gcp-dr=false), `AUTH_COOKIE_SECURE=false`(HTTPS 전) | ADR-0019 |
-| 플랫폼 Application | LBC, ESO, KEDA, Karpenter, 모니터링 | 🟡 `argocd/aws-<env>/apps.yaml`: apps-aws-<env>, karpenter(차트 1.15.3), karpenter-nodepools, aws-load-balancer-controller(3.6.3 + Gateway API CRD), external-secrets(2.15.0), keda(2.21.1) (#82). 모니터링 TODO(#19). ArgoCD 설치는 30-cluster 의 argocd-bootstrap (#93) | ADR-0009, 0014 |
+| 플랫폼 Application | LBC, ESO, KEDA, Karpenter, 모니터링 | 🟡 `argocd/aws-<env>/apps.yaml`: karpenter(차트 1.15.3), karpenter-nodepools, aws-load-balancer-controller(3.6.3 + Gateway API CRD), external-secrets(2.15.0), keda(2.21.1) (#82). 모니터링 TODO(#19). ArgoCD 설치와 앱 Application(apps-aws-<env>)은 30-cluster 의 argocd-bootstrap (#93, #100) | ADR-0009, 0014 |
 | Sync Window | 이벤트 시간 배포 금지 | ✅ `argocd/aws-prod/sync-window.yaml` (prod 만) | |
 | KEDA | Cron + CPU (event-service), Redis Stream pending (point-command) · point-query 는 HPA(CPU) | 🟡 event-service ScaledObject ✅, point-query HPA ✅, point-command Stream 트리거 ❌ (replicas 2 고정) | ADR-0002, 0019 |
 | maintenance (DR) | `/api/events/**` 503 | ✅ `base/maintenance` (nginx, LB 헬스체크용 `/healthz` 200) | ADR-0004 |

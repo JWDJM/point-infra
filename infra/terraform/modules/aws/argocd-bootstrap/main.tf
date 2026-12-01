@@ -1,8 +1,9 @@
-# EKS 에 ArgoCD 설치 + root Application(App of Apps) 1개만 만든다.
-# 이후 Karpenter·LBC·ESO·KEDA·앱은 Git(k8s/argocd/aws-<env>/)이 채운다 (ADR-0009)
+# EKS 에 ArgoCD 설치 + root Application(App of Apps) + 앱 Application 을 만든다.
+# 이후 Karpenter·LBC·ESO·KEDA 는 Git(k8s/argocd/aws-<env>/)이, 앱 매니페스트는 Git(k8s/overlays/aws-<env>/)이 채운다 (ADR-0009)
 
 locals {
   root_app_name = "root-aws-${var.env}"
+  apps_app_name = "apps-aws-${var.env}"
 }
 
 resource "helm_release" "argocd" {
@@ -48,6 +49,46 @@ resource "helm_release" "root_app" {
         }
         destination = { server = "https://kubernetes.default.svc", namespace = "argocd" }
         syncPolicy  = { automated = { prune = true, selfHeal = true } }
+      }
+    }
+  })]
+}
+
+# 앱 Application(apps-aws-<env>)은 Git 이 아니라 여기서 만든다 (#100).
+# overlays/aws-<env> 의 이미지 주소는 ACCOUNT_ID 자리표시자다 — Public 레포라 계정 ID 를 커밋할 수 없다.
+# kustomize.images 로 주소(newName)만 덮어쓰고, 태그(newTag)는 Git(CI 봇 커밋) 값을 그대로 쓴다
+# (ArgoCD 는 `kustomize edit set image <이름>=<주소>` 를 실행 — 태그를 주지 않으면 기존 newTag 가 유지된다).
+resource "helm_release" "apps_app" {
+  depends_on = [helm_release.argocd]
+  name       = local.apps_app_name
+  repository = "https://argoproj.github.io/argo-helm"
+  chart      = "argocd-apps"
+  version    = var.argocd_apps_chart_version
+  namespace  = "argocd"
+
+  values = [yamlencode({
+    applications = {
+      (local.apps_app_name) = {
+        namespace = "argocd"
+        project   = "default"
+        source = {
+          repoURL        = var.git_repo_url
+          targetRevision = var.git_revision
+          path           = "k8s/overlays/aws-${var.env}"
+          kustomize = {
+            images = [for name in var.app_images : "${name}=${var.image_registry}/${name}"]
+          }
+        }
+        destination = { server = "https://kubernetes.default.svc", namespace = "point" }
+        syncPolicy = {
+          automated   = { prune = true, selfHeal = true }
+          syncOptions = ["CreateNamespace=true"]
+          # db-migration Job(Sync hook)이 실패하면 sync 를 다시 시도한다 — 새 클러스터에서는 Karpenter·ESO 가 준비될 때까지 재시도한다 (ADR-0024)
+          retry = {
+            limit   = 10
+            backoff = { duration = "30s", factor = 2, maxDuration = "5m" }
+          }
+        }
       }
     }
   })]

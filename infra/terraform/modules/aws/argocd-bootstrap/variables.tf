@@ -31,3 +31,14 @@ variable "labels" {
   type        = map(string)
   default     = {}
 }
+
+variable "image_registry" {
+  description = "앱 이미지 레지스트리 주소 (<계정ID>.dkr.ecr.<리전>.amazonaws.com) — 호출하는 쪽이 aws_caller_identity 로 만든다. 코드·Git 에 계정 ID 를 쓰지 않는다 (#100)"
+  type        = string
+}
+
+variable "app_images" {
+  description = "kustomize.images 로 주소를 덮어쓸 이미지 이름 (overlays/aws-<env> images 의 name 과 같아야 한다)"
+  type        = list(string)
+  default     = ["db-migration", "user-service", "point-command", "point-query", "event-service", "web"]
+}

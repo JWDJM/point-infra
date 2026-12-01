@@ -7,3 +7,8 @@ output "root_application_name" {
   description = "root Application 이름 (kubectl -n argocd get application <이름>)"
   value       = local.root_app_name
 }
+
+output "apps_application_name" {
+  description = "앱 Application 이름 (kubectl -n argocd get application <이름>)"
+  value       = local.apps_app_name
+}
