@@ -34,3 +34,13 @@ output "app_secret_names" {
   description = "앱 비밀 칸 이름"
   value       = module.app_secrets.names
 }
+
+output "loki_bucket_name" {
+  description = "Loki 버킷 이름 (30-cluster 가 Loki Application 에 넣는다)"
+  value       = module.loki_storage.bucket_name
+}
+
+output "loki_bucket_arn" {
+  description = "Loki 버킷 ARN (30-cluster 의 Loki Pod Identity 정책)"
+  value       = module.loki_storage.bucket_arn
+}

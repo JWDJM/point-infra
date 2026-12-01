@@ -46,3 +46,11 @@ module "app_secrets" {
   recovery_window_days = 0
   tags                 = local.tags
 }
+
+# Loki 로그 저장 버킷 (ADR-0026). 권한(Pod Identity)·Loki Application 은 30-cluster (modules/aws/observability)
+module "loki_storage" {
+  source        = "../../../modules/aws/loki-storage"
+  name          = local.name
+  force_destroy = true # dev: destroy 때 로그까지 지운다 (재생성 편의)
+  tags          = local.tags
+}

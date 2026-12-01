@@ -65,3 +65,16 @@ resource "aws_vpc_security_group_ingress_rule" "redis_from_nodes" {
   to_port                      = 6379
   description                  = "Redis from EKS nodes (30-cluster)"
 }
+
+# 모니터링 (ADR-0026): Loki·Grafana Pod Identity + Loki Application (버킷 이름에 계정 ID → Git 대신 여기서, #100)
+# 나머지 모니터링 Application 은 Git(k8s/argocd/aws-<env>/apps.yaml) — ArgoCD 가 먼저 있어야 한다
+module "observability" {
+  source           = "../../../modules/aws/observability"
+  name             = local.name
+  cluster_name     = module.eks.cluster_name
+  loki_bucket_name = local.data.loki_bucket_name
+  loki_bucket_arn  = local.data.loki_bucket_arn
+  git_repo_url     = var.git_repo_url
+  tags             = local.tags
+  depends_on       = [module.argocd]
+}
