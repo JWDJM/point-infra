@@ -38,6 +38,11 @@ patches:
     patch: |-
       - { op: remove, path: /spec/minAvailable }
       - { op: add, path: /spec/maxUnavailable, value: 1 }
+  # event-service 를 general 에 배치 (dev 에는 event NodePool 이 없다, ADR-0028)
+  - target: { kind: Deployment, name: event-service }
+    patch: |-
+      - { op: remove, path: /spec/template/spec/nodeSelector }
+      - { op: remove, path: /spec/template/spec/tolerations }
   # CPU requests 축소 (메모리는 JVM 힙과 맞물려 그대로, limits 는 메모리만이라 영향 없음)
   - target: { kind: Deployment, name: "user-service|event-service" }
     patch: |-

@@ -24,11 +24,11 @@ resource "helm_release" "loki_app" {
             helm = {
               releaseName = "loki"
               valueFiles  = ["$values/k8s/platform/monitoring/loki/values.yaml"]
-              parameters = [
+              parameters = concat([
                 { name = "loki.storage.bucketNames.chunks", value = var.loki_bucket_name },
                 { name = "loki.storage.bucketNames.ruler", value = var.loki_bucket_name },
                 { name = "loki.storage.bucketNames.admin", value = var.loki_bucket_name },
-              ]
+              ], var.loki_extra_helm_parameters)
             }
           },
           { repoURL = var.git_repo_url, targetRevision = var.git_revision, ref = "values" },

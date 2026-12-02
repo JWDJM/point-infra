@@ -1,6 +1,15 @@
 # aws-dev (point-dev-eks)
+# dev 는 monitoring NodePool 이 없다 → general 에 배치 (ADR-0028). toleration 은 남아도 무해
+prometheusOperator:
+  nodeSelector: { workload: general }
+kube-state-metrics:
+  nodeSelector: { workload: general }
+grafana:
+  nodeSelector: { workload: general }
+
 prometheus:
   prometheusSpec:
+    nodeSelector: { workload: general }
     externalLabels:
       cluster: point-dev-eks   # envs/aws-dev local.cluster_name
     # dev 최소 사양 (#152): 지표 양이 적고 장기 조회가 필요 없다

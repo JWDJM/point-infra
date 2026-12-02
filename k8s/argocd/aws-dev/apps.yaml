@@ -225,6 +225,7 @@ spec:
         releaseName: redis-exporter
         valueFiles:
           - $values/k8s/platform/monitoring/redis-exporter/values.yaml
+          - $values/k8s/platform/monitoring/redis-exporter/values-aws-dev.yaml   # nodeSelector general (ADR-0028)
     - repoURL: https://github.com/JWDJM/point-infra.git
       targetRevision: main
       ref: values
