@@ -35,3 +35,30 @@ resource "aws_route53_record" "site" {
     evaluate_target_health = true
   }
 }
+
+# HTTPS 인증서 하나로 dev·prod 를 함께 쓴다: alliwant.store + *.alliwant.store (dev.alliwant.store 포함)
+# ALB 와 같은 리전(ap-northeast-2). ARN 을 Git 에 쓰지 않는다 — LBC 가 Gateway listener hostname 으로 찾아 붙인다 (ADR-0014)
+resource "aws_acm_certificate" "main" {
+  domain_name               = var.domain_name
+  subject_alternative_names = ["*.${var.domain_name}"]
+  validation_method         = "DNS"
+
+  # 교체할 때 새 인증서를 먼저 만든다 (ALB listener 가 쓰는 인증서는 지울 수 없다)
+  lifecycle { create_before_destroy = true }
+}
+
+# DNS 검증 레코드. 갱신 때도 ACM 이 다시 확인하므로 지우지 않는다
+resource "aws_route53_record" "cert_validation" {
+  for_each = local.cert_validation_options
+  zone_id  = aws_route53_zone.main.zone_id
+  name     = each.value.resource_record_name
+  type     = each.value.resource_record_type
+  records  = [each.value.resource_record_value]
+  ttl      = 300
+}
+
+# 발급(ISSUED)까지 기다린다. NS 가 가비아에 위임된 뒤에만 끝난다
+resource "aws_acm_certificate_validation" "main" {
+  certificate_arn         = aws_acm_certificate.main.arn
+  validation_record_fqdns = [for r in aws_route53_record.cert_validation : r.fqdn]
+}
