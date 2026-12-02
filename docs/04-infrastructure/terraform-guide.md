@@ -24,7 +24,7 @@ infra/terraform/
 │   │   ├── network/      # VPC, subnet, PSA, Static IP
 │   │   ├── cloudsql/
 │   │   ├── gke/
-│   │   └── argocd-bootstrap/  # helm_release + root Application
+│   │   └── argocd-bootstrap/  # ArgoCD + root Application + 앱 Application(AR 주소 주입, #122)
 │   └── shared/
 │       └── vpn/          # AWS VPN ↔ GCP HA VPN (양쪽 provider 사용)
 ├── global/
