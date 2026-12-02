@@ -124,5 +124,5 @@ cd infra/terraform/envs/gcp-dr-standby && terraform init && terraform apply
 
 ## 6. 비용 안전장치
 
-- 학습 기간에는 `aws-dev/30-cluster`(EKS)를 **작업 종료 시 destroy** — VPC·DB 는 다른 state 라 남는다. prod 는 삭제 보호 (ADR-0023)
+- `aws-dev/30-cluster`(EKS)는 **쓰지 않을 때 destroy** 한다 — VPC·DB 는 다른 state 라 남는다. prod 는 삭제 보호 (ADR-0023)
 - AWS Budgets / GCP Budget 알림: 월 예산 50%, 80%, 100%

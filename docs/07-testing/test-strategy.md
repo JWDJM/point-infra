@@ -27,7 +27,7 @@
 - ⚠️ `s2-event-spike.js` 는 아직 5,000 RPS 이고 정답 제출만 보낸다. S2 목표(20,000 RPS)와, 조회 요청이 대부분인 [NFR-01 산정 가정](../00-overview/requirements.md#2-비기능-요구사항)에 맞춘 변경이 남아 있다.
 - ⚠️ 두 스크립트 모두 **`X-User-Id` 헤더로 사용자를 지정**한다. 이 방식은 point-backend 에서 제거됐다(JWT 전환) → 그대로 돌리면 전부 401. 로그인으로 받은 access token 을 `Authorization: Bearer` 로 보내도록 바꾸고, 사용자 분포가 필요하면 토큰 풀(가입 API 로 계정 N개)을 만든다. access token 수명 15분에 주의.
 
-### 비교 실험 (포트폴리오 핵심 그래프)
+### 비교 실험
 | 실험 | A | B | 측정 |
 |---|---|---|---|
 | 사전 확장 효과 | HPA만 | KEDA Cron + HPA | 첫 30초 에러율·지연 |

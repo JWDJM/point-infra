@@ -2,7 +2,7 @@
 
 | ID | 리스크 | 가능성 | 영향 | 대응 |
 |---|---|---|---|---|
-| R1 | 클라우드 비용 초과 (RDS, NAT, EKS 상시) | 높음 | 높음 | 예산 알림, 비작업 시 destroy, 일 비용 확인 |
+| R1 | 클라우드 비용 초과 (RDS, NAT, EKS 상시) | 높음 | 높음 | 예산 알림, 쓰지 않는 dev 환경 destroy, 일 비용 확인 |
 | R2 | HA VPN + Cloud SQL Private IP 라우팅 실패 | 중간 | 높음 | Phase 4 초반 PoC 우선 수행, 실패 시 Cloud SQL Public IP + 허용 IP + SSL로 임시 대체 (문서화) |
 | R3 | Cloud SQL 의 네이티브 `CREATE SUBSCRIPTION` 권한·제약 미확인 | 중간 | 높음 | Phase 4 초반 PoC 로 확인. 안 되면 pglogical 확장 (ADR-0020 대안 B). DDL 미복제 → Flyway 양쪽 적용 |
 | R4 | GKE 생성 시간이 길어 RTO 초과 | 중간 | 중간 | 측정 후 컨트롤 플레인 상시 옵션 적용 (ADR 갱신) |

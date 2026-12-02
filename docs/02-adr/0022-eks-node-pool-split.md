@@ -1,5 +1,6 @@
 # ADR-0022: EKS 노드 풀을 system / general / event / monitoring 4개로 분리
 - 상태: **Accepted** (승인: 2026-11-29 KST, #78 — 팀 합의)
+- 근거 정정: 2026-12-01 — 실습·학습·포트폴리오를 이유로 든 서술을 삭제·수정 (#129). 결정 내용은 바꾸지 않음
 - 용어 갱신: 본문의 "core-service" 는 ADR-0024 이후 user-service · point-command · point-query 로 읽는다 (모두 general 풀)
 - 날짜: 2026-11-27 KST
 - 대체: 없음 (ADR-0002 의 "core = Managed NodeGroup On-Demand / event = Karpenter Spot" 을 세분화한다)
@@ -46,7 +47,7 @@
 | **A. system=MNG + general·event·monitoring=Karpenter NodePool** | 컨트롤러와 앱 격리, Terraform 변경은 MNG 하나, 앱 노드는 파드 수에 맞춰 자동 증감 | 상시 노드가 늘어난다 (system 2 + general 1~2) | **채택** |
 | B. 4개 모두 MNG (event 만 Spot MNG) | 노드 수를 예측하기 쉽다 | MNG 는 Pending 파드에 맞춰 빠르게 늘지 않는다. Karpenter 를 고른 이유(ADR-0002)와 맞지 않는다 | ADR-0002 와 충돌 |
 | C. 지금처럼 core MNG 1개 + event | 노드 수가 가장 적다 | 컨트롤러와 앱이 섞여 서로 영향을 준다. 모니터링 자리가 없다 | 맥락의 문제를 그대로 둔다 |
-| D. A 에서 monitoring 을 system 풀에 함께 | 노드 1대 절약 | Prometheus 메모리 사용이 Karpenter·CoreDNS 를 압박한다. 모니터링 규모에 따라 system MNG 크기를 손으로 조정해야 한다 | PoC 에서는 고려할 만하지만 기본안으로는 기각 |
+| D. A 에서 monitoring 을 system 풀에 함께 | 노드 1대 절약 | Prometheus 메모리 사용이 Karpenter·CoreDNS 를 압박한다. 모니터링 규모에 따라 system MNG 크기를 손으로 조정해야 한다 | 기본안으로는 기각 |
 | E. general 도 Spot 허용 | 비용 절감 | Spot 회수 때 core-service(원장·로그인)가 재배치된다. PDB 가 있어도 2분 예고 안에 옮겨야 한다 | 상시 서비스 안정성 우선 |
 
 ## 결과

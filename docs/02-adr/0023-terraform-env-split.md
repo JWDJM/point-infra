@@ -1,5 +1,6 @@
 # ADR-0023: AWS Terraform 을 dev / prod 환경 × 계층별 state 로 분리하고 dev VPC 에 10.11.0.0/16 배정
 - 상태: **Accepted** (승인: 2026-11-29 KST, #78 — 팀 합의)
+- 근거 정정: 2026-12-01 — 실습·학습·포트폴리오를 이유로 든 서술을 삭제·수정 (#129). 결정 내용은 바꾸지 않음
 - 날짜: 2026-11-27 KST
 - 대체: 없음. 아래 두 문서의 확정 사항을 바꾼다
   - `04-infrastructure/terraform-guide.md` 1장(디렉터리 구조)·2장(State 전략)의 `envs/aws-main` 단일 환경
@@ -10,12 +11,12 @@
 ## 맥락
 - AWS 쪽 Terraform 환경이 `envs/aws-main` 하나뿐이다. 설정 변경(노드 풀, DB 파라미터, 모듈 버전)을 미리 검증할 곳이 없어
   운영 환경에 바로 적용해야 한다.
-- `aws-main` 은 state 가 1개다. 학습 기간에는 비용 때문에 작업이 끝나면 destroy 하는데(terraform-guide 6장),
-  비싼 EKS 만 지우고 싶어도 VPC·RDS·Redis 가 같은 state 에 묶여 있어 `-target` 으로 골라 지워야 한다. 실수하면 DB 까지 지워진다.
-- 운영 설계(Multi-AZ, 삭제 보호, AZ별 NAT)와 학습용 설정(단일 AZ, 삭제 보호 끔, NAT 1개)이 같은 코드의 변수 기본값으로 섞여 있다.
+- `aws-main` 은 state 가 1개다.
+  EKS 만 지우려 해도 VPC·RDS·Redis 가 같은 state 에 묶여 있어 `-target` 으로 골라 지워야 한다. 실수하면 DB 까지 지워진다.
+- 운영 설계(Multi-AZ, 삭제 보호, AZ별 NAT)와 개발용 설정(단일 AZ, 삭제 보호 끔, NAT 1개)이 같은 코드의 변수 기본값으로 섞여 있다.
 - CIDR 표에 AWS 대역이 `10.10.0.0/16` 하나뿐이다. dev VPC 를 같은 대역으로 만들면 동작은 하지만
   GCP DR VPN(`10.20.0.0/16` 등)에 dev 를 붙일 수 없고, 두 VPC 를 연결해야 할 때(피어링·VPN) 대역이 겹친다.
-- PoC(point-terraform)는 이미 계층별 state(`10-network / 20-data / 30-cluster`)로 나눠 매일 30 만 지우는 방식을 쓰고 있고,
+- PoC(point-terraform)는 이미 계층별 state(`10-network / 20-data / 30-cluster`)로 나눠 쓰고 있고,
   2026-11-27 에 이를 `envs/{dev,prod}/<계층>` + `modules/` 로 확장했다.
 
 ## 결정
