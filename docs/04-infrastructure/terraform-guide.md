@@ -117,7 +117,8 @@ cd infra/terraform/envs/gcp-dr-standby && terraform init -backend-config="bucket
 terraform plan -out=tfplan \
   -target=google_iam_workload_identity_pool_provider.terraform \
   -target=google_service_account.terraform_plan -target=google_service_account.terraform_apply \
-  -target=google_project_iam_member.terraform_plan_viewer -target=google_project_iam_member.terraform_apply \
+  -target=google_project_iam_member.terraform_plan_viewer -target=google_project_iam_member.terraform_plan_security_reviewer \
+  -target=google_project_iam_member.terraform_apply \
   -target=google_storage_bucket_iam_member.terraform_plan_state_read -target=google_storage_bucket_iam_member.terraform_plan_state_lock \
   -target=google_storage_bucket_iam_member.terraform_apply_state \
   -target=google_service_account_iam_member.terraform_plan_wif -target=google_service_account_iam_member.terraform_apply_wif

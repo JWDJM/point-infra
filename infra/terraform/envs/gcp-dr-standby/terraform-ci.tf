@@ -23,6 +23,7 @@ locals {
   # apply SA 의 프로젝트 역할: 이 root 가 관리하는 리소스 종류만. 새 종류(Cloud SQL·VPC 등)를 추가하면 여기에 역할을 더한다(사람 apply)
   terraform_apply_project_roles = toset([
     "roles/viewer",                         # refresh·data source 읽기
+    "roles/iam.securityReviewer",           # IAM 정책 읽기 — viewer 에는 버킷 IAM(storage.buckets.getIamPolicy) 조회가 없다 (#147)
     "roles/serviceusage.serviceUsageAdmin", # google_project_service
     "roles/iam.workloadIdentityPoolAdmin",  # WIF 풀·공급자
     "roles/iam.serviceAccountAdmin",        # SA 와 SA IAM 바인딩
@@ -68,6 +69,14 @@ resource "google_service_account" "terraform_plan" {
 resource "google_project_iam_member" "terraform_plan_viewer" {
   project = var.project_id
   role    = "roles/viewer"
+  member  = google_service_account.terraform_plan.member
+}
+
+# IAM 정책 읽기 전용 — refresh 가 state 버킷·SA·Secret Manager 등의 IAM 멤버를 읽는다.
+#   roles/viewer 에는 storage.buckets.getIamPolicy 가 없어 첫 CI plan 이 403 으로 실패했다 (#147, 2026-12-02 KST)
+resource "google_project_iam_member" "terraform_plan_security_reviewer" {
+  project = var.project_id
+  role    = "roles/iam.securityReviewer"
   member  = google_service_account.terraform_plan.member
 }
 
