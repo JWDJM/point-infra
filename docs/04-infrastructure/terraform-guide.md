@@ -111,7 +111,19 @@ for l in 10-network 20-data 30-cluster; do (cd infra/terraform/envs/aws-dev/$l &
 #    앱 Application apps-aws-<env> 도 30-cluster 가 만든다 — overlay 의 ACCOUNT_ID 자리표시자를 aws_caller_identity 로 만든 ECR 주소로 덮어쓴다 (#100)
 #    destroy 는 역순 (30 → 20 → 10). 30 을 지우기 전에 클러스터 안의 Gateway(ALB)·NodePool(Karpenter 노드)을 먼저 지운다
 # 4. DR Standby (VPN은 양쪽 출력 필요 → 변수로 AWS VPN 정보 전달)
-cd infra/terraform/envs/gcp-dr-standby && terraform init && terraform apply
+#    CI 인증 부트스트랩 (#147, AGENTS §4.1 ⑤(1)) — 관리자가 Cloud Shell 에서 1회. CI 자격 증명 리소스만 -target 으로 만든다
+#    terraform.tfvars: project_id, github_org_id, github_repository_ids(point-backend·point-frontend·point-infra), gcp_state_bucket
+cd infra/terraform/envs/gcp-dr-standby && terraform init -backend-config="bucket=<GCS state 버킷>"
+terraform plan -out=tfplan \
+  -target=google_iam_workload_identity_pool_provider.terraform \
+  -target=google_service_account.terraform_plan -target=google_service_account.terraform_apply \
+  -target=google_project_iam_member.terraform_plan_viewer -target=google_project_iam_member.terraform_apply \
+  -target=google_storage_bucket_iam_member.terraform_plan_state_read -target=google_storage_bucket_iam_member.terraform_plan_state_lock \
+  -target=google_storage_bucket_iam_member.terraform_apply_state \
+  -target=google_service_account_iam_member.terraform_plan_wif -target=google_service_account_iam_member.terraform_apply_wif
+#    → 생성만·destroy 0 확인 후 apply, 결과를 #147 에 기록 → output gcp_tf_* 를 point-infra Variables 에 등록, GCP_TF_ENABLED=true
+#    나머지(예: app-secrets.tf)는 terraform-apply.yml 수동 실행(root envs/gcp-dr-standby)으로 CI 가 apply 한다
+#    CI apply SA 에는 projectIamAdmin 이 없다 → CI SA 의 프로젝트 역할(terraform-ci.tf)을 바꾸는 변경은 사람이 같은 절차로
 # 5. DR Compute — 평시 실행하지 않음. DR 훈련 시 dr-failover 워크플로가 실행.
 ```
 

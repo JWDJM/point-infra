@@ -14,8 +14,14 @@ variable "github_org_id" {
   }
 }
 
+variable "github_org" {
+  description = "GitHub 조직 이름. Terraform CI 의 OIDC sub 에 쓴다 (global/aws/github-oidc 와 같은 값)"
+  type        = string
+  default     = "JWDJM"
+}
+
 variable "github_repository_ids" {
-  description = "레포 이름 => 숫자 ID (point-backend, point-frontend 필수). global/aws/github-oidc 와 같은 값. 조회: gh api repos/JWDJM/<레포> --jq .id"
+  description = "레포 이름 => 숫자 ID (point-backend, point-frontend, point-infra 필수). global/aws/github-oidc·GitHub Variable TF_GITHUB_REPOSITORY_IDS 와 같은 값. 조회: gh api repos/JWDJM/<레포> --jq .id"
   type        = map(string)
 
   # 숫자가 아닌 값이 섞여 CEL 조건이 깨지거나 범위가 넓어지는 것을 막는다
@@ -25,7 +31,12 @@ variable "github_repository_ids" {
   }
 
   validation {
-    condition     = alltrue([for r in ["point-backend", "point-frontend"] : contains(keys(var.github_repository_ids), r)])
-    error_message = "github_repository_ids 에 point-backend, point-frontend 가 있어야 한다."
+    condition     = alltrue([for r in ["point-backend", "point-frontend", "point-infra"] : contains(keys(var.github_repository_ids), r)])
+    error_message = "github_repository_ids 에 point-backend, point-frontend, point-infra 가 있어야 한다 (point-infra 는 Terraform CI, #147)."
   }
+}
+
+variable "gcp_state_bucket" {
+  description = "GCP Terraform state 버킷 이름 (bootstrap/gcp 가 만든 것, -backend-config 의 bucket 과 같은 값). Terraform CI SA 에 state 권한을 줄 때 쓴다 (#147)"
+  type        = string
 }
