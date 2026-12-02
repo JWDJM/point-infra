@@ -13,7 +13,11 @@ name: terraform-apply
 #
 #   - Variables 에 TF_ACTIVE_ENVS (운영 중인 AWS 환경, 공백 구분. 예: "prod" / "dev prod") (#116)
 #
-# 범위: AWS root 만. GCP root 는 WIF 구성 후 추가 (TODO(#105))
+#   - GCP (#147): envs/gcp-dr-standby 의 terraform-ci.tf 를 관리자가 1회 -target apply (AGENTS §4.1 ⑤(1)) 후
+#       Variables: GCP_TF_WIF_PROVIDER, GCP_TF_PLAN_SA, GCP_TF_APPLY_SA, GCP_TF_STATE_BUCKET, GCP_PROJECT_ID → GCP_TF_ENABLED=true
+#       (프로젝트 번호·SA 이메일이 든 값 — Public 레포라 이슈·PR 에 값을 쓰지 않는다)
+#
+# 범위: AWS root + GCP envs/gcp-dr-standby (#147). gcp-dr-compute 는 장애 때 dr-failover.yml 이 apply 한다
 #   envs/aws-*/30-cluster 는 제외한다 (#116, AGENTS §4 예외): helm_release(ArgoCD)가 EKS API 에 접속해야 하는데
 #   EKS public 엔드포인트는 api_allowed_cidrs 만 허용하고 hosted runner IP 는 고정되지 않는다 → 승인된 사람이 로컬 apply
 on:
@@ -34,6 +38,7 @@ on:
           - envs/aws-prod/10-network
           - envs/aws-prod/20-data
           - global/aws/dns
+          - envs/gcp-dr-standby
 
 permissions:
   contents: read
@@ -63,6 +68,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       roots: ${{ steps.roots.outputs.roots }}
+      gcp_roots: ${{ steps.roots.outputs.gcp_roots }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { fetch-depth: 0 }
@@ -72,6 +78,7 @@ jobs:
           INPUT_ROOT: ${{ inputs.root }}
           BEFORE: ${{ github.event.before }}
           ACTIVE_ENVS: ${{ vars.TF_ACTIVE_ENVS }}
+          GCP_ENABLED: ${{ vars.GCP_TF_ENABLED }}
         run: |
           set -euo pipefail
           ordered="global/aws/ecr global/aws/github-oidc"
@@ -79,8 +86,13 @@ jobs:
             case " $ACTIVE_ENVS " in *" $e "*) ordered="$ordered envs/aws-$e/10-network envs/aws-$e/20-data" ;; esac
           done
           ordered="$ordered global/aws/dns"   # 맨 끝 (#150)
+          roots=""
+          gcp_roots=""
           if [ "$EVENT" = "workflow_dispatch" ]; then
-            roots="$INPUT_ROOT"
+            case "$INPUT_ROOT" in
+              envs/gcp-*) gcp_roots="$INPUT_ROOT" ;;
+              *) roots="$INPUT_ROOT" ;;
+            esac
           else
             # 이전 main 커밋이 없으면(첫 push·강제 push) 범위를 알 수 없다 → 직접 실행하게 한다
             if ! git cat-file -e "${BEFORE}^{commit}" 2>/dev/null; then
@@ -88,7 +100,6 @@ jobs:
               exit 1
             fi
             changed=$(git diff --name-only "$BEFORE" "$GITHUB_SHA" -- infra/terraform)
-            roots=""
             aws_module_changed=false
             if echo "$changed" | grep -q '^infra/terraform/modules/aws/'; then aws_module_changed=true; fi
             for r in $ordered; do
@@ -97,13 +108,20 @@ jobs:
             if $aws_module_changed || echo "$changed" | grep -qE '^infra/terraform/envs/aws-[a-z]+/30-cluster/'; then
               echo "::notice::30-cluster 는 CI 가 apply 하지 않음 — 변경이 있으면 승인된 사람이 로컬에서 plan·apply (#116, AGENTS §4 예외)"
             fi
-            if echo "$changed" | grep -qE '^infra/terraform/(envs/gcp-|modules/(gcp|shared)/)'; then
-              echo "::notice::GCP root 변경은 아직 자동 apply 하지 않음 (WIF 구성 전)"
+            # GCP: 상시 리소스(gcp-dr-standby)만. 모듈은 standby 가 쓸 수 있으므로 같이 본다 (#147)
+            if echo "$changed" | grep -qE '^infra/terraform/(envs/gcp-dr-standby/|modules/(gcp|shared)/)'; then gcp_roots="envs/gcp-dr-standby"; fi
+            if echo "$changed" | grep -q '^infra/terraform/envs/gcp-dr-compute/'; then
+              echo "::notice::gcp-dr-compute 는 CI 가 apply 하지 않음 — 장애 때 dr-failover.yml 이 apply"
             fi
+          fi
+          if [ -n "$gcp_roots" ] && [ "$GCP_ENABLED" != "true" ]; then
+            echo "::notice::GCP root 변경이 있지만 GCP_TF_ENABLED 가 꺼져 있어 apply 하지 않음 (부트스트랩 전, #147)"
+            gcp_roots=""
           fi
           roots=$(echo $roots)
           echo "roots=$roots" >> "$GITHUB_OUTPUT"
-          echo "apply 대상(순서대로): ${roots:-없음}"
+          echo "gcp_roots=$gcp_roots" >> "$GITHUB_OUTPUT"
+          echo "apply 대상(순서대로): AWS ${roots:-없음} / GCP ${gcp_roots:-없음}"
 
   # 승인 전에 무엇이 바뀌는지 보여 준다. 승인자는 이 job 의 로그·요약을 보고 승인한다
   plan:
@@ -166,6 +184,74 @@ jobs:
             echo "::group::apply $r"
             dir="infra/terraform/$r"
             terraform -chdir="$dir" init -no-color -backend-config="bucket=$TF_VAR_state_bucket"
+            terraform -chdir="$dir" plan -no-color -out=tfplan
+            terraform -chdir="$dir" apply -no-color tfplan
+            echo "::endgroup::"
+          done
+
+  # GCP (envs/gcp-dr-standby, #147) — AWS 와 같은 흐름: plan(gha-tf-plan-gcp) → environment 승인 → apply(gha-tf-apply-gcp)
+  #   AWS job 과 독립 (DR 상시 리소스는 AWS 를 참조하지 않는다, ADR-0010)
+  plan-gcp:
+    needs: detect
+    if: needs.detect.outputs.gcp_roots != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      TF_VAR_project_id: ${{ vars.GCP_PROJECT_ID }}
+      TF_VAR_gcp_state_bucket: ${{ vars.GCP_TF_STATE_BUCKET }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with: { terraform_wrapper: false }
+      - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        with:
+          workload_identity_provider: ${{ vars.GCP_TF_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_TF_PLAN_SA }}
+      - name: terraform plan
+        env:
+          ROOTS: ${{ needs.detect.outputs.gcp_roots }}
+        run: |
+          set -euo pipefail
+          for r in $ROOTS; do
+            echo "::group::plan $r"
+            dir="infra/terraform/$r"
+            terraform -chdir="$dir" init -no-color -backend-config="bucket=$TF_VAR_gcp_state_bucket"
+            terraform -chdir="$dir" plan -no-color -out=tfplan
+            echo "### $r" >> "$GITHUB_STEP_SUMMARY"
+            terraform -chdir="$dir" show -no-color tfplan | grep -E '^(Plan:|No changes)' >> "$GITHUB_STEP_SUMMARY" || true
+            echo "::endgroup::"
+          done
+
+  apply-gcp:
+    needs: [detect, plan-gcp]
+    runs-on: ubuntu-latest
+    # 승인 게이트. gha-tf-apply-gcp 는 이 environment 의 토큰(sub ...:environment:terraform-apply)만 가장할 수 있다
+    environment: terraform-apply
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      TF_VAR_project_id: ${{ vars.GCP_PROJECT_ID }}
+      TF_VAR_gcp_state_bucket: ${{ vars.GCP_TF_STATE_BUCKET }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with: { terraform_wrapper: false }
+      - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        with:
+          workload_identity_provider: ${{ vars.GCP_TF_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_TF_APPLY_SA }}
+      - name: terraform apply
+        env:
+          ROOTS: ${{ needs.detect.outputs.gcp_roots }}
+        run: |
+          set -euo pipefail
+          for r in $ROOTS; do
+            echo "::group::apply $r"
+            dir="infra/terraform/$r"
+            terraform -chdir="$dir" init -no-color -backend-config="bucket=$TF_VAR_gcp_state_bucket"
             terraform -chdir="$dir" plan -no-color -out=tfplan
             terraform -chdir="$dir" apply -no-color tfplan
             echo "::endgroup::"

@@ -62,7 +62,7 @@
 | frontend `promote.yml` | ✅ | backend `promote.yml` 과 같은 방식 (web) |
 | infra `terraform-plan.yml` | 🟡 | fmt·tflint·checkov(soft fail)·`init -backend=false`·validate ✅. 원격 plan ✅ (`TF_PLAN_ENABLED`, AWS root 중 `TF_ACTIVE_ENVS` 환경만, 30-cluster 는 validate 까지 #116). PR 코멘트 TODO |
 | infra `pr-title-lint.yml` | ✅ | Conventional Commits |
-| infra `terraform-apply.yml` | ✅ | push main(infra/terraform/**)·수동 → plan → environment `terraform-apply` 승인 → apply. AWS root 중 `TF_ACTIVE_ENVS`(현재 `prod`) 환경의 10·20 + global. 30-cluster 제외(로컬 예외, #116). GCP root 는 TODO(#105) |
+| infra `terraform-apply.yml` | ✅ | push main(infra/terraform/**)·수동 → plan → environment `terraform-apply` 승인 → apply. AWS root 중 `TF_ACTIVE_ENVS`(현재 `prod`) 환경의 10·20 + global. 30-cluster 제외(로컬 예외, #116). GCP `envs/gcp-dr-standby` 는 WIF(`gha-tf-plan-gcp`·`gha-tf-apply-gcp`) job 추가 — 부트스트랩 전이라 `GCP_TF_ENABLED` 꺼짐 (#147) |
 | infra `drift-detect.yml` | ❌ | [cicd-pipeline](../04-infrastructure/cicd-pipeline.md) 표에만 있음 |
 | infra `dr-failover.yml` | 🟡 | 승인 환경·단계 골격 ✅, 호출하는 스크립트가 TODO |
 | infra `dr-failback.yml` | 🟡 | 골격 |

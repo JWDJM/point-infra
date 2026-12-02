@@ -64,8 +64,9 @@ jobs:
       # 클라우드 자격 증명 없이 가능한 정적 검증
       - run: terraform init -backend=false -input=false
       - run: terraform validate -no-color
-      # 원격 plan: AWS root 만 gha-terraform-plan 역할로 (부트스트랩 후 Variables 에 TF_PLAN_ENABLED=true)
-      #   TODO(#105): gcp-* root 는 GCP WIF 구성 후 추가
+      # 원격 plan: AWS root 는 gha-terraform-plan 역할로 (부트스트랩 후 Variables 에 TF_PLAN_ENABLED=true)
+      #   GCP 는 envs/gcp-dr-standby 만 gha-tf-plan-gcp SA 로 (아래, #147). gcp-dr-compute 는 validate 까지만 —
+      #   standby state 를 읽는 terraform_remote_state 의 버킷이 아직 자리표시자이고, apply 는 dr-failover.yml 몫이다
       #   remote state 를 읽는 계층(20-data, 30-cluster)은 아래 계층이 apply 된 뒤에만 plan 이 된다
       #   fork PR 은 id-token 을 받지 못해 이 단계가 실패한다 (팀 레포 브랜치 PR 만 대상)
       #   30-cluster 는 원격 plan 을 하지 않는다 (#116): helm_release(ArgoCD)가 plan 에서도 EKS API 에 접속하는데,
@@ -86,5 +87,23 @@ jobs:
           TF_VAR_github_repository_ids: ${{ vars.TF_GITHUB_REPOSITORY_IDS }}
         run: |
           terraform init -input=false -reconfigure -backend-config="bucket=$TF_VAR_state_bucket"
+          terraform plan -input=false -no-color
+      # GCP: envs/gcp-dr-standby 원격 plan (#147). 부트스트랩(⑤(1)) 후 Variables 에 GCP_TF_ENABLED=true
+      #   Variables: GCP_TF_WIF_PROVIDER, GCP_TF_PLAN_SA, GCP_TF_STATE_BUCKET, GCP_PROJECT_ID (프로젝트 번호·SA 이메일이 로그에 남는다 — Public 레포라 값은 이슈·PR 에 쓰지 않는다)
+      - name: GCP 인증 (Workload Identity Federation)
+        if: vars.GCP_TF_ENABLED == 'true' && matrix.root == 'envs/gcp-dr-standby'
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        with:
+          workload_identity_provider: ${{ vars.GCP_TF_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_TF_PLAN_SA }}
+      - name: terraform plan (GCP, 원격 state)
+        if: vars.GCP_TF_ENABLED == 'true' && matrix.root == 'envs/gcp-dr-standby'
+        env:
+          TF_VAR_project_id: ${{ vars.GCP_PROJECT_ID }}
+          TF_VAR_gcp_state_bucket: ${{ vars.GCP_TF_STATE_BUCKET }}
+          TF_VAR_github_org_id: ${{ github.repository_owner_id }}
+          TF_VAR_github_repository_ids: ${{ vars.TF_GITHUB_REPOSITORY_IDS }}
+        run: |
+          terraform init -input=false -reconfigure -backend-config="bucket=$TF_VAR_gcp_state_bucket"
           terraform plan -input=false -no-color
       # TODO: plan 결과 PR 코멘트

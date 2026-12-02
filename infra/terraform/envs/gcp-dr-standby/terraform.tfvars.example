@@ -4,4 +4,6 @@ github_org_id = "CHANGE_ME"
 github_repository_ids = {
   "point-backend"  = "CHANGE_ME"
   "point-frontend" = "CHANGE_ME"
+  "point-infra"    = "CHANGE_ME" # Terraform CI (#147)
 }
+gcp_state_bucket = "CHANGE_ME" # bootstrap/gcp 의 state 버킷 이름 (#147)
