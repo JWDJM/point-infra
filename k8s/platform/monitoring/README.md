@@ -2,6 +2,8 @@
 
 지표는 Prometheus, 로그는 Alloy → Loki(S3), 화면은 Grafana, 알람은 Alertmanager. 모두 monitoring 노드 풀(ADR-0022, On-Demand)에 뜬다 (Alloy·node-exporter 는 모든 노드).
 
+- aws-dev 는 최소 사양(#152): Alertmanager 없음, Prometheus 보존 12h·requests 축소 (`kube-prometheus-stack/values-aws-dev.yaml`). 알람 확인은 prod.
+
 ```text
  앱 /actuator/prometheus ◀── PodMonitor ── Prometheus ──▶ Grafana
  node-exporter, kube-state-metrics, redis-exporter ◀──┘   └─▶ 규칙 ──▶ Alertmanager
@@ -37,7 +39,7 @@
 kubectl -n monitoring port-forward svc/grafana 3000:80          # http://localhost:3000 (admin)
 kubectl -n monitoring get secret grafana -o jsonpath='{.data.admin-password}' | base64 -d; echo
 kubectl -n monitoring port-forward svc/kps-prometheus 9090:9090
-kubectl -n monitoring port-forward svc/kps-alertmanager 9093:9093
+kubectl -n monitoring port-forward svc/kps-alertmanager 9093:9093   # prod 만 (dev 는 Alertmanager 없음)
 kubectl -n monitoring port-forward ds/alloy 12345:12345
 ```
 

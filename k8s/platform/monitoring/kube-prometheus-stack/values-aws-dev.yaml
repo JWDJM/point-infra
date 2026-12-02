@@ -3,3 +3,13 @@ prometheus:
   prometheusSpec:
     externalLabels:
       cluster: point-dev-eks   # envs/aws-dev local.cluster_name
+    # dev 최소 사양 (#152): 지표 양이 적고 장기 조회가 필요 없다
+    retention: 12h
+    retentionSize: 1GB
+    resources:
+      requests: { cpu: 100m, memory: 512Mi }
+      limits: { memory: 1Gi }
+
+# dev 는 알람을 받지 않는다 (receiver 도 없음) — 알람 규칙 검증은 prod
+alertmanager:
+  enabled: false

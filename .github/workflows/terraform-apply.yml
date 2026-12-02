@@ -37,6 +37,7 @@ on:
           - envs/aws-dev/20-data
           - envs/aws-prod/10-network
           - envs/aws-prod/20-data
+          - global/aws/dns
           - envs/gcp-dr-standby
 
 permissions:
@@ -58,7 +59,8 @@ env:
 
 jobs:
   # 바뀐 root 를 apply 순서대로 고른다 (terraform-plan.yml 의 detect 와 같은 규칙)
-  #   global(ecr → github-oidc) → aws-dev(10 → 20) → aws-prod(10 → 20). 환경은 vars.TF_ACTIVE_ENVS 에 있는 것만
+  #   global(ecr → github-oidc) → aws-dev(10 → 20) → aws-prod(10 → 20) → global/aws/dns. 환경은 vars.TF_ACTIVE_ENVS 에 있는 것만
+  #   global/aws/dns 는 맨 끝: 30-cluster 뒤에 생기는 Gateway ALB 를 조회하므로, 실패해도 앞 root 를 막지 않게 한다 (#150)
   #   30-cluster 는 대상이 아니다 — 바뀌면 로컬 apply 가 필요하다고 notice 만 남긴다 (#116)
   #   20-data·30-cluster 는 아래 계층의 output 을 읽으므로 순서가 중요하다 → matrix 대신 한 job 에서 차례로 실행
   detect:
@@ -83,6 +85,7 @@ jobs:
           for e in dev prod; do   # 순서 고정: dev 에서 먼저 적용 (ADR-0023)
             case " $ACTIVE_ENVS " in *" $e "*) ordered="$ordered envs/aws-$e/10-network envs/aws-$e/20-data" ;; esac
           done
+          ordered="$ordered global/aws/dns"   # 맨 끝 (#150)
           roots=""
           gcp_roots=""
           if [ "$EVENT" = "workflow_dispatch" ]; then
