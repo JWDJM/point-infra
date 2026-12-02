@@ -79,7 +79,7 @@ DR 앱이 쓸 시크릿을 **AWS 와 같은 값으로** GCP Secret Manager 에 �
 | 언제 | 처음 1회 + JWT 키 교체·DB 비밀번호 변경 때마다 (AWS 를 바꾸면 GCP 도 같은 날 바꾼다). 월 1회 §0 점검에서 해시 비교 |
 |---|---|
 | 누가 | AWS·GCP 둘 다 로그인된 로컬 터미널의 운영자 (값이 화면·파일·셸 기록에 남지 않게 파이프로만 옮긴다) |
-| 이름 | `point-dr-<서비스>` — Secret Manager ID 에는 `/` 를 쓸 수 없다. 대상: `db-migration`, `user-service`, `point-command`, `point-query` (event-service 는 DR 대상이 아님, ADR-0004) |
+| 이름 | `point-dr-<서비스>` — Secret Manager ID 에는 `/` 를 쓸 수 없다. 대상: `db-migration`, `user-service`, `point-command`, `point-query` (event-service 는 DR 대상이 아님, ADR-0004). **칸(이름)은 Terraform** `envs/gcp-dr-standby/app-secrets.tf` 이 만들고 ESO 읽기 권한도 그 칸에만 준다 (#142) — 여기서는 값만 넣는다. #122 의 이전 절차(gcloud 로 칸 생성)를 실행한 적이 있으면, apply 전에 `terraform import 'google_secret_manager_secret.app["<서비스>"]' projects/<프로젝트 ID>/secrets/point-dr-<서비스>` 로 가져온다 (값·버전 유지) |
 | 값 | AWS `point-prod/<서비스>` 와 같은 JSON 키 (`k8s/platform/external-secrets/README.md` 표). 다른 것은 두 가지뿐 |
 
 - **`DB_URL`**: Cloud SQL Private IP 로 바꾼다 — `jdbc:postgresql://<Cloud SQL Private IP>:5432/point?sslmode=require` (SSL 설정은 `modules/gcp/cloudsql` 구현 때 맞춘다)
@@ -93,8 +93,8 @@ DR 앱이 쓸 시크릿을 **AWS 와 같은 값으로** GCP Secret Manager 에 �
   set -euo pipefail
   CLOUDSQL_URL='jdbc:postgresql://<Cloud SQL Private IP>:5432/point?sslmode=require'
   for svc in db-migration user-service point-command point-query; do
-    gcloud secrets describe "point-dr-$svc" >/dev/null 2>&1 || \
-      gcloud secrets create "point-dr-$svc" --replication-policy=user-managed --locations=asia-northeast3
+    # 칸은 Terraform 이 만든다 — 없으면 gcp-dr-standby apply 가 안 된 것 (gcloud 로 만들면 ESO 읽기 권한이 없다)
+    gcloud secrets describe "point-dr-$svc" >/dev/null || { echo "칸 없음: point-dr-$svc — gcp-dr-standby apply 먼저"; exit 1; }
     aws secretsmanager get-secret-value --secret-id "point-prod/$svc" --query SecretString --output text \
       | jq -ec --arg url "$CLOUDSQL_URL" '.DB_URL = $url | del(.REDIS_HOST, .REDIS_PORT)' \
       | gcloud secrets versions add "point-dr-$svc" --data-file=- \
@@ -127,4 +127,4 @@ check point-query   DB_USERNAME DB_PASSWORD JWT_PUBLIC_KEY
 ```
 
 - 이전 버전은 확인 후 `gcloud secrets versions disable` 로 끈다 (ESO 는 `latest` 를 읽는다)
-- 클러스터에서 읽는 쪽(`ClusterSecretStore/gcp-sm` + gcp-dr ExternalSecret)은 아직 없다 — `k8s/platform/external-secrets/README.md`
+- 클러스터에서 읽는 쪽: ClusterSecretStore `gcp-sm`(auth·projectID 없음 — ESO 컨트롤러 KSA 의 Workload Identity) + `overlays/gcp-dr/external-secrets.yaml` (#142). Failover 8단계에서 Secret 이 안 생기면 `kubectl -n point get externalsecret` 의 상태(권한·칸 이름)부터 본다

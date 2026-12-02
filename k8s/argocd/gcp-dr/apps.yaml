@@ -4,4 +4,36 @@
 # overlays/gcp-dr 이미지 주소의 PROJECT_ID 자리표시자를 kustomize.images 로 실제 AR 주소로 덮어써야 하는데,
 # Public 레포라 프로젝트 ID 를 Git 에 쓸 수 없다. → modules/gcp/argocd-bootstrap 의 helm_release.apps_app
 #
-# TODO: external-secrets (gcp-sm), kube-prometheus-stack
+# TODO: kube-prometheus-stack
+---
+# External Secrets Operator — GCP Secret Manager point-dr-<서비스> → K8s Secret (#142)
+# 프로젝트 ID 주입이 필요 없어 Git 에 둔다 (ClusterSecretStore gcp-sm 이 auth·projectID 없이 동작, ADR-0027)
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: external-secrets
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "-2"   # 앱의 ExternalSecret 보다 먼저 (apps-gcp-dr 는 root 밖이라 retry 로 기다린다)
+spec:
+  project: default
+  sources:
+    - repoURL: https://charts.external-secrets.io
+      chart: external-secrets
+      targetRevision: 2.15.0             # AWS 와 같은 버전 (API external-secrets.io/v1)
+      helm:
+        releaseName: external-secrets
+        valueFiles:
+          - $values/k8s/platform/external-secrets/values-gcp-dr.yaml
+    - repoURL: https://github.com/JWDJM/point-infra.git
+      targetRevision: main
+      ref: values
+    - repoURL: https://github.com/JWDJM/point-infra.git
+      targetRevision: main
+      path: k8s/platform/external-secrets/gcp-dr
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: external-secrets
+  syncPolicy:
+    automated: { prune: true, selfHeal: true }
+    syncOptions: [CreateNamespace=true, ServerSideApply=true]

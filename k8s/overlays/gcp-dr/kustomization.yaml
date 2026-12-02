@@ -9,6 +9,7 @@ resources:
   - ../../base/maintenance
   - ../../base/web             # 프론트엔드 SPA — DR 에서도 같은 화면 (ADR-0015, DR 복구 대상)
   - gateway.yaml          # Gateway + HTTPRoute (ADR-0014)
+  - external-secrets.yaml # GCP Secret Manager point-dr-<서비스> → *-db (#142)
 configMapGenerator:
   - name: point-command-config   # REWARD_STREAM_ENABLED=false = consumer·Redis health 비활성 (DR 에는 Redis 없음, ADR-0004·0019)
     literals: [SPRING_PROFILES_ACTIVE=gcp-dr, REWARD_STREAM_ENABLED=false, DR_MODE=true]

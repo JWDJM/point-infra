@@ -31,6 +31,7 @@
 | SA | 신뢰 주체 | 권한 요약 |
 |---|---|---|
 | `gha-ar-push` | GitHub OIDC → WIF 풀 `github-actions` / 공급자 `github-oidc` (조건: JWDJM 조직 ID + point-backend·point-frontend 레포 ID + `refs/heads/main`). SA 에는 레포 ID 별 `principalSet` 으로 `roles/iam.workloadIdentityUser` | `point-apps` 저장소에만 `roles/artifactregistry.writer` (프로젝트 수준 권한 없음, 태그 삭제 불가). 키 없음 (`envs/gcp-dr-standby/github-wif.tf`) |
+| (GSA 없음) ESO KSA `external-secrets/external-secrets` | GKE 클러스터의 Workload Identity Federation — KSA 를 IAM principal(`principal://.../<프로젝트 ID>.svc.id.goog/subject/ns/external-secrets/sa/external-secrets`)로 직접 지정 | Secret Manager `point-dr-<서비스>` 4개 칸에만 `roles/secretmanager.secretAccessor` (프로젝트 수준 권한 없음, `envs/gcp-dr-standby/app-secrets.tf`, #142) |
 
 - `point-apps` 는 불변 태그(`docker_config.immutable_tags`)라 같은 태그를 덮어쓸 수 없다 (ECR IMMUTABLE 과 동일).
 - **`point-apps` 에는 정리 정책이 없다 (이미지가 쌓인다).** ECR 은 불변이어도 수명주기 정책(최근 `keep_last` 개)으로 지울 수 있지만, AR 은 불변 태그를 켜면 태그 붙은 이미지를 정리 정책으로도 지울 수 없다. digest 일치(ECR=AR) 보장을 자동 정리보다 우선했다. Pilot Light 라 push 는 main 머지 때만이어서 증가량이 작다.
