@@ -1,23 +1,7 @@
-# GKE(DR) 용 — Terraform(argocd-bootstrap)이 이 경로를 root 로 등록
-apiVersion: argoproj.io/v1alpha1
-kind: Application
-metadata:
-  name: apps-gcp-dr
-  namespace: argocd
-spec:
-  project: default
-  source:
-    repoURL: https://github.com/JWDJM/point-infra.git
-    targetRevision: main
-    path: k8s/overlays/gcp-dr
-  destination:
-    server: https://kubernetes.default.svc
-    namespace: point
-  syncPolicy:
-    automated: { prune: true, selfHeal: true }
-    syncOptions: [CreateNamespace=true]
-    # db-migration Job(Sync hook)이 실패하면 sync 를 다시 시도한다 — DR 은 Cloud SQL 승격 후 자동으로 이어진다 (ADR-0024)
-    retry:
-      limit: 10
-      backoff: { duration: 30s, factor: 2, maxDuration: 5m }
+# GKE(DR) 용 — Terraform(modules/gcp/argocd-bootstrap)이 이 경로를 root(root-gcp-dr)로 등록
+#
+# 앱 Application(apps-gcp-dr)은 여기가 아니라 Terraform 이 만든다 (#122, AWS #100 과 같은 이유).
+# overlays/gcp-dr 이미지 주소의 PROJECT_ID 자리표시자를 kustomize.images 로 실제 AR 주소로 덮어써야 하는데,
+# Public 레포라 프로젝트 ID 를 Git 에 쓸 수 없다. → modules/gcp/argocd-bootstrap 의 helm_release.apps_app
+#
 # TODO: external-secrets (gcp-sm), kube-prometheus-stack

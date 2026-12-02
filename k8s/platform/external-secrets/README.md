@@ -3,7 +3,7 @@
 | 환경 | SecretStore | 소스 |
 |---|---|---|
 | aws-dev / aws-prod | `ClusterSecretStore/aws-sm` (`cluster-secret-store.yaml`) | AWS Secrets Manager `point-<env>/<서비스>` (Pod Identity — `modules/aws/eks`) |
-| gcp-dr | `ClusterSecretStore/gcp-sm` | GCP Secret Manager (Workload Identity) — TODO |
+| gcp-dr | `ClusterSecretStore/gcp-sm` | GCP Secret Manager `point-dr-<서비스>` (Workload Identity) — 클러스터 쪽(ClusterSecretStore·ExternalSecret) 미구현. 값 등록 절차: `docs/06-disaster-recovery/dr-runbook.md` §6 (#122) |
 
 - 설치: ArgoCD Application `external-secrets` (`k8s/argocd/aws-<env>/apps.yaml`), Helm values `values.yaml` (system 노드그룹 고정, ADR-0022)
 - `ExternalSecret` 은 `k8s/overlays/aws-<env>/external-secrets.yaml` — Secrets Manager 의 JSON 을 키 그대로 펼친다 (`dataFrom.extract`)

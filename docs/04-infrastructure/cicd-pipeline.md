@@ -68,9 +68,10 @@
 k8s/argocd/
 ├── aws-dev/      # EKS(point-dev-eks) root → karpenter·NodePool·LBC·ESO·KEDA (ADR-0023)
 ├── aws-prod/     # EKS(point-prod-eks) root → 같은 플랫폼, 이벤트 시간 Sync Window
-└── gcp-dr/       # GKE root (Terraform argocd-bootstrap 이 등록) → user-service·point-command·point-query (+ db-migration Job) + maintenance
+└── gcp-dr/       # GKE root (Terraform argocd-bootstrap 이 등록). 앱은 apps-gcp-dr(Terraform) → user-service·point-command·point-query·web (+ db-migration Job) + maintenance
 ```
 - 앱 Application `apps-aws-<env>`(→ 래퍼 `overlays/aws-<env>-ecr` → `overlays/aws-<env>`)은 Git 이 아니라 Terraform 30-cluster(argocd-bootstrap)가 만든다. overlay 이미지 주소의 `ACCOUNT_ID` 자리표시자를 `kustomize.images` 로 실제 ECR 주소로 덮어쓰기 위해서다 — Public 레포라 계정 ID 를 커밋하지 않는다. 태그(`newTag`)는 CI 봇이 Git 에 커밋한 값을 그대로 쓴다 — overlay 에 직접 덮어쓰면 태그가 지워지므로 래퍼에서 주소만 바꾼다 (#100)
+- gcp-dr 도 같은 방식이다: 앱 Application `apps-gcp-dr`(→ 래퍼 `overlays/gcp-dr-ar` → `overlays/gcp-dr`)은 Terraform gcp-dr-compute(`modules/gcp/argocd-bootstrap`)가 만들고, `PROJECT_ID` 자리표시자를 `project_id` 로 만든 Artifact Registry 주소로 덮어쓴다. 태그는 promote 의 prod bump PR 이 넣은 `prod-sha-*` (#122)
 - 컨트롤러 Helm values 는 `k8s/platform/<컨트롤러>/values*.yaml` 을 multi-source `$values` 로 참조한다 (환경 공통 + `values-aws-<env>.yaml`). 모두 system 노드그룹에 고정 (ADR-0022)
 - AWS: `user-service`, `point-command`, `point-query`, `event-service`, `web` 생성 + Gateway(ALB). DB 를 쓰는 서비스는 `db-migration` Job(sync-wave 0) 성공 후 wave 1 (대상이 wave 1 인 point-query HPA 도 wave 1 — 먼저 만들면 대상이 없어 sync 가 멈춘다, #103)
 - GCP-DR: `user-service`, `point-command`(Stream consumer 끔), `point-query`, `web` 생성 + `maintenance` (이벤트 경로 503) → **선택적 복구가 Git에 선언됨**

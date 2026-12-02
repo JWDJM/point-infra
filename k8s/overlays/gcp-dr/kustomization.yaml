@@ -18,6 +18,8 @@ configMapGenerator:
     literals: [SPRING_PROFILES_ACTIVE=gcp-dr]
   - name: user-service-config
     literals: [SPRING_PROFILES_ACTIVE=gcp-dr, DR_MODE=true]
+# images 의 PROJECT_ID 는 자리표시자: 래퍼(overlays/gcp-dr-ar)에서 Application 의 kustomize.images 가 실제 AR 주소로 바꾼다 (#122)
+# newTag 는 promote 의 prod bump PR 이 넣는다 (gcp-dr 은 prod 와 같은 prod-sha-* 를 따른다, #126)
 images:   # Artifact Registry (CI 이중 푸시, ADR-0010)
   - name: db-migration   # newTag 는 backend CI 봇이 추가한다 (직접 수정 금지)
     newName: asia-northeast3-docker.pkg.dev/PROJECT_ID/point-apps/db-migration
