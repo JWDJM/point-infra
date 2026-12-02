@@ -79,7 +79,7 @@ DR 앱이 쓸 시크릿을 **AWS 와 같은 값으로** GCP Secret Manager 에 �
 | 언제 | 처음 1회 + JWT 키 교체·DB 비밀번호 변경 때마다 (AWS 를 바꾸면 GCP 도 같은 날 바꾼다). 월 1회 §0 점검에서 해시 비교 |
 |---|---|
 | 누가 | AWS·GCP 둘 다 로그인된 로컬 터미널의 운영자 (값이 화면·파일·셸 기록에 남지 않게 파이프로만 옮긴다) |
-| 이름 | `point-dr-<서비스>` — Secret Manager ID 에는 `/` 를 쓸 수 없다. 대상: `db-migration`, `user-service`, `point-command`, `point-query` (event-service 는 DR 대상이 아님, ADR-0004). **칸(이름)은 Terraform** `envs/gcp-dr-standby/app-secrets.tf` 이 만들고 ESO 읽기 권한도 그 칸에만 준다 (#142) — 여기서는 값만 넣는다 |
+| 이름 | `point-dr-<서비스>` — Secret Manager ID 에는 `/` 를 쓸 수 없다. 대상: `db-migration`, `user-service`, `point-command`, `point-query` (event-service 는 DR 대상이 아님, ADR-0004). **칸(이름)은 Terraform** `envs/gcp-dr-standby/app-secrets.tf` 이 만들고 ESO 읽기 권한도 그 칸에만 준다 (#142) — 여기서는 값만 넣는다. #122 의 이전 절차(gcloud 로 칸 생성)를 실행한 적이 있으면, apply 전에 `terraform import 'google_secret_manager_secret.app["<서비스>"]' projects/<프로젝트 ID>/secrets/point-dr-<서비스>` 로 가져온다 (값·버전 유지) |
 | 값 | AWS `point-prod/<서비스>` 와 같은 JSON 키 (`k8s/platform/external-secrets/README.md` 표). 다른 것은 두 가지뿐 |
 
 - **`DB_URL`**: Cloud SQL Private IP 로 바꾼다 — `jdbc:postgresql://<Cloud SQL Private IP>:5432/point?sslmode=require` (SSL 설정은 `modules/gcp/cloudsql` 구현 때 맞춘다)

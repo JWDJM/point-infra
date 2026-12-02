@@ -3,3 +3,12 @@
 # SA external-secrets/external-secrets(차트 기본값)는 envs/gcp-dr-standby/app-secrets.tf 의 IAM principal 과 같아야 한다 — 이름을 바꾸지 않는다
 serviceAccount:
   name: external-secrets
+# requests 는 prod(AWS) 실사용(2026-12-02 KST kubectl top: CPU 1m, 메모리 controller 38Mi·webhook 33Mi·certController 56Mi)에 여유를 둔 값
+resources:
+  requests: { cpu: 10m, memory: 64Mi }
+webhook:
+  resources:
+    requests: { cpu: 10m, memory: 64Mi }
+certController:
+  resources:
+    requests: { cpu: 10m, memory: 96Mi }
