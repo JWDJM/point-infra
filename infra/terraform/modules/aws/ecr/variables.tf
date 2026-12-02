@@ -14,6 +14,18 @@ variable "keep_last" {
   default     = 30
 }
 
+variable "keep_prod" {
+  description = "리포지토리마다 남길 최근 prod 승격 이미지 수 (prod_tag_prefix 태그, 롤백용)"
+  type        = number
+  default     = 20
+}
+
+variable "prod_tag_prefix" {
+  description = "prod 승격 태그 접두사 (앱 레포 promote 워크플로가 붙인다, #126)"
+  type        = string
+  default     = "prod-"
+}
+
 variable "force_delete" {
   description = "true = 이미지가 남아 있어도 destroy 가능. 기본 false (실수 삭제 방지)"
   type        = bool
