@@ -77,8 +77,14 @@ module "eks" {
 # ---------------------------------------------------------------
 # sg-alb (network-design §4): Gateway ALB 에 붙는 SG. LBC 가 이름으로 찾는다
 #   (k8s LoadBalancerConfiguration securityGroups: [point-<env>-alb])
-# 도메인·ACM 확보 전이라 80 만 연다. 0.0.0.0/0 은 넣지 않는다 (공통 규칙 §4)
+# 80·443 을 허용 CIDR 로 연다. 0.0.0.0/0 은 443 에만 허용 (공통 규칙 §4 예외, 출시 때 prod)
+# description 은 바꾸지 않는다 — 바꾸면 SG 가 다시 만들어져 LBC 가 붙인 ALB SG 가 바뀐다
 # ---------------------------------------------------------------
+locals {
+  # 443 허용 CIDR 을 따로 주지 않으면 80 과 같다 (#150)
+  alb_https_ingress_cidrs = var.alb_https_ingress_cidrs != null ? var.alb_https_ingress_cidrs : var.alb_ingress_cidrs
+}
+
 resource "aws_security_group" "alb" {
   name        = "${var.name}-alb"
   description = "Gateway ALB - HTTP from allowed CIDRs"
@@ -94,6 +100,17 @@ resource "aws_vpc_security_group_ingress_rule" "alb_http" {
   from_port         = 80
   to_port           = 80
   description       = "HTTP from allowed CIDR"
+}
+
+# Gateway HTTPS listener (도메인 alliwant.store·ACM, #150)
+resource "aws_vpc_security_group_ingress_rule" "alb_https" {
+  for_each          = toset(local.alb_https_ingress_cidrs)
+  security_group_id = aws_security_group.alb.id
+  cidr_ipv4         = each.value
+  ip_protocol       = "tcp"
+  from_port         = 443
+  to_port           = 443
+  description       = "HTTPS from allowed CIDR"
 }
 
 resource "aws_vpc_security_group_egress_rule" "alb_all" {

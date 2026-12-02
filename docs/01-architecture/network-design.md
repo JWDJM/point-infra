@@ -50,7 +50,7 @@ AWS Customer GW x2 ──(Tunnel 3, 4)┘
 
 | SG | Inbound | From |
 |---|---|---|
-| sg-alb (`point-<env>-alb`) | 80 (도메인·ACM 후 443) | 허용 CIDR (`alb_ingress_cidrs`) |
+| sg-alb (`point-<env>-alb`) | 80, 443 | 허용 CIDR (80: `alb_ingress_cidrs`, 443: `alb_https_ingress_cidrs`, 없으면 80 과 같음). `0.0.0.0/0` 은 443 에만, 출시 때 prod (#150) |
 | sg-eks-node | 모든 포트 | sg-alb, 자기 자신 |
 | sg-rds | 5432 | sg-eks-node, GCP Cloud SQL 대역 `10.30.0.0/20` (논리 복제 구독, ADR-0020) |
 | sg-redis | 6379 | sg-eks-node |

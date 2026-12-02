@@ -11,9 +11,10 @@ module "eks" {
   vpc_id       = local.network.vpc_id
   subnet_ids   = local.network.app_subnet_ids
 
-  api_allowed_cidrs    = var.api_allowed_cidrs
-  alb_ingress_cidrs    = var.alb_ingress_cidrs
-  admin_principal_arns = var.admin_principal_arns
+  api_allowed_cidrs       = var.api_allowed_cidrs
+  alb_ingress_cidrs       = var.alb_ingress_cidrs
+  alb_https_ingress_cidrs = var.alb_https_ingress_cidrs
+  admin_principal_arns    = var.admin_principal_arns
 
   # system 노드그룹 = 컨트롤러 전용 (ADR-0022). 앱 노드는 Karpenter NodePool (k8s/platform/karpenter)
   system_instance_types = ["t3.medium"]
