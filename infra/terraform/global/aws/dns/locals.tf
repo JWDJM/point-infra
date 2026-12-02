@@ -19,4 +19,11 @@ locals {
     for env, lbs in data.aws_lbs.gateway :
     env => one(lbs.arns) if length(lbs.arns) > 0
   }
+
+  # ACM 검증 레코드 (도메인 이름 => 검증 옵션). wildcard(*.alliwant.store)는 apex 와 같은 레코드를 받으므로 apex 것만 만든다
+  # 키를 domain_name 으로 둔다: plan 시점에 알 수 있는 값이어야 for_each 가 된다 (레코드 이름은 인증서를 만든 뒤에 정해진다)
+  cert_validation_options = {
+    for o in aws_acm_certificate.main.domain_validation_options :
+    o.domain_name => o if !startswith(o.domain_name, "*.")
+  }
 }
