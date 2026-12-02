@@ -24,7 +24,7 @@
 | 2 | 승인 | `dr-production` 환경 Reviewer | 승인 기록 | - |
 | 3 | Cloud SQL 준비 | runner: `promote-cloudsql.sh prepare` (gcloud API — 드릴이면 클론 생성) | 인스턴스 RUNNABLE | `gcloud sql` 수동 실행 |
 | 4 | 컴퓨팅 생성 | `terraform apply envs/gcp-dr-compute` | GKE RUNNING | 재시도 1회 → 존(zone) 변경 변수 |
-| 5 | GitOps 부트스트랩 | Terraform helm_release (ArgoCD + root-gcp-dr + apps-gcp-dr — AR 주소 주입, #122) | ArgoCD Apps Healthy | Terraform 재실행. apps-gcp-dr 는 Git 에 없어서(프로젝트 ID 주입) `kubectl apply -k` 로 대신할 수 없다 |
+| 5 | GitOps 부트스트랩 | Terraform helm_release (ArgoCD + root-gcp-dr + apps-gcp-dr — AR 주소 주입, #122). ⚠️ 아직 미연결: `envs/gcp-dr-compute` 의 `module "argocd"` 호출이 GKE 모듈과 함께 주석(TODO) 상태라, 연결 전에는 이 단계를 완료할 수 없다 | ArgoCD Apps Healthy | Terraform 재실행. apps-gcp-dr 는 Git 에 없어서(프로젝트 ID 주입) `kubectl apply -k` 로 대신할 수 없다 |
 | 6 | 복제 종료 확인 · RPO 근거 기록 | 클러스터 내부 Pod: `record-rpo.sh` → `last_replicated_at`(heartbeat `ts`), `last_ledger_at`(`max(point_ledger.created_at)`) | 값 기록 | 기록만 하고 진행 |
 | 7 | Cloud SQL 승격 | 클러스터 내부 Job: `promote-cloudsql.sh promote` → 구독 해제(`DISABLE` → `SET (slot_name = NONE)` → `DROP SUBSCRIPTION`), 앱 계정 LOGIN(`point_migrator`·`user_service`·`point_command`·`point_query`), `fix-sequences.sql`, `reconcile-wallet.sql` | 앱 계정 접속 성공, drift 건수 기록 | 같은 SQL 을 `kubectl run` 으로 수동 실행 |
 | 8 | 앱 기동 | ArgoCD 자동 동기화 — wave 0: maintenance·Gateway + `db-migration` Job (승격 후 성공), wave 1: user-service·point-command·point-query, wave 2: HTTPRoute(경로 전환) | Job Complete, readiness OK | `kubectl -n point logs job/db-migration`, 이미지 태그/시크릿 확인 |
@@ -88,26 +88,42 @@ DR 앱이 쓸 시크릿을 **AWS 와 같은 값으로** GCP Secret Manager 에 �
 
 ```bash
 # 값은 변수·파일에 담지 않고 AWS → GCP 로 바로 넘긴다. <...> 는 실행할 때 채운다 (커밋·이슈에 쓰지 않는다)
-CLOUDSQL_URL='jdbc:postgresql://<Cloud SQL Private IP>:5432/point?sslmode=require'
-for svc in db-migration user-service point-command point-query; do
-  gcloud secrets describe "point-dr-$svc" >/dev/null 2>&1 || \
-    gcloud secrets create "point-dr-$svc" --replication-policy=user-managed --locations=asia-northeast3
-  aws secretsmanager get-secret-value --secret-id "point-prod/$svc" --query SecretString --output text \
-    | jq -c --arg url "$CLOUDSQL_URL" '.DB_URL = $url | del(.REDIS_HOST, .REDIS_PORT)' \
-    | gcloud secrets versions add "point-dr-$svc" --data-file=-
-done
+# 한 서비스라도 실패하면 거기서 멈춘다 (pipefail) → 원인을 고친 뒤 실패한 서비스부터 다시 실행한다
+(
+  set -euo pipefail
+  CLOUDSQL_URL='jdbc:postgresql://<Cloud SQL Private IP>:5432/point?sslmode=require'
+  for svc in db-migration user-service point-command point-query; do
+    gcloud secrets describe "point-dr-$svc" >/dev/null 2>&1 || \
+      gcloud secrets create "point-dr-$svc" --replication-policy=user-managed --locations=asia-northeast3
+    aws secretsmanager get-secret-value --secret-id "point-prod/$svc" --query SecretString --output text \
+      | jq -ec --arg url "$CLOUDSQL_URL" '.DB_URL = $url | del(.REDIS_HOST, .REDIS_PORT)' \
+      | gcloud secrets versions add "point-dr-$svc" --data-file=- \
+      || { echo "실패: $svc — 여기서 멈춤"; exit 1; }
+    echo "등록: $svc"
+  done
+)
 ```
 
 확인은 평문이 아니라 해시로 한다 (같은 키 쌍·같은 비밀번호인지):
 
 ```bash
-for svc in user-service point-command point-query; do
-  for k in JWT_PRIVATE_KEY JWT_PUBLIC_KEY DB_PASSWORD; do
-    a=$(aws secretsmanager get-secret-value --secret-id "point-prod/$svc" --query SecretString --output text | jq -r ".$k // empty" | sha256sum | cut -c1-12)
-    g=$(gcloud secrets versions access latest --secret="point-dr-$svc" | jq -r ".$k // empty" | sha256sum | cut -c1-12)
-    echo "$svc $k $([ "$a" = "$g" ] && echo 같음 || echo 다름)"
+# 서비스별로 있어야 하는 키만 비교한다. 조회 실패나 값이 비어 있으면 "같음"이 아니라 "확인 실패"
+check() {   # check <서비스> <키...>
+  local svc=$1; shift
+  local a g k va vg
+  a=$(aws secretsmanager get-secret-value --secret-id "point-prod/$svc" --query SecretString --output text) || { echo "$svc AWS 조회 실패"; return; }
+  g=$(gcloud secrets versions access latest --secret="point-dr-$svc") || { echo "$svc GCP 조회 실패"; return; }
+  for k in "$@"; do
+    va=$(jq -r --arg k "$k" '.[$k] // empty' <<<"$a"); vg=$(jq -r --arg k "$k" '.[$k] // empty' <<<"$g")
+    if [ -z "$va" ] || [ -z "$vg" ]; then echo "$svc $k 확인 실패 (값 없음)"
+    elif [ "$(sha256sum <<<"$va")" = "$(sha256sum <<<"$vg")" ]; then echo "$svc $k 같음"
+    else echo "$svc $k 다름"; fi
   done
-done
+}
+check db-migration  DB_USERNAME DB_PASSWORD
+check user-service  DB_USERNAME DB_PASSWORD JWT_PRIVATE_KEY
+check point-command DB_USERNAME DB_PASSWORD JWT_PUBLIC_KEY
+check point-query   DB_USERNAME DB_PASSWORD JWT_PUBLIC_KEY
 ```
 
 - 이전 버전은 확인 후 `gcloud secrets versions disable` 로 끈다 (ESO 는 `latest` 를 읽는다)
