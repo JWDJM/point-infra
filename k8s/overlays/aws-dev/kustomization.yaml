@@ -19,14 +19,29 @@ patches:
     patch: |-
       - { op: replace, path: /spec/loadBalancerName, value: point-dev-alb }
       - { op: replace, path: /spec/securityGroups/0, value: point-dev-alb }
-  # dev: org 값(최대 100, 수요일 40)은 dev NodePool event 상한 16 vCPU 를 넘는다 (event-service 1개 = CPU 1)
+  # ── dev 최소 사양 (#152) ── dev 는 앱 통합 테스트용: 부하·스케일링·가용성 검증은 prod 에서 한다
+  # event-service: 수요일 cron 사전 확장을 하지 않는다 (desiredReplicas 1 = 평소와 같음), CPU 반응형 상한 2
   - target: { kind: ScaledObject, name: event-service }
     patch: |-
-      - { op: replace, path: /spec/maxReplicaCount, value: 10 }
-      - { op: replace, path: /spec/triggers/0/metadata/desiredReplicas, value: "4" }
+      - { op: replace, path: /spec/maxReplicaCount, value: 2 }
+      - { op: replace, path: /spec/triggers/0/metadata/desiredReplicas, value: "1" }
   - target: { kind: HorizontalPodAutoscaler, name: point-query }
     patch: |-
-      - { op: replace, path: /spec/maxReplicas, value: 4 }
+      - { op: replace, path: /spec/minReplicas, value: 1 }
+      - { op: replace, path: /spec/maxReplicas, value: 2 }
+  # 레플리카 1 (point-query 는 HPA 가, event-service 는 KEDA 가 관리)
+  - target: { kind: Deployment, name: "user-service|point-command|web" }
+    patch: |-
+      - { op: replace, path: /spec/replicas, value: 1 }
+  # PDB: 레플리카 1 에 minAvailable 1 이면 노드 drain·Karpenter 통합이 막힌다 → maxUnavailable 1 (PDB 는 유지)
+  - target: { kind: PodDisruptionBudget, name: "user-service|point-command|point-query|web" }
+    patch: |-
+      - { op: remove, path: /spec/minAvailable }
+      - { op: add, path: /spec/maxUnavailable, value: 1 }
+  # CPU requests 축소 (메모리는 JVM 힙과 맞물려 그대로, limits 는 메모리만이라 영향 없음)
+  - target: { kind: Deployment, name: "user-service|event-service" }
+    patch: |-
+      - { op: replace, path: /spec/template/spec/containers/0/resources/requests/cpu, value: 250m }
 images:   # CI 가 태그를 자동 커밋 (옛 overlays/aws 의 값을 그대로 옮겼다 — 사람·AI 가 newTag 를 수정하지 않는다, bump 경로 변경은 #84)
   - name: db-migration   # newTag 는 backend CI 봇이 추가한다 (직접 수정 금지)
     newName: ACCOUNT_ID.dkr.ecr.ap-northeast-2.amazonaws.com/db-migration
