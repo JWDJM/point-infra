@@ -44,6 +44,17 @@ variable "alb_ingress_cidrs" {
   }
 }
 
+variable "alb_https_ingress_cidrs" {
+  description = "Gateway ALB(sg-alb) HTTPS(443) 허용 CIDR. null 이면 alb_ingress_cidrs 와 같다. 0.0.0.0/0 은 443 에만 허용 (공통 규칙 §4 예외, 출시 때 prod)"
+  type        = list(string)
+  default     = null
+
+  validation {
+    condition     = try(length(var.alb_https_ingress_cidrs) > 0, true)
+    error_message = "alb_https_ingress_cidrs 는 null(= alb_ingress_cidrs) 이거나 1개 이상."
+  }
+}
+
 variable "admin_principal_arns" {
   description = "클러스터 관리자 Access Entry 를 줄 IAM 사용자/역할 ARN (apply 주체는 자동 등록 — 넣으면 중복 충돌)"
   type        = list(string)

@@ -19,6 +19,12 @@ variable "alb_ingress_cidrs" {
   type        = list(string)
 }
 
+variable "alb_https_ingress_cidrs" {
+  description = "Gateway ALB HTTPS(443) 허용 CIDR. 넣지 않으면 alb_ingress_cidrs 와 같다 (#150)"
+  type        = list(string)
+  default     = null
+}
+
 variable "admin_principal_arns" {
   description = "클러스터 관리자 Access Entry IAM ARN (apply 주체 제외)"
   type        = list(string)

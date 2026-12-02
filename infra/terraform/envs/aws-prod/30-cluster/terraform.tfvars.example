@@ -3,6 +3,8 @@ state_bucket = "point-platform-tfstate-CHANGE_ME"
 # 팀원 공인 IP /32 (curl -s https://checkip.amazonaws.com)
 api_allowed_cidrs = ["203.0.113.10/32"]
 alb_ingress_cidrs = ["203.0.113.10/32"]
+# HTTPS(443) 허용 CIDR. 넣지 않으면 alb_ingress_cidrs 와 같다. 0.0.0.0/0 은 443 에만, 출시 때 (#150)
+# alb_https_ingress_cidrs = ["203.0.113.10/32"]
 
 # 팀원 IAM 사용자/역할 (apply 하는 본인은 넣지 않는다)
 admin_principal_arns = [
