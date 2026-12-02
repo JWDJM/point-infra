@@ -1,4 +1,4 @@
-<!-- ===================== COMMON RULES START (v1.9.0) =====================
+<!-- ===================== COMMON RULES START (v1.10.0) =====================
   원본: point-infra/team/ai/AGENTS.common.md
   이 블록은 scripts/sync-ai-rules.sh 로 각 레포 AGENTS.md 에 복사된다.
   ⚠️ 각 레포에서 이 블록을 직접 수정하지 말 것. 원본을 PR로 수정 → 동기화.
@@ -39,7 +39,7 @@
 | DB | PostgreSQL 16 (RDS / Cloud SQL) | ADR-0006, 0013 |
 | 이벤트 판정 | Redis Lua 원자 처리 (DB 락 사용 금지) | ADR-0007 |
 | 원장 반영 | Redis Stream 비동기 (consumer group) + 멱등키 | ADR-0019 |
-| 역할 분리 | Terraform = 클라우드 + ArgoCD 설치까지 / 나머지 K8s = ArgoCD | ADR-0009 |
+| 역할 분리 | Terraform = 클라우드 + ArgoCD 설치까지 (클라우드 값 주입이 필요한 Application 포함) / 나머지 K8s = ArgoCD | ADR-0009, 0027 |
 | DR 독립성 | DR 경로에서 AWS 리소스 참조 금지 | ADR-0010 |
 | 네트워크 | AWS prod `10.10.0.0/16` · dev `10.11.0.0/16`, GCP `10.20.0.0/16` 등 CIDR 표 변경 금지 | network-design.md, ADR-0023 |
 | AWS 환경 | dev / prod 두 환경, Terraform 은 환경 × 계층(network·data·cluster)별 state | ADR-0023 |
@@ -63,14 +63,27 @@
 AI는 아래를 **제안하거나 실행하지 않는다.** 사용자가 요청해도 위험을 설명하고 멈춘다.
 
 - 시크릿·키·비밀번호·토큰·계정 ID를 코드, 설정, 커밋, 로그, 예시에 하드코딩 (예시에는 `CHANGE_ME` 사용)
-- `terraform apply` / `destroy`, `kubectl apply/delete` 를 로컬에서 실제 환경에 실행 (적용은 CI 파이프라인만)
-  - 사람만 하는 예외 (AI 는 실행하지 않고 절차만 안내): `global/aws/github-oidc` 최초 1회 부트스트랩(#105), `envs/aws-*/30-cluster` 의 plan·apply — CI runner 가 EKS API 허용 IP 밖이라 승인된 사람이 로컬에서 한다(#116)
+- `terraform apply` / `destroy`, `kubectl apply/delete` 를 로컬에서 실제 환경에 실행 (적용은 CI 파이프라인만) — 사람만 하는 예외는 **§4.1** 의 ②·③·⑤ 뿐이고, AI 는 실행하지 않고 명령·절차만 안내한다
+- 실제 환경의 Secret 값 읽기 (`kubectl get secret` 의 `.data`, `aws secretsmanager get-secret-value`, `gcloud secrets versions access`) — 출력하지 않고 변수에 담는 것도 포함. 인증이 필요한 확인은 멈추고 사람에게 요청한다 (§4.1 ①)
 - `git push --force` (본인 feature 브랜치의 `--force-with-lease` 는 예외), `main` 직접 push
 - 테스트를 통과시키기 위해 테스트를 삭제·`@Disabled`·skip 처리
 - `prevent_destroy`, `deletion_protection`, 브랜치 보호, 보안 스캔 비활성화
 - 보안그룹/방화벽 `0.0.0.0/0` 인바운드 추가 (ALB 443 제외)
 - 운영 DB 데이터를 수정하는 SQL 작성 (마이그레이션 외)
 - 포인트 원장(`point_ledger`) UPDATE/DELETE 로직 (append-only 원칙)
+
+### 4.1 실제 환경 운영 작업 등급 (point-infra#124)
+
+| 등급 | 범위 | 누가 | 조건 | 기록 |
+|---|---|---|---|---|
+| ① 읽기 | kubectl `get`·`describe`·`logs`·`top`·`events`·`auth can-i`, 클라우드 CLI `describe`·`list`·`get` 계열, 조회(GET) 목적 `port-forward` | 사람·AI | Secret 값은 AI 가 읽지 않는다 (`kubectl get secret` 은 키 이름까지). `exec` 금지. prod 앱에는 인증 없는 GET 만 — `/`·`/healthz`·`/api/health`, 10회 이내, 보낸 사실을 보고 | 없음 |
+| ② 상태 복구 | `rollout restart`, ArgoCD sync 취소(`operation: null`)·refresh, ExternalSecret force-sync, 컨트롤러가 다시 만드는 Pod 삭제, 실패한 hook Job 삭제 | 사람만 | 원하는 상태(이미지·replicas·설정 등)를 바꾸지 않는 것만 — `rollout restart` 가 pod template 에 쓰는 재시작 주석은 허용. prod Sync Window(이벤트 시간)에는 장애 대응만 | 사후 |
+| ③ 데이터·권한 | `scripts/db/app-roles.sql`(임시 psql 파드 → 실행 → 삭제), Secrets Manager·Secret Manager 값 입력, Terraform 이 관리하지 않는 클라우드 데이터 정리(ECR·Artifact Registry 이미지 등) | 사람만 | 문서화된 절차(runbook·README·security.md)만. 임시 파드는 바로 삭제, 비밀번호는 명령줄·셸 기록에 남기지 않는다 | **사전 계획** + 사후 |
+| ④ 리소스 변경 | K8s `apply`·`delete`·`patch`·`edit`·`scale`·`set image`, Terraform 이 관리하는 클라우드 리소스를 콘솔·CLI 로 변경 | 금지 | Git → ArgoCD, Terraform → CI 로만 바꾼다. 예외는 ② 목록과 ③ 절차(임시 psql 파드 생성·삭제)뿐 | — |
+| ⑤ Terraform 로컬 apply | (1) **CI 자격 증명 부트스트랩** — OIDC 공급자·WIF·CI 용 SA 처럼 CI 가 쓸 자격 증명을 만드는 최초 1회 (point-infra#105, point-infra#107) (2) `envs/aws-*/30-cluster` plan·apply — CI runner 가 EKS API 허용 IP 밖 (point-infra#116) | 사람만 | (1) 이슈에 담당 1명 지정, plan 결과(생성만·destroy 0)를 이슈에 기록, 이후에는 CI 로만 | 이슈 |
+
+- **기록**: KST 시각, 등급, 명령(시크릿 없이), 이유, 결과를 관련 작업 이슈에 댓글로 남긴다. 관련 이슈가 없으면 point-infra#148 (운영 기록)에 남긴다. ③ 은 실행 전에 무엇을·언제·어떤 절차로 할지 먼저 댓글로 남긴다.
+- 표에 없는 작업은 ④ 로 본다. 필요하면 이 표를 바꾸는 이슈를 먼저 연다.
 
 ## 5. 코드·문서 공통 규칙
 
@@ -203,4 +216,4 @@ gh api --method POST repos/JWDJM/<레포>/issues/PARENT/sub_issues -F sub_issue_
 - 이슈를 만들기 전에는 반드시 Step 1의 검색을 먼저 한다 (중복 생성 금지).
 - 보드 설정, 라벨 정의, 워크플로 변경은 사람이 한다.
 
-<!-- ====================== COMMON RULES END (v1.9.0) ====================== -->
+<!-- ====================== COMMON RULES END (v1.10.0) ====================== -->
