@@ -7,15 +7,17 @@
  ─────────────                         ─────────────────────────                 ────────
  PR ─▶ CI: test·ArchUnit·build
  merge ─▶ 이미지 빌드 → Trivy
-        → ECR + Artifact Registry 이중 푸시
-        → point-infra 에 "태그 bump PR" 자동 생성 ─▶ PR 리뷰·머지 ─▶ ArgoCD(EKS) 동기화
-                                                  (overlays/aws-dev, overlays/aws-prod, overlays/gcp-dr)
+        → ECR + Artifact Registry 이중 푸시 (dev-sha-<커밋>)
+        → point-infra 에 "dev bump PR" 자동 생성 ─▶ PR 리뷰·머지 ─▶ ArgoCD 동기화 (overlays/aws-dev)
+ promote(수동) ─▶ 같은 이미지에 prod-sha-<커밋> 태그 추가 (재빌드 없음)
+        → point-infra 에 "prod bump PR" 생성 ─▶ PR 리뷰·머지(= prod 배포 승인) ─▶ ArgoCD 동기화
+                                                  (overlays/aws-prod, overlays/gcp-dr)
 
  point-frontend
  ─────────────
  PR ─▶ CI: lint·typecheck·test·build
  merge ─▶ web 이미지 빌드(nginx) → ECR + Artifact Registry 이중 푸시
-        → point-infra 에 "태그 bump PR" 자동 생성                (web 파드, Gateway 가 / 를 라우팅)
+        → dev bump PR / promote → prod bump PR (backend 와 같은 방식)   (web 파드, Gateway 가 / 를 라우팅)
 
  point-infra
  ───────────
@@ -25,9 +27,20 @@
 
 - **배포의 단일 창구는 point-infra.** 앱 레포는 이미지만 만들고, "무엇을 어디에 배포할지"는 항상 infra 레포 PR로 기록된다 → 감사 추적 + 롤백 = `git revert`.
 - 태그 bump PR 생성: GitHub App `point-infra-bot`(point-infra 에만 설치, Contents·Pull requests Read & write) 사용. 앱 레포에 `vars.INFRA_BOT_APP_ID`, `secrets.INFRA_BOT_PRIVATE_KEY` (#84)
-  - 대상: 실제로 push 한 레지스트리의 overlay 만 — ECR → `overlays/aws-dev`·`aws-prod`, Artifact Registry → `overlays/gcp-dr`(event-service 제외). 없는 태그를 가리키지 않게
-  - 방법: `scripts/ci/set-image-tag.py` 로 `newTag` 줄만 바꾼다 (yq·`kustomize edit` 는 주석·서식을 다시 써서 diff 가 커지고, `kustomize edit` 는 `ACCOUNT_ID` 자리표시자 `newName` 까지 다시 쓴다)
-  - 브랜치 `bot/bump-<backend|frontend>-<태그>`, 제목 `chore(k8s): <앱> 이미지 태그를 <태그> 로`. 같은 앱의 이전 열린 bump PR 은 대체 코멘트 후 닫는다
+  - **이미지 태그로 환경 구분 (#126)** — 저장소는 dev·prod 공용(ADR-0023), 같은 digest 에 환경 태그를 덧붙인다
+
+    | 시점 | 태그 | bump 대상 overlay |
+    |---|---|---|
+    | main 머지 (`ci.yml` build-push·bump-infra) | `dev-sha-<커밋7자리>` | `aws-dev` |
+    | prod 승격 (앱 레포 `promote.yml`, workflow_dispatch, 입력: `dev-sha-*` 태그) | 같은 이미지에 `prod-sha-<커밋7자리>` 추가 (`docker buildx imagetools create`, 재빌드 없음) | `aws-prod`, `gcp-dr`(event-service 제외) |
+
+    - 저장소가 IMMUTABLE 이라 `prod-latest` 같은 이동 태그는 쓰지 않는다
+    - 승격은 **태그를 먼저 붙이고 PR 을 만든다** — PR 머지(→ ArgoCD) 때 이미지가 이미 있어야 한다. 승격을 앱 레포에서 하는 이유도 같다 (ECR push 역할 `gha-ecr-push` 가 앱 레포만 신뢰)
+    - ECR 수명주기: 1) `prod-` 태그 최근 20개 2) 전체 최근 30개 — 높은 우선순위 규칙에 걸린 이미지는 낮은 규칙이 만료시키지 못해 prod 이미지는 dev 빌드에 밀려나지 않는다
+    - 이전 `sha-<커밋>` 태그(2026-12-01~02)는 더 만들지 않는다. 남은 이미지는 수명주기로 정리된다
+  - 대상: 실제로 push 한 레지스트리의 overlay 만 — ECR → 위 표의 aws overlay, Artifact Registry → `overlays/gcp-dr`. 없는 태그를 가리키지 않게
+  - 방법: 앱 레포 워크플로가 point-infra 를 checkout 해 `scripts/ci/open-bump-pr.sh <app> <태그> <overlay>=<이미지,...>` 실행 → 내부에서 `scripts/ci/set-image-tag.py` 로 `newTag` 줄만 바꾼다 (yq·`kustomize edit` 는 주석·서식을 다시 써서 diff 가 커지고, `kustomize edit` 는 `ACCOUNT_ID` 자리표시자 `newName` 까지 다시 쓴다)
+  - 브랜치 `bot/bump-<backend|frontend>-<태그>`, 제목 `chore(k8s): <앱> 이미지 태그를 <태그> 로`. 같은 앱·같은 환경(dev-/prod-)의 이전 열린 bump PR 은 대체 코멘트 후 닫는다
   - **머지 = 배포 승인.** 사람이 리뷰·머지하면 ArgoCD 가 동기화한다
 
 ## 2. 워크플로 목록

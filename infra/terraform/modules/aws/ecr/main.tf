@@ -22,16 +22,31 @@ resource "aws_ecr_lifecycle_policy" "this" {
   for_each   = aws_ecr_repository.this
   repository = each.value.name
 
+  # 태그로 환경 구분 (#126): main 빌드 dev-sha-<커밋>, prod 승격 시 같은 이미지에 prod-sha-<커밋> 추가
+  # 우선순위가 높은 규칙(1)에 걸린 이미지는 낮은 규칙(2)이 만료시키지 못한다 → prod 이미지는 dev 빌드가 쌓여도 밀려나지 않는다
   policy = jsonencode({
-    rules = [{
-      rulePriority = 1
-      description  = "keep last ${var.keep_last} images"
-      selection = {
-        tagStatus   = "any"
-        countType   = "imageCountMoreThan"
-        countNumber = var.keep_last
+    rules = [
+      {
+        rulePriority = 1
+        description  = "keep last ${var.keep_prod} prod images (rollback)"
+        selection = {
+          tagStatus     = "tagged"
+          tagPrefixList = [var.prod_tag_prefix]
+          countType     = "imageCountMoreThan"
+          countNumber   = var.keep_prod
+        }
+        action = { type = "expire" }
+      },
+      {
+        rulePriority = 2
+        description  = "keep last ${var.keep_last} images"
+        selection = {
+          tagStatus   = "any"
+          countType   = "imageCountMoreThan"
+          countNumber = var.keep_last
+        }
+        action = { type = "expire" }
       }
-      action = { type = "expire" }
-    }]
+    ]
   })
 }
