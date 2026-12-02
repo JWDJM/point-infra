@@ -6,7 +6,7 @@
   # ADMIN_API_TOKEN 은 Secrets Manager 의 event-secrets 에서 꺼낸다 (명령 기록·로그에 평문을 남기지 않는다)
   curl -sS -X POST "https://<도메인>/api/events/admin/<eventId>" \
     -H "X-Admin-Token: $ADMIN_API_TOKEN" -H "Content-Type: application/json" \
-    -d '{"stock": 100, "amount": 500, "endsAt": "2026-12-01T21:00:00+09:00"}'
+    -d '{"stock": 5000, "amount": 500, "endsAt": "2026-12-01T21:00:00+09:00"}'
   ```
   - 201 이면 `GET /api/events/<eventId>/status` 로 `open=true`·재고·금액·`endsAt` 확인
   - 409 = 이미 쓴 id → **새 id** 로 다시 만든다 (같은 id 재사용 불가). 403 = 토큰 불일치 또는 미설정
