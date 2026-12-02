@@ -3,9 +3,9 @@
 | 환경 | SecretStore | 소스 |
 |---|---|---|
 | aws-dev / aws-prod | `ClusterSecretStore/aws-sm` (`cluster-secret-store.yaml`) | AWS Secrets Manager `point-<env>/<서비스>` (Pod Identity — `modules/aws/eks`) |
-| gcp-dr | `ClusterSecretStore/gcp-sm` | GCP Secret Manager `point-dr-<서비스>` (Workload Identity) — 클러스터 쪽(ClusterSecretStore·ExternalSecret) 미구현. 값 등록 절차: `docs/06-disaster-recovery/dr-runbook.md` §6 (#122) |
+| gcp-dr | `ClusterSecretStore/gcp-sm` (`gcp-dr/cluster-secret-store.yaml`) | GCP Secret Manager `point-dr-<서비스>` — ESO 컨트롤러 KSA 를 IAM principal 로 직접 지정(Workload Identity Federation for GKE, GSA 없음), 칸·권한은 Terraform `envs/gcp-dr-standby/app-secrets.tf` (#142). 값 등록 절차: `docs/06-disaster-recovery/dr-runbook.md` §6 |
 
-- 설치: ArgoCD Application `external-secrets` (`k8s/argocd/aws-<env>/apps.yaml`), Helm values `values.yaml` (system 노드그룹 고정, ADR-0022)
+- 설치: ArgoCD Application `external-secrets` (`k8s/argocd/aws-<env>/apps.yaml`), Helm values `values.yaml` (system 노드그룹 고정, ADR-0022). gcp-dr 는 `k8s/argocd/gcp-dr/apps.yaml` + `values-gcp-dr.yaml` (노드 배치는 GKE 모듈 구현 때)
 - `ExternalSecret` 은 `k8s/overlays/aws-<env>/external-secrets.yaml` — Secrets Manager 의 JSON 을 키 그대로 펼친다 (`dataFrom.extract`)
 - 같은 Secret 이름을 양쪽 클라우드에서 만든다 → 앱 매니페스트는 환경과 무관
 - Secrets Manager 칸(이름만)은 Terraform `modules/aws/app-secrets` (`envs/aws-<env>/20-data`). **값은 Terraform 에 넣지 않는다** (state 평문)

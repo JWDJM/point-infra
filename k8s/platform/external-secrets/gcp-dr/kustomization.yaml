@@ -1,0 +1,5 @@
+# ClusterSecretStore (gcp-dr). ArgoCD Application external-secrets(k8s/argocd/gcp-dr/apps.yaml) 의 두 번째 source (#142)
+# AWS 용(../cluster-secret-store.yaml, aws-sm)과 따로 둔다 — 클러스터마다 하나만 쓴다
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources: [cluster-secret-store.yaml]

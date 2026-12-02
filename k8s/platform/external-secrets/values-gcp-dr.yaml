@@ -1,0 +1,5 @@
+# External Secrets Operator Helm values — gcp-dr(GKE) 용 (#142)
+# values.yaml 은 AWS system 노드그룹 고정(ADR-0022)이라 쓰지 않는다. GKE 노드 풀 배치는 modules/gcp/gke 구현 때 정한다
+# SA external-secrets/external-secrets(차트 기본값)는 envs/gcp-dr-standby/app-secrets.tf 의 IAM principal 과 같아야 한다 — 이름을 바꾸지 않는다
+serviceAccount:
+  name: external-secrets
