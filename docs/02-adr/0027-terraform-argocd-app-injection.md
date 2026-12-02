@@ -1,5 +1,5 @@
 # ADR-0027: Terraform 이 만드는 ArgoCD Application 은 클라우드 값 주입이 필요한 것만
-- 상태: **Proposed** (팀 승인 전 — 승인되면 ADR-0009 를 `Superseded by ADR-0027` 로 변경. 대체 범위는 아래 "대체" 줄)
+- 상태: **Accepted** (승인: 2026-12-02 KST, #123 — 이미 구현된 #100·#115·#122 를 기준으로 정리, 첫 적용 #142). ADR-0009 는 `Superseded by ADR-0027` (대체 범위는 아래 "대체" 줄)
 - 날짜: 2026-12-02 KST
 - 대체: ADR-0009 의 "클러스터 부트스트랩" 행 (나머지 행 — 클라우드 리소스는 Terraform, 플랫폼 애드온·앱은 ArgoCD(Git) — 은 그대로)
 - 관련: ADR-0009 (Terraform / ArgoCD 역할 분리), ADR-0010 (DR 독립성), #100 (ECR 주소 주입), #115 (Loki Application), #122 (AR 주소 주입), #116 (30-cluster 로컬 apply 예외)
@@ -50,5 +50,5 @@ ADR-0009 의 DR 성질은 유지된다: **DR 때 Terraform 은 클러스터 + Ar
 - (−) 이 Application 을 kubectl 로 직접 고치면 Terraform 이 바로 알아차리지 못할 수 있다 (helm_release 가 실제 객체 변경을 감지하는 범위는 공식 문서 확인 필요). 직접 수정하지 않는다.
 
 ### 후속 과제
-- 승인되면: ADR-0009 상태를 `Superseded by ADR-0027` 로 변경 (규칙상 상태 문구만 바꾼다. 대체 범위는 이 ADR 의 "대체" 줄), `docs/02-adr/README.md` 표 갱신
+- ~~ADR-0009 상태를 `Superseded by ADR-0027` 로 변경, `docs/02-adr/README.md` 표 갱신~~ — 승인 PR 에서 완료 (2026-12-02 KST)
 - 모듈 README 에 결정 3번의 표 추가·확인: `modules/aws/argocd-bootstrap`(있음), `modules/aws/observability`(있음), `modules/gcp/argocd-bootstrap`(없음 → 추가)

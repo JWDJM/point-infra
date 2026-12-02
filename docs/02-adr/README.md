@@ -12,7 +12,7 @@
 | [0006](0006-aurora-postgresql.md) | Aurora PostgreSQL 채택 | Superseded by ADR-0013 |
 | [0007](0007-redis-queue-and-dedup.md) | Redis 기반 대기열·중복 방지 | Accepted |
 | [0008](0008-kafka-async-ledger-sync.md) | Kafka 비동기 원장 반영 | Superseded by ADR-0019 |
-| [0009](0009-terraform-gitops-split.md) | Terraform(인프라) / ArgoCD(워크로드) 역할 분리 | Accepted |
+| [0009](0009-terraform-gitops-split.md) | Terraform(인프라) / ArgoCD(워크로드) 역할 분리 | Superseded by ADR-0027 |
 | [0010](0010-dr-independence.md) | DR 경로의 AWS 비의존성 (State, 이미지, ArgoCD) | Accepted |
 | [0011](0011-manual-failover-approval.md) | 자동 Failover 대신 승인 기반 Failover | Accepted |
 | [0012](0012-polyrepo-split.md) | 레포지토리 분리 (infra / backend / frontend) | Accepted |
@@ -30,7 +30,7 @@
 | [0024](0024-full-msa-split.md) | core-service 를 user-service · point-command · point-query 로 분리 (ADR-0001 대체) | Accepted |
 | [0025](0025-cloudsql-migration-via-vpn.md) | 평시 Cloud SQL 마이그레이션을 EKS db-migration Job 으로 HA VPN 경유 선적용 | Proposed |
 | [0026](0026-log-stack-alloy-loki.md) | AWS 로그 수집·저장을 Grafana Alloy + Loki(S3) 로 (observability.md 의 Fluent Bit → CloudWatch Logs 대체) | Accepted |
-| [0027](0027-terraform-argocd-app-injection.md) | Terraform 이 만드는 ArgoCD Application 은 클라우드 값(계정·프로젝트 ID) 주입이 필요한 것만 (ADR-0009 부트스트랩 범위 보완) | Proposed |
+| [0027](0027-terraform-argocd-app-injection.md) | Terraform 이 만드는 ArgoCD Application 은 클라우드 값(계정·프로젝트 ID) 주입이 필요한 것만 (ADR-0009 대체 — 부트스트랩 범위만 바뀌고 나머지 역할 분리는 그대로) | Accepted |
 
 ## 템플릿
 ```markdown
