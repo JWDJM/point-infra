@@ -3,6 +3,7 @@
 지표는 Prometheus, 로그는 Alloy → Loki(S3), 화면은 Grafana, 알람은 Alertmanager. 모두 monitoring 노드 풀(ADR-0022, On-Demand)에 뜬다 (Alloy·node-exporter 는 모든 노드).
 
 - aws-dev 는 최소 사양(#152): Alertmanager 없음, Prometheus 보존 12h·requests 축소 (`kube-prometheus-stack/values-aws-dev.yaml`). 알람 확인은 prod.
+- aws-dev 에는 monitoring 노드 풀이 없다 (ADR-0028) → 스택 전체가 general 노드에 뜬다. 배치는 각 `values-aws-dev.yaml` 의 nodeSelector, Loki 는 `envs/aws-dev/30-cluster` 의 `loki_extra_helm_parameters`.
 
 ```text
  앱 /actuator/prometheus ◀── PodMonitor ── Prometheus ──▶ Grafana

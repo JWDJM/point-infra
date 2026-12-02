@@ -1,5 +1,5 @@
 # Karpenter NodePool·EC2NodeClass — aws-dev (point-dev-eks)
-# dev: 비용 상한을 줄인다 (KEDA event-service 최대도 overlays/aws-dev 에서 맞춘다)
+# dev: NodePool general 하나 + 비용 상한 축소 (ADR-0028)
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
@@ -13,9 +13,15 @@ patches:
   - target: { kind: NodePool, name: general }
     patch: |-
       - { op: replace, path: /spec/limits/cpu, value: "8" }
-  - target: { kind: NodePool, name: event }
-    patch: |-
-      - { op: replace, path: /spec/limits/cpu, value: "16" }
-  - target: { kind: NodePool, name: monitoring }
-    patch: |-
-      - { op: replace, path: /spec/limits/cpu, value: "4" }
+  # dev 는 NodePool general 하나 (ADR-0028): event·monitoring 워크로드도 general 에 뜬다
+  #   event-service 배치 → k8s/overlays/aws-dev, 모니터링 배치 → k8s/platform/monitoring/*/values-aws-dev.yaml, Loki → envs/aws-dev/30-cluster
+  - patch: |-
+      $patch: delete
+      apiVersion: karpenter.sh/v1
+      kind: NodePool
+      metadata: { name: event }
+  - patch: |-
+      $patch: delete
+      apiVersion: karpenter.sh/v1
+      kind: NodePool
+      metadata: { name: monitoring }

@@ -59,6 +59,15 @@ variable "loki_chart_version" {
   default     = "7.7.0"
 }
 
+variable "loki_extra_helm_parameters" {
+  description = "Loki Application 에 더할 helm parameters (환경 차이만 — 예: dev 노드 배치, ADR-0028). 기본은 없음"
+  type = list(object({
+    name  = string
+    value = string
+  }))
+  default = []
+}
+
 variable "tags" {
   description = "공통 태그 (project, env, managed-by, cost-center)"
   type        = map(string)

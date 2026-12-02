@@ -1,0 +1,2 @@
+# aws-dev: monitoring NodePool 이 없다 → general 에 배치 (ADR-0028)
+nodeSelector: { workload: general }

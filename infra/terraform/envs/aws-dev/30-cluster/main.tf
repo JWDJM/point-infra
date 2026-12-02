@@ -75,6 +75,10 @@ module "observability" {
   loki_bucket_name = local.data.loki_bucket_name
   loki_bucket_arn  = local.data.loki_bucket_arn
   git_repo_url     = var.git_repo_url
-  tags             = local.tags
-  depends_on       = [module.argocd]
+  # dev 는 monitoring NodePool 이 없다 → Loki 를 general 에 배치 (ADR-0028)
+  loki_extra_helm_parameters = [
+    { name = "singleBinary.nodeSelector.workload", value = "general" },
+  ]
+  tags       = local.tags
+  depends_on = [module.argocd]
 }
