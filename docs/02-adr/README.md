@@ -25,12 +25,13 @@
 | [0019](0019-redis-stream-ledger-sync.md) | 원장 반영 경로를 Kafka 에서 Redis Stream 으로 변경 (ADR-0008 대체) | Accepted |
 | [0020](0020-postgresql-logical-replication.md) | DR 복제를 PostgreSQL 네이티브 논리 복제로 변경 (ADR-0005 대체) | Accepted |
 | [0021](0021-spring-boot-4-upgrade.md) | Spring Boot 3.5 → 4.1 업그레이드 | Accepted |
-| [0022](0022-eks-node-pool-split.md) | EKS 노드 풀을 system / general / event / monitoring 4개로 분리 | Accepted |
-| [0023](0023-terraform-env-split.md) | AWS Terraform 을 dev / prod 환경 × 계층별 state 로 분리, dev VPC `10.11.0.0/16` | Accepted |
+| [0022](0022-eks-node-pool-split.md) | EKS 노드 풀을 system / general / event / monitoring 4개로 분리 | Accepted (dev 적용은 ADR-0028) |
+| [0023](0023-terraform-env-split.md) | AWS Terraform 을 dev / prod 환경 × 계층별 state 로 분리, dev VPC `10.11.0.0/16` | Accepted (dev 운영 방식은 ADR-0028) |
 | [0024](0024-full-msa-split.md) | core-service 를 user-service · point-command · point-query 로 분리 (ADR-0001 대체) | Accepted |
 | [0025](0025-cloudsql-migration-via-vpn.md) | 평시 Cloud SQL 마이그레이션을 EKS db-migration Job 으로 HA VPN 경유 선적용 | Proposed |
 | [0026](0026-log-stack-alloy-loki.md) | AWS 로그 수집·저장을 Grafana Alloy + Loki(S3) 로 (observability.md 의 Fluent Bit → CloudWatch Logs 대체) | Accepted |
 | [0027](0027-terraform-argocd-app-injection.md) | Terraform 이 만드는 ArgoCD Application 은 클라우드 값(계정·프로젝트 ID) 주입이 필요한 것만 (ADR-0009 대체 — 부트스트랩 범위만 바뀌고 나머지 역할 분리는 그대로) | Accepted |
+| [0028](0028-dev-always-on-single-node-pool.md) | aws-dev 상시 운영, dev 노드 풀은 system + general (ADR-0022 의 dev 적용·ADR-0023 의 "작업할 때만 올림" 대체 — prod 는 그대로) | Accepted |
 
 ## 템플릿
 ```markdown
