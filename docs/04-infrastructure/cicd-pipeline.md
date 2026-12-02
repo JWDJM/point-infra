@@ -39,7 +39,7 @@
     - ECR 수명주기: 1) `prod-` 태그 최근 20개 2) 전체 최근 30개 — 높은 우선순위 규칙에 걸린 이미지는 낮은 규칙이 만료시키지 못해 prod 이미지는 dev 빌드에 밀려나지 않는다
     - 이전 `sha-<커밋>` 태그(2026-12-01~02)는 더 만들지 않는다. 남은 이미지는 수명주기로 정리된다
   - 대상: 실제로 push 한 레지스트리의 overlay 만 — ECR → 위 표의 aws overlay, Artifact Registry → `overlays/gcp-dr`. 없는 태그를 가리키지 않게
-  - 방법: `scripts/ci/set-image-tag.py` 로 `newTag` 줄만 바꾼다 (yq·`kustomize edit` 는 주석·서식을 다시 써서 diff 가 커지고, `kustomize edit` 는 `ACCOUNT_ID` 자리표시자 `newName` 까지 다시 쓴다)
+  - 방법: 앱 레포 워크플로가 point-infra 를 checkout 해 `scripts/ci/open-bump-pr.sh <app> <태그> <overlay>=<이미지,...>` 실행 → 내부에서 `scripts/ci/set-image-tag.py` 로 `newTag` 줄만 바꾼다 (yq·`kustomize edit` 는 주석·서식을 다시 써서 diff 가 커지고, `kustomize edit` 는 `ACCOUNT_ID` 자리표시자 `newName` 까지 다시 쓴다)
   - 브랜치 `bot/bump-<backend|frontend>-<태그>`, 제목 `chore(k8s): <앱> 이미지 태그를 <태그> 로`. 같은 앱·같은 환경(dev-/prod-)의 이전 열린 bump PR 은 대체 코멘트 후 닫는다
   - **머지 = 배포 승인.** 사람이 리뷰·머지하면 ArgoCD 가 동기화한다
 
