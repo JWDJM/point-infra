@@ -47,3 +47,10 @@ kubectl -n monitoring port-forward ds/alloy 12345:12345
 ## 대시보드를 고칠 때
 
 화면에서 고친 내용은 Grafana 파드가 다시 뜨면 사라진다 → **Share → Export → JSON** 을 `manifests/base/dashboards.yaml` 에 붙여 넣는다.
+
+## RDS 패널
+
+`Point / 서비스 개요` 아래쪽 RDS 행은 CloudWatch(`AWS/RDS`)를 조회한다 — CPU·CPU 크레딧·커넥션·여유 메모리·여유 스토리지·읽기·쓰기 지연.
+
+- 5분 단위 지표라 몇 분 늦게 보인다. 실시간 확인은 앱 지표(HikariCP)로 한다.
+- dev·prod 가 같은 AWS 계정이라 두 환경의 RDS 가 모두 조회된다 → 위쪽 **RDS** 변수로 볼 DB(`point-<env>-pg`)를 고른다. 기본값은 전체.

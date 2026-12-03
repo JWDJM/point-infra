@@ -1,6 +1,6 @@
 # Grafana 대시보드 "Point / 서비스 개요" — 라벨 grafana_dashboard=1 인 ConfigMap 을 Grafana sidecar 가 자동으로 읽는다
 # 화면에서 고친 내용은 저장되지 않는다 (파드가 다시 뜨면 이 파일로 돌아감) → Share > Export > JSON 을 이 파일에 붙여 넣는다
-# 데이터소스 uid: prometheus (차트 기본), loki (kube-prometheus-stack/values.yaml additionalDataSources)
+# 데이터소스 uid: prometheus (차트 기본), loki·cloudwatch (kube-prometheus-stack/values.yaml additionalDataSources)
 # 위쪽 service 변수로 서비스를 고른다 (job 라벨 = 서비스 이름, podmonitors.yaml)
 apiVersion: v1
 kind: ConfigMap
@@ -26,6 +26,15 @@ data:
             "query": { "query": "label_values(up{namespace=\"point\"}, job)", "refId": "service" },
             "definition": "label_values(up{namespace=\"point\"}, job)",
             "refresh": 2, "sort": 1, "includeAll": false, "multi": false
+          },
+          {
+            "name": "rds", "label": "RDS", "type": "query",
+            "description": "dev·prod 가 같은 AWS 계정이라 RDS 가 모두 보인다 → 볼 DB 를 고른다 (All = 전체)",
+            "datasource": { "type": "cloudwatch", "uid": "cloudwatch" },
+            "query": { "refId": "rds", "queryType": "dimensionValues", "region": "default", "namespace": "AWS/RDS",
+                       "metricName": "CPUUtilization", "dimensionKey": "DBInstanceIdentifier", "dimensionFilters": {} },
+            "refresh": 2, "sort": 1, "includeAll": true, "allValue": "*", "multi": true,
+            "current": { "text": "All", "value": "$__all" }
           }
         ]
       },
@@ -126,6 +135,74 @@ data:
           "datasource": { "type": "loki", "uid": "loki" },
           "options": { "showTime": true, "wrapLogMessage": true, "sortOrder": "Descending" },
           "targets": [ { "refId": "A", "expr": "{namespace=\"point\", level=~\"WARN|ERROR\"}" } ]
+        },
+        { "id": 10, "type": "row", "title": "RDS (CloudWatch — 5분 단위, 몇 분 늦게 보임, 위쪽 rds 로 DB 선택)", "collapsed": false, "panels": [],
+          "gridPos": { "h": 1, "w": 24, "x": 0, "y": 42 } },
+        {
+          "id": 11, "type": "timeseries", "title": "RDS CPU 사용률",
+          "gridPos": { "h": 8, "w": 8, "x": 0, "y": 43 },
+          "datasource": { "type": "cloudwatch", "uid": "cloudwatch" },
+          "fieldConfig": { "defaults": { "unit": "percent", "min": 0, "max": 100 }, "overrides": [] },
+          "targets": [ { "refId": "A", "datasource": { "type": "cloudwatch", "uid": "cloudwatch" }, "queryMode": "Metrics", "region": "default",
+            "namespace": "AWS/RDS", "metricName": "CPUUtilization", "dimensions": { "DBInstanceIdentifier": "$rds" }, "matchExact": false,
+            "statistic": "Average", "period": "", "metricQueryType": 0, "metricEditorMode": 0, "id": "", "expression": "",
+            "label": "${PROP('Dim.DBInstanceIdentifier')}" } ]
+        },
+        {
+          "id": 12, "type": "timeseries", "title": "RDS CPU 크레딧 잔량 (t4g 버스트 — 0 이 되면 성능 급감)",
+          "gridPos": { "h": 8, "w": 8, "x": 8, "y": 43 },
+          "datasource": { "type": "cloudwatch", "uid": "cloudwatch" },
+          "fieldConfig": { "defaults": { "unit": "none", "min": 0 }, "overrides": [] },
+          "targets": [ { "refId": "A", "datasource": { "type": "cloudwatch", "uid": "cloudwatch" }, "queryMode": "Metrics", "region": "default",
+            "namespace": "AWS/RDS", "metricName": "CPUCreditBalance", "dimensions": { "DBInstanceIdentifier": "$rds" }, "matchExact": false,
+            "statistic": "Average", "period": "", "metricQueryType": 0, "metricEditorMode": 0, "id": "", "expression": "",
+            "label": "${PROP('Dim.DBInstanceIdentifier')}" } ]
+        },
+        {
+          "id": 13, "type": "timeseries", "title": "RDS DB 커넥션 수",
+          "gridPos": { "h": 8, "w": 8, "x": 16, "y": 43 },
+          "datasource": { "type": "cloudwatch", "uid": "cloudwatch" },
+          "fieldConfig": { "defaults": { "unit": "none", "min": 0, "decimals": 0 }, "overrides": [] },
+          "targets": [ { "refId": "A", "datasource": { "type": "cloudwatch", "uid": "cloudwatch" }, "queryMode": "Metrics", "region": "default",
+            "namespace": "AWS/RDS", "metricName": "DatabaseConnections", "dimensions": { "DBInstanceIdentifier": "$rds" }, "matchExact": false,
+            "statistic": "Average", "period": "", "metricQueryType": 0, "metricEditorMode": 0, "id": "", "expression": "",
+            "label": "${PROP('Dim.DBInstanceIdentifier')}" } ]
+        },
+        {
+          "id": 14, "type": "timeseries", "title": "RDS 여유 메모리",
+          "gridPos": { "h": 8, "w": 8, "x": 0, "y": 51 },
+          "datasource": { "type": "cloudwatch", "uid": "cloudwatch" },
+          "fieldConfig": { "defaults": { "unit": "bytes", "min": 0 }, "overrides": [] },
+          "targets": [ { "refId": "A", "datasource": { "type": "cloudwatch", "uid": "cloudwatch" }, "queryMode": "Metrics", "region": "default",
+            "namespace": "AWS/RDS", "metricName": "FreeableMemory", "dimensions": { "DBInstanceIdentifier": "$rds" }, "matchExact": false,
+            "statistic": "Average", "period": "", "metricQueryType": 0, "metricEditorMode": 0, "id": "", "expression": "",
+            "label": "${PROP('Dim.DBInstanceIdentifier')}" } ]
+        },
+        {
+          "id": 15, "type": "timeseries", "title": "RDS 여유 스토리지",
+          "gridPos": { "h": 8, "w": 8, "x": 8, "y": 51 },
+          "datasource": { "type": "cloudwatch", "uid": "cloudwatch" },
+          "fieldConfig": { "defaults": { "unit": "bytes", "min": 0 }, "overrides": [] },
+          "targets": [ { "refId": "A", "datasource": { "type": "cloudwatch", "uid": "cloudwatch" }, "queryMode": "Metrics", "region": "default",
+            "namespace": "AWS/RDS", "metricName": "FreeStorageSpace", "dimensions": { "DBInstanceIdentifier": "$rds" }, "matchExact": false,
+            "statistic": "Minimum", "period": "", "metricQueryType": 0, "metricEditorMode": 0, "id": "", "expression": "",
+            "label": "${PROP('Dim.DBInstanceIdentifier')}" } ]
+        },
+        {
+          "id": 16, "type": "timeseries", "title": "RDS 읽기·쓰기 지연",
+          "gridPos": { "h": 8, "w": 8, "x": 16, "y": 51 },
+          "datasource": { "type": "cloudwatch", "uid": "cloudwatch" },
+          "fieldConfig": { "defaults": { "unit": "s", "min": 0 }, "overrides": [] },
+          "targets": [
+            { "refId": "A", "datasource": { "type": "cloudwatch", "uid": "cloudwatch" }, "queryMode": "Metrics", "region": "default",
+              "namespace": "AWS/RDS", "metricName": "ReadLatency", "dimensions": { "DBInstanceIdentifier": "$rds" }, "matchExact": false,
+              "statistic": "Average", "period": "", "metricQueryType": 0, "metricEditorMode": 0, "id": "", "expression": "",
+              "label": "읽기 ${PROP('Dim.DBInstanceIdentifier')}" },
+            { "refId": "B", "datasource": { "type": "cloudwatch", "uid": "cloudwatch" }, "queryMode": "Metrics", "region": "default",
+              "namespace": "AWS/RDS", "metricName": "WriteLatency", "dimensions": { "DBInstanceIdentifier": "$rds" }, "matchExact": false,
+              "statistic": "Average", "period": "", "metricQueryType": 0, "metricEditorMode": 0, "id": "", "expression": "",
+              "label": "쓰기 ${PROP('Dim.DBInstanceIdentifier')}" }
+          ]
         }
       ]
     }
