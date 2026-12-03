@@ -73,7 +73,7 @@ k8s/argocd/
 - 앱 Application `apps-aws-<env>`(→ 래퍼 `overlays/aws-<env>-ecr` → `overlays/aws-<env>`)은 Git 이 아니라 Terraform 30-cluster(argocd-bootstrap)가 만든다. overlay 이미지 주소의 `ACCOUNT_ID` 자리표시자를 `kustomize.images` 로 실제 ECR 주소로 덮어쓰기 위해서다 — Public 레포라 계정 ID 를 커밋하지 않는다. 태그(`newTag`)는 CI 봇이 Git 에 커밋한 값을 그대로 쓴다 — overlay 에 직접 덮어쓰면 태그가 지워지므로 래퍼에서 주소만 바꾼다 (#100)
 - gcp-dr 도 같은 방식이다: 앱 Application `apps-gcp-dr`(→ 래퍼 `overlays/gcp-dr-ar` → `overlays/gcp-dr`)은 Terraform gcp-dr-compute(`modules/gcp/argocd-bootstrap`)가 만들고, `PROJECT_ID` 자리표시자를 `project_id` 로 만든 Artifact Registry 주소로 덮어쓴다. 태그는 promote 의 prod bump PR 이 넣은 `prod-sha-*` (#122)
 - 컨트롤러 Helm values 는 `k8s/platform/<컨트롤러>/values*.yaml` 을 multi-source `$values` 로 참조한다 (환경 공통 + `values-aws-<env>.yaml`). 모두 system 노드그룹에 고정 (ADR-0022)
-- AWS: `user-service`, `point-command`, `point-query`, `event-service`, `web` 생성 + Gateway(ALB). ExternalSecret 은 wave -1 — Ready(Secret 생성)여야 다음 wave 로 넘어가므로 db-migration Job·ScaledObject 가 Secret 없이 만들어지지 않는다 (#166). DB 를 쓰는 서비스는 `db-migration` Job(sync-wave 0) 성공 후 wave 1 (대상이 wave 1 인 point-query HPA 도 wave 1 — 먼저 만들면 대상이 없어 sync 가 멈춘다, #103)
+- AWS: `user-service`, `point-command`, `point-query`, `event-service`, `web` 생성 + Gateway(ALB). ExternalSecret 은 wave -1 — Ready(Secret 생성)여야 다음 wave 로 넘어가므로 db-migration Job·ScaledObject 가 Secret 없이 만들어지지 않는다 (#166). Gateway 가 참조하는 LoadBalancerConfiguration 도 wave -1 — 같은 wave 면 LBC webhook 이 Gateway 를 거부한다 (#181). DB 를 쓰는 서비스는 `db-migration` Job(sync-wave 0) 성공 후 wave 1 (대상이 wave 1 인 point-query HPA 도 wave 1 — 먼저 만들면 대상이 없어 sync 가 멈춘다, #103)
 - GCP-DR: `user-service`, `point-command`(Stream consumer 끔), `point-query`, `web` 생성 + `maintenance` (이벤트 경로 503) → **선택적 복구가 Git에 선언됨**
 
 ## 5. 배포 전략

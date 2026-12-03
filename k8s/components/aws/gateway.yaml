@@ -7,6 +7,10 @@ apiVersion: gateway.k8s.aws/v1
 kind: LoadBalancerConfiguration
 metadata:
   name: point-alb
+  annotations:
+    # Gateway(wave 0)보다 먼저 (#181). 같은 wave 면 Gateway 가 먼저 적용돼 LBC webhook 이
+    # "LoadBalancerConfiguration point-alb not found" 로 거부하고 sync 가 retry 로 넘어간다 (2026-12-03 dev 재구축, #178)
+    argocd.argoproj.io/sync-wave: "-1"
 spec:
   loadBalancerName: ALB_NAME              # overlays/aws-<env> 가 point-<env>-alb 로 patch. Terraform 이 이 이름으로 ALB 를 조회해 WAF 를 연결 (ADR-0014)
   scheme: internet-facing
