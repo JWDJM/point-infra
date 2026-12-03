@@ -19,6 +19,9 @@ patches:
     patch: |-
       - { op: replace, path: /spec/loadBalancerName, value: point-dev-alb }
       - { op: replace, path: /spec/securityGroups/0, value: point-dev-alb }
+  - target: { kind: Gateway, name: point }   # HTTPS listener 도메인 (#150)
+    patch: |-
+      - { op: replace, path: /spec/listeners/1/hostname, value: dev.alliwant.store }
   # ── dev 최소 사양 (#152) ── dev 는 앱 통합 테스트용: 부하·스케일링·가용성 검증은 prod 에서 한다
   # event-service: 수요일 cron 사전 확장을 하지 않는다 (desiredReplicas 1 = 평소와 같음), CPU 반응형 상한 2
   - target: { kind: ScaledObject, name: event-service }

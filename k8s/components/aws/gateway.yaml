@@ -1,4 +1,4 @@
-# dev·prod 공통 (Kustomize Component, k8s/components/aws). 환경 값(ALB 이름·SG)은 overlays/aws-<env> 가 patch — ALB_NAME 은 자리표시자
+# dev·prod 공통 (Kustomize Component, k8s/components/aws). 환경 값(ALB 이름·SG·도메인)은 overlays/aws-<env> 가 patch — ALB_NAME·HOSTNAME 은 자리표시자
 # Gateway API (AWS Load Balancer Controller → ALB) — ADR-0014
 # 경로 규칙(HTTPRoute)은 overlays/gcp-dr 와 같은 형태(클라우드 중립).
 # AWS 전용 값은 LoadBalancerConfiguration / TargetGroupConfiguration 에만 둔다.
@@ -32,7 +32,13 @@ spec:
     - name: http
       protocol: HTTP
       port: 80
-      # 도메인·ACM 확보 후 HTTPS 443 리스너 추가 + 80 → 443 리다이렉트 (ADR-0014, network-design §4)
+    # HTTPS (#150). 인증서는 LBC 가 hostname 으로 ACM 에서 찾는다 (global/aws/dns 의 alliwant.store·*.alliwant.store)
+    # tls 블록을 두지 않는다 — certificateRefs 는 LBC 미지원이고, mode: Terminate 만 쓰면 Gateway API 검증이 거부한다
+    # 80 → 443 리다이렉트는 443 동작 확인 후 별도 PR (#150)
+    - name: https
+      protocol: HTTPS
+      port: 443
+      hostname: HOSTNAME                  # overlays/aws-<env> 가 dev.alliwant.store / alliwant.store 로 patch (listeners/1)
 ---
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
@@ -43,9 +49,11 @@ metadata:
     # Gateway(LB 생성)는 wave 0 그대로라 LB 준비는 늦어지지 않는다
     argocd.argoproj.io/sync-wave: "2"
 spec:
-  parentRefs:
+  parentRefs:   # 80·443 둘 다 같은 경로 규칙. LBC 는 route 가 붙은 listener 만 ALB 에 만든다
     - name: point
       sectionName: http
+    - name: point
+      sectionName: https
   rules:   # PathPrefix 가 겹치면 긴 경로가 우선한다
     - matches: [{ path: { type: PathPrefix, value: /api/events } }]
       backendRefs: [{ name: event-service, port: 80 }]
