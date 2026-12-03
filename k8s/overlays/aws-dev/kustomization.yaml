@@ -50,19 +50,19 @@ patches:
 images:   # CI 가 태그를 자동 커밋 (옛 overlays/aws 의 값을 그대로 옮겼다 — 사람·AI 가 newTag 를 수정하지 않는다, bump 경로 변경은 #84)
   - name: db-migration   # newTag 는 backend CI 봇이 추가한다 (직접 수정 금지)
     newName: ACCOUNT_ID.dkr.ecr.ap-northeast-2.amazonaws.com/db-migration
-    newTag: "dev-sha-bafa579"
+    newTag: "dev-sha-aa4978f"
   - name: user-service   # newTag 는 backend CI 봇이 추가한다 (직접 수정 금지)
     newName: ACCOUNT_ID.dkr.ecr.ap-northeast-2.amazonaws.com/user-service
-    newTag: "dev-sha-bafa579"
+    newTag: "dev-sha-aa4978f"
   - name: point-command   # newTag 는 backend CI 봇이 추가한다 (직접 수정 금지)
     newName: ACCOUNT_ID.dkr.ecr.ap-northeast-2.amazonaws.com/point-command
-    newTag: "dev-sha-bafa579"
+    newTag: "dev-sha-aa4978f"
   - name: point-query   # newTag 는 backend CI 봇이 추가한다 (직접 수정 금지)
     newName: ACCOUNT_ID.dkr.ecr.ap-northeast-2.amazonaws.com/point-query
-    newTag: "dev-sha-bafa579"
+    newTag: "dev-sha-aa4978f"
   - name: event-service
     newName: ACCOUNT_ID.dkr.ecr.ap-northeast-2.amazonaws.com/event-service
-    newTag: "dev-sha-bafa579"
+    newTag: "dev-sha-aa4978f"
   - name: web   # newTag 는 frontend CI 봇이 추가한다 (직접 수정 금지)
     newName: ACCOUNT_ID.dkr.ecr.ap-northeast-2.amazonaws.com/web
     newTag: "dev-sha-94bafb1"
