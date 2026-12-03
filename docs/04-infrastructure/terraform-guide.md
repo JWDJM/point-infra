@@ -137,7 +137,7 @@ terraform plan -out=tfplan \
 
 ### 30-cluster 재생성 (destroy → apply)
 
-10·20 은 그대로 두고 클러스터만 다시 만든다. 사람이 로컬에서 실행한다 (AGENTS §4.1 ⑤(2). destroy 준비 작업의 등급은 #180 에서 정한다). 2026-12-03 aws-dev 에서 검증 (#178).
+10·20 은 그대로 두고 클러스터만 다시 만든다. 사람이 로컬에서 실행한다 (AGENTS §4.1 ⑤(2) — destroy 전 정리도 이 절의 명령만, #180). 실행 기록은 작업 이슈에 남긴다. 2026-12-03 aws-dev 에서 검증 (#178).
 
 **destroy 전 — 클러스터 안 리소스가 만든 AWS 리소스부터 지운다.** ALB·LBC 보안 그룹은 LBC 가, 노드는 Karpenter 가 만들어 Terraform state 에 없다. 남기면 destroy 가 VPC 쪽에서 멈추거나 고아 리소스가 된다. Application 이 모두 `selfHeal: true` 라 auto-sync 부터 끈다 — 안 끄면 지운 것을 ArgoCD 가 다시 만든다.
 
