@@ -3,3 +3,7 @@ prometheus:
   prometheusSpec:
     externalLabels:
       cluster: point-prod-eks   # envs/aws-prod local.cluster_name
+grafana:
+  grafana.ini:
+    server:
+      root_url: https://alliwant.store/grafana/   # Gateway https 리스너 도메인 (#139, k8s/overlays/aws-prod)

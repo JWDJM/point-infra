@@ -100,6 +100,14 @@ grafana:
     analytics:
       reporting_enabled: false
       check_for_updates: false
+    # Gateway 경로 /grafana 로 노출 (#139). root_url 은 도메인이 환경마다 달라 values-aws-<env>.yaml
+    # port-forward 로 볼 때도 http://localhost:3000/grafana/ 로 접속한다
+    server:
+      serve_from_sub_path: true
+  # sub-path 에서는 /healthz 가 root_url(외부 도메인)로 301 → kubelet ProbeWarning 이 쌓인다. readiness(/api/health)는 200 그대로
+  livenessProbe:
+    httpGet:
+      path: /grafana/healthz
   resources:
     requests: { cpu: 100m, memory: 256Mi }
     limits: { memory: 512Mi }

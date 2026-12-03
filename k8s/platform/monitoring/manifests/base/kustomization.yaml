@@ -8,3 +8,4 @@ resources:
   - rules.yaml
   - dashboards.yaml
   - redis-exporter-secret.yaml
+  - grafana-route.yaml   # Gateway point(point ns) 의 /grafana (#139)

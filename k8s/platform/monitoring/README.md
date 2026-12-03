@@ -36,8 +36,20 @@
 
 ## 화면 접속
 
+Grafana 는 앱 Gateway(ALB)의 `/grafana` 경로로 연다 (#139). 로그인 `admin`, 비밀번호는 아래 Secret.
+
+| 환경 | 주소 |
+|---|---|
+| dev | `https://dev.alliwant.store/grafana/` |
+| prod | `https://alliwant.store/grafana/` |
+
+- ALB 80·443 은 sg-alb 허용 CIDR 에서만 열린다 (network-design §4). 관리 UI 팀 IP 제한은 #206
+- sub-path 설정(`serve_from_sub_path`, `root_url`)은 `kube-prometheus-stack/values*.yaml`, 경로 규칙은 `manifests/base/grafana-route.yaml`
+
+port-forward (ALB 를 쓸 수 없을 때, 그리고 Prometheus·Alertmanager·Alloy):
+
 ```bash
-kubectl -n monitoring port-forward svc/grafana 3000:80          # http://localhost:3000 (admin)
+kubectl -n monitoring port-forward svc/grafana 3000:80          # http://localhost:3000/grafana/ (sub-path)
 kubectl -n monitoring get secret grafana -o jsonpath='{.data.admin-password}' | base64 -d; echo
 kubectl -n monitoring port-forward svc/kps-prometheus 9090:9090
 kubectl -n monitoring port-forward svc/kps-alertmanager 9093:9093   # prod 만 (dev 는 Alertmanager 없음)

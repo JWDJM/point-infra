@@ -29,9 +29,17 @@ spec:
       kind: LoadBalancerConfiguration
       name: point-alb
   listeners:
+    # allowedRoutes: 이 Gateway 에 HTTPRoute 를 붙일 수 있는 네임스페이스. 기본(Same)은 point 만 →
+    # monitoring 의 Grafana HTTPRoute(/grafana, #139)를 위해 두 곳만 허용 (from: All 은 쓰지 않는다)
     - name: http
       protocol: HTTP
       port: 80
+      allowedRoutes:
+        namespaces:
+          from: Selector
+          selector:
+            matchExpressions:
+              - { key: kubernetes.io/metadata.name, operator: In, values: [point, monitoring] }
     # HTTPS (#150). 인증서는 LBC 가 hostname 으로 ACM 에서 찾는다 (global/aws/dns 의 alliwant.store·*.alliwant.store)
     # tls 블록을 두지 않는다 — certificateRefs 는 LBC 미지원이고, mode: Terminate 만 쓰면 Gateway API 검증이 거부한다
     # 80 → 443 리다이렉트는 443 동작 확인 후 별도 PR (#150)
@@ -39,6 +47,12 @@ spec:
       protocol: HTTPS
       port: 443
       hostname: HOSTNAME                  # overlays/aws-<env> 가 dev.alliwant.store / alliwant.store 로 patch (listeners/1)
+      allowedRoutes:
+        namespaces:
+          from: Selector
+          selector:
+            matchExpressions:
+              - { key: kubernetes.io/metadata.name, operator: In, values: [point, monitoring] }
 ---
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
