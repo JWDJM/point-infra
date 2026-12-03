@@ -1,6 +1,7 @@
 # DB 마이그레이션 Job (point-infra ADR-0024, point-backend db-migration 모듈) — Flyway 실행 후 종료
 #
 # ArgoCD Sync 단계 hook + sync-wave 로 순서를 잡는다 (PreSync 가 아님):
+#   wave -1: ExternalSecret (overlay 패치, #166) — Secret 이 생겨야(Ready) 다음 wave 로 넘어간다 → 이 Job 이 Secret 없이 뜨지 않는다
 #   wave 0 : Gateway·HTTPRoute·maintenance·event-service (DB 미사용) + 이 Job
 #   wave 1 : DB 를 쓰는 서비스 (user-service·point-command·point-query) — 이 Job 이 성공해야 적용된다
 # PreSync 로 두면 Job 이 실패하는 동안 같은 Application 의 모든 리소스(Gateway LB 생성 포함)가 멈춘다.

@@ -16,3 +16,15 @@ configMapGenerator:
     literals: [SPRING_PROFILES_ACTIVE=aws, DR_MODE=false]
   - name: event-config   # REDIS_HOST·PORT, JWT_PUBLIC_KEY, ADMIN_API_TOKEN 은 Secret event-secrets
     literals: [SPRING_PROFILES_ACTIVE=aws]
+# ExternalSecret 을 앱보다 먼저 (#166). ArgoCD 는 ExternalSecret 이 Ready(Secret 생성 완료)여야 Healthy 로 보고 다음 wave 로 넘어간다
+#   → wave 0 의 db-migration Job·event-service ScaledObject 가 Secret 이 생긴 뒤에 만들어진다
+#   새 클러스터 첫 sync 에서 ESO 가 아직 준비되지 않았으면 여기서 sync 가 실패하고 Application retry 가 다시 시도한다
+patches:
+  - target: { kind: ExternalSecret }
+    patch: |-
+      apiVersion: external-secrets.io/v1
+      kind: ExternalSecret
+      metadata:
+        name: any   # target 이 고르므로 이름은 쓰이지 않는다
+        annotations:
+          argocd.argoproj.io/sync-wave: "-1"

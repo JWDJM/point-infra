@@ -27,7 +27,7 @@
 | 5 | GitOps 부트스트랩 | Terraform helm_release (ArgoCD + root-gcp-dr + apps-gcp-dr — AR 주소 주입, #122). ⚠️ 아직 미연결: `envs/gcp-dr-compute` 의 `module "argocd"` 호출이 GKE 모듈과 함께 주석(TODO) 상태라, 연결 전에는 이 단계를 완료할 수 없다 | ArgoCD Apps Healthy | Terraform 재실행. apps-gcp-dr 는 Git 에 없어서(프로젝트 ID 주입) `kubectl apply -k` 로 대신할 수 없다 |
 | 6 | 복제 종료 확인 · RPO 근거 기록 | 클러스터 내부 Pod: `record-rpo.sh` → `last_replicated_at`(heartbeat `ts`), `last_ledger_at`(`max(point_ledger.created_at)`) | 값 기록 | 기록만 하고 진행 |
 | 7 | Cloud SQL 승격 | 클러스터 내부 Job: `promote-cloudsql.sh promote` → 구독 해제(`DISABLE` → `SET (slot_name = NONE)` → `DROP SUBSCRIPTION`), 앱 계정 LOGIN(`point_migrator`·`user_service`·`point_command`·`point_query`), `fix-sequences.sql`, `reconcile-wallet.sql` | 앱 계정 접속 성공, drift 건수 기록 | 같은 SQL 을 `kubectl run` 으로 수동 실행 |
-| 8 | 앱 기동 | ArgoCD 자동 동기화 — wave 0: maintenance·Gateway + `db-migration` Job (승격 후 성공), wave 1: user-service·point-command·point-query, wave 2: HTTPRoute(경로 전환) | Job Complete, readiness OK | `kubectl -n point logs job/db-migration`, 이미지 태그/시크릿 확인 |
+| 8 | 앱 기동 | ArgoCD 자동 동기화 — wave -1: ExternalSecret(Secret Manager → Secret, Ready 여야 다음 wave. ESO 가 늦게 뜨면 여기서 실패 → retry, #166), wave 0: maintenance·Gateway + `db-migration` Job (승격 후 성공), wave 1: user-service·point-command·point-query, wave 2: HTTPRoute(경로 전환) | Job Complete, readiness OK | `kubectl -n point logs job/db-migration`, 이미지 태그/시크릿 확인 |
 | 9 | 트래픽 전환 | `scripts/dr/switch-dns.sh to-gcp` | `dig` 결과 GCP IP | §4 DNS 전환 시나리오 |
 | 10 | 스모크 테스트 | `smoke-test.sh` (`DR_BASE_URL` = GitHub Variables) — 로그인 → 잔액 조회 → 내역 조회 | 200 OK | 롤백 판단 |
 | 11 | 공지 | 이벤트 점검 공지, 상태 페이지. **"이벤트 보상은 서비스 정상화 후 지급"** (미반영 당첨은 Failback 6단계에서 반영, ADR-0018) | - | - |
