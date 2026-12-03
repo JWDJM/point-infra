@@ -6,6 +6,9 @@ kube-state-metrics:
   nodeSelector: { workload: general }
 grafana:
   nodeSelector: { workload: general }
+  grafana.ini:
+    server:
+      root_url: https://dev.alliwant.store/grafana/   # Gateway https 리스너 도메인 (#139, k8s/overlays/aws-dev)
 
 prometheus:
   prometheusSpec:

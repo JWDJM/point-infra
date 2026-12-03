@@ -1,0 +1,33 @@
+# Grafana 를 앱 Gateway(point ns 의 Gateway point, k8s/components/aws/gateway.yaml)의 /grafana 경로로 노출 (#139)
+# 새 ALB 를 만들지 않는다 — 같은 ALB 에 규칙·대상 그룹만 추가된다
+# 다른 네임스페이스 Gateway 에 붙으려면 Gateway listener 의 allowedRoutes 가 monitoring 을 허용해야 한다
+# Grafana 쪽 설정(serve_from_sub_path, root_url)은 kube-prometheus-stack/values*.yaml
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: grafana
+spec:
+  parentRefs:   # 앱 HTTPRoute 와 같이 80·443 둘 다
+    - name: point
+      namespace: point
+      sectionName: http
+    - name: point
+      namespace: point
+      sectionName: https
+  rules:
+    - matches: [{ path: { type: PathPrefix, value: /grafana } }]
+      backendRefs: [{ name: grafana, port: 80 }]   # Service grafana (kube-prometheus-stack grafana.fullnameOverride)
+---
+# 대상 그룹: 파드 IP 직접 등록 + 헬스체크 (앱 TargetGroupConfiguration 과 같은 형태)
+apiVersion: gateway.k8s.aws/v1
+kind: TargetGroupConfiguration
+metadata:
+  name: grafana
+spec:
+  targetReference: { name: grafana }
+  defaultConfiguration:
+    targetType: ip
+    healthCheckConfig:
+      healthCheckPath: /grafana/api/health   # sub-path 라 /grafana 를 붙인다
+      healthCheckPort: "3000"                # 컨테이너 포트 grafana
+      healthCheckProtocol: HTTP
