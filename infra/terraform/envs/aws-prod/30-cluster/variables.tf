@@ -26,7 +26,7 @@ variable "alb_https_ingress_cidrs" {
 }
 
 variable "admin_principal_arns" {
-  description = "클러스터 관리자 Access Entry IAM ARN (apply 주체 제외)"
+  description = "클러스터 관리자 Access Entry IAM ARN (apply 하는 본인 포함 전원, #190)"
   type        = list(string)
   default     = []
 }
