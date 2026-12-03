@@ -32,3 +32,4 @@ images:   # Artifact Registry (CI 이중 푸시, ADR-0010)
     newName: asia-northeast3-docker.pkg.dev/PROJECT_ID/point-apps/user-service
   - name: web   # newTag 는 frontend CI 봇이 추가한다 (직접 수정 금지)
     newName: asia-northeast3-docker.pkg.dev/PROJECT_ID/point-apps/web
+    newTag: "prod-sha-3e00d59"
