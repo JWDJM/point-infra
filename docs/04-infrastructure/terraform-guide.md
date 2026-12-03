@@ -109,7 +109,7 @@ cd infra/terraform/global/aws/ecr && terraform init && terraform apply
 for l in 10-network 20-data 30-cluster; do (cd infra/terraform/envs/aws-dev/$l && terraform init && terraform apply); done
 #    30-cluster apply 가 ArgoCD 까지 설치한다 → root-aws-<env> 가 k8s/argocd/aws-<env> 를 sync (Karpenter → NodePool·LBC·ESO·KEDA)
 #    앱 Application apps-aws-<env> 도 30-cluster 가 만든다 — overlay 의 ACCOUNT_ID 자리표시자를 aws_caller_identity 로 만든 ECR 주소로 덮어쓴다 (#100)
-#    destroy 는 역순 (30 → 20 → 10). 30 을 지우기 전에 클러스터 안의 Gateway(ALB)·NodePool(Karpenter 노드)을 먼저 지운다
+#    destroy 는 역순 (30 → 20 → 10). 30 을 지우기 전에 클러스터 안의 Gateway(ALB)·NodePool(Karpenter 노드)을 먼저 지운다 — 절차는 아래 "30-cluster 재생성"
 # 4. DR Standby (VPN은 양쪽 출력 필요 → 변수로 AWS VPN 정보 전달)
 #    CI 인증 부트스트랩 (#147, AGENTS §4.1 ⑤(1)) — 관리자가 Cloud Shell 에서 1회. CI 자격 증명 리소스만 -target 으로 만든다
 #    terraform.tfvars: project_id, github_org_id, github_repository_ids(point-backend·point-frontend·point-infra), gcp_state_bucket
@@ -134,6 +134,45 @@ terraform plan -out=tfplan \
 | EKS 애드온 순서 | `vpc-cni`(Prefix Delegation), `eks-pod-identity-agent` 는 `before_compute = true` — 노드 그룹보다 먼저 설치돼야 첫 노드부터 설정이 적용된다. 늦게 붙으면 기존 노드는 IP 한도가 그대로이고 Pod Identity 자격 증명을 못 받는다 |
 | DR 논리 복제 (ADR-0020) | RDS 파라미터 그룹에 `rds.logical_replication=1`, `shared_preload_libraries` 에 `pg_cron`, `max_slot_wal_keep_size` (모두 재부팅 필요할 수 있음 → 첫 apply 에 포함). sg-rds 에 GCP Cloud SQL 대역 `10.30.0.0/20` 5432 인바운드, GCP PSA 피어링 custom route export. 구독은 이 경로가 열린 뒤 `cdc/subscription.sql` 로 만든다 |
 | ElastiCache (ADR-0019) | 원장 반영 Stream 을 담으므로 **Multi-AZ + 자동 장애 조치** 필수, 전송 암호화. 보존 7일분 Stream 을 고려해 메모리 산정 |
+
+### 30-cluster 재생성 (destroy → apply)
+
+10·20 은 그대로 두고 클러스터만 다시 만든다. 사람이 로컬에서 실행한다 (AGENTS §4.1 ⑤(2). destroy 준비 작업의 등급은 #180 에서 정한다). 2026-12-03 aws-dev 에서 검증 (#178).
+
+**destroy 전 — 클러스터 안 리소스가 만든 AWS 리소스부터 지운다.** ALB·LBC 보안 그룹은 LBC 가, 노드는 Karpenter 가 만들어 Terraform state 에 없다. 남기면 destroy 가 VPC 쪽에서 멈추거나 고아 리소스가 된다. Application 이 모두 `selfHeal: true` 라 auto-sync 부터 끈다 — 안 끄면 지운 것을 ArgoCD 가 다시 만든다.
+
+```bash
+ENV=dev; CTX=point-$ENV
+# 1) auto-sync 끄기 — root 가 꺼지면 자식 Application 을 되돌리지 않는다
+for a in root-aws-$ENV apps-aws-$ENV karpenter-nodepools; do
+  kubectl --context $CTX -n argocd patch application $a --type merge -p '{"spec":{"syncPolicy":{"automated":null}}}'
+done
+# 2) Gateway 삭제 → LBC 가 ALB·보안 그룹·Target Group 을 지운다
+kubectl --context $CTX -n point delete gateway point
+# 3) NodePool 삭제 → Karpenter 가 노드를 정리한다
+kubectl --context $CTX delete nodepools --all
+# 4) 확인 — 모두 비어야 다음 단계
+kubectl --context $CTX get nodeclaims                                    # No resources found
+aws elbv2 describe-load-balancers --query "LoadBalancers[?LoadBalancerName=='point-$ENV-alb'].LoadBalancerName" --output text   # 빈 출력
+aws ec2 describe-security-groups --filters Name=tag-key,Values=elbv2.k8s.aws/cluster --query "SecurityGroups[?contains(GroupName,'k8s-')].GroupName" --output text   # 빈 출력
+# 5) destroy — plan 에 30-cluster 리소스만 있는지(RDS·VPC 없음) 확인 후 apply
+cd infra/terraform/envs/aws-$ENV/30-cluster && terraform plan -destroy -out=destroy.tfplan && terraform apply destroy.tfplan
+```
+
+**apply 후**
+
+```bash
+terraform plan -out=tfplan   # 생성만 (0 to change, 0 to destroy)
+terraform apply tfplan
+# 새 클러스터는 엔드포인트·인증서가 바뀐다 → 사람의 kubeconfig 갱신 (ArgoCD·Terraform 은 kubeconfig 를 쓰지 않는다)
+aws eks update-kubeconfig --region ap-northeast-2 --name point-$ENV-eks --alias point-$ENV
+# 새 ALB 는 DNS 이름이 바뀐다 → Route 53 레코드 갱신 (CI, terraform-apply 환경 승인 필요, #183)
+gh workflow run terraform-apply.yml -R JWDJM/point-infra -f root=global/aws/dns
+```
+
+- 사람 손 없이 Application 전부 Synced/Healthy 가 된다 (ExternalSecret sync-wave -1, #166). 첫 sync 에서 CRD 미설치 등으로 `apps-aws-<env>` 가 몇 번 실패해도 Application retry 가 다시 시도한다 — 2026-12-03 기준 EKS 생성 약 9분, 전체 Healthy 까지 약 28분
+- 확인: `kubectl -n argocd get applications` 전부 Synced/Healthy, `http://<ALB 또는 도메인>/api/health` 200
+- Secret 값(Secrets Manager)·DB 앱 계정(`app-roles.sql`)은 클러스터 밖(20-data)에 있어 다시 할 필요 없다
 
 ## 6. 비용 안전장치
 
