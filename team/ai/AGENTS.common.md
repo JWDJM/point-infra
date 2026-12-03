@@ -1,4 +1,4 @@
-<!-- ===================== COMMON RULES START (v1.11.0) =====================
+<!-- ===================== COMMON RULES START (v1.12.0) =====================
   원본: point-infra/team/ai/AGENTS.common.md
   이 블록은 scripts/sync-ai-rules.sh 로 각 레포 AGENTS.md 에 복사된다.
   ⚠️ 각 레포에서 이 블록을 직접 수정하지 말 것. 원본을 PR로 수정 → 동기화.
@@ -77,7 +77,7 @@ AI는 아래를 **제안하거나 실행하지 않는다.** 사용자가 요청�
 | 등급 | 범위 | 누가 | 조건 | 기록 |
 |---|---|---|---|---|
 | ① 읽기 | kubectl `get`·`describe`·`logs`·`top`·`events`·`auth can-i`, 클라우드 CLI `describe`·`list`·`get` 계열, 조회(GET) 목적 `port-forward` | 사람·AI | Secret 값은 AI 가 읽지 않는다 (`kubectl get secret` 은 키 이름까지). `exec` 금지. prod 앱에는 인증 없는 GET 만 — `/`·`/healthz`·`/api/health`, 10회 이내, 보낸 사실을 보고 | 없음 |
-| ② 상태 복구 | `rollout restart`, ArgoCD sync 취소(`operation: null`)·refresh, ExternalSecret force-sync, 컨트롤러가 다시 만드는 Pod 삭제, 실패한 hook Job 삭제 | 사람만 | 원하는 상태(이미지·replicas·설정 등)를 바꾸지 않는 것만 — `rollout restart` 가 pod template 에 쓰는 재시작 주석은 허용. prod Sync Window(이벤트 시간)에는 장애 대응만 | 사후 |
+| ② 상태 복구 | `rollout restart`, ArgoCD sync 시작·취소(`operation: null`)·refresh, ExternalSecret force-sync, 컨트롤러가 다시 만드는 Pod 삭제, 실패한 hook Job 삭제 | 사람만 | 원하는 상태(이미지·replicas·설정 등)를 바꾸지 않는 것만 — `rollout restart` 가 pod template 에 쓰는 재시작 주석은 허용. sync 시작은 Git 의 현재 revision 그대로(revision 지정·파라미터 덮어쓰기 없이) — auto-sync 는 같은 커밋에서 실패·취소된 sync 를 다시 시작하지 않는다 (point-infra#167). prod Sync Window(이벤트 시간)에는 장애 대응만 | 사후 |
 | ③ 데이터·권한 | `scripts/db/app-roles.sql`(임시 psql 파드 → 실행 → 삭제), Secrets Manager·Secret Manager 값 입력, Terraform 이 관리하지 않는 클라우드 데이터 정리(ECR·Artifact Registry 이미지 등) | 사람만 | 문서화된 절차(runbook·README·security.md)만. 임시 파드는 바로 삭제, 비밀번호는 명령줄·셸 기록에 남기지 않는다 | **사전 계획** + 사후 |
 | ④ 리소스 변경 | K8s `apply`·`delete`·`patch`·`edit`·`scale`·`set image`, Terraform 이 관리하는 클라우드 리소스를 콘솔·CLI 로 변경 | 금지 | Git → ArgoCD, Terraform → CI 로만 바꾼다. 예외는 ② 목록과 ③ 절차(임시 psql 파드 생성·삭제)뿐 | — |
 | ⑤ Terraform 로컬 apply | (1) **CI 자격 증명 부트스트랩** — OIDC 공급자·WIF·CI 용 SA 처럼 CI 가 쓸 자격 증명을 만드는 최초 1회 (point-infra#105, point-infra#107) (2) `envs/aws-*/30-cluster` plan·apply — CI runner 가 EKS API 허용 IP 밖 (point-infra#116) | 사람만 | (1) 이슈에 담당 1명 지정, plan 결과(생성만·destroy 0)를 이슈에 기록, 이후에는 CI 로만 | 이슈 |
@@ -216,4 +216,4 @@ gh api --method POST repos/JWDJM/<레포>/issues/PARENT/sub_issues -F sub_issue_
 - 이슈를 만들기 전에는 반드시 Step 1의 검색을 먼저 한다 (중복 생성 금지).
 - 보드 설정, 라벨 정의, 워크플로 변경은 사람이 한다.
 
-<!-- ====================== COMMON RULES END (v1.11.0) ====================== -->
+<!-- ====================== COMMON RULES END (v1.12.0) ====================== -->
