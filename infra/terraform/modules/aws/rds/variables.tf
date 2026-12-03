@@ -66,6 +66,18 @@ variable "backup_retention_days" {
   default     = 7
 }
 
+variable "log_min_duration_statement_ms" {
+  description = "이 시간(ms)보다 오래 걸린 쿼리를 postgresql 로그에 남긴다. -1 이면 끔 (#140)"
+  type        = number
+  default     = 1000
+}
+
+variable "log_retention_days" {
+  description = "CloudWatch Logs 로 내보낸 postgresql 로그 보관 기간 (일)"
+  type        = number
+  default     = 7
+}
+
 variable "deletion_protection" {
   description = "삭제 보호. 켜면 destroy 전 최종 스냅샷도 남긴다"
   type        = bool
