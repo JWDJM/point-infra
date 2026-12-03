@@ -7,10 +7,7 @@ kind: HTTPRoute
 metadata:
   name: grafana
 spec:
-  parentRefs:   # 앱 HTTPRoute 와 같이 80·443 둘 다
-    - name: point
-      namespace: point
-      sectionName: http
+  parentRefs:   # 앱 HTTPRoute 와 같이 443 만. 80 에 붙이면 /grafana 가 443 리다이렉트를 건너뛴다 (gateway.yaml point-https-redirect)
     - name: point
       namespace: point
       sectionName: https
