@@ -170,7 +170,7 @@ aws eks update-kubeconfig --region ap-northeast-2 --name point-$ENV-eks --alias 
 gh workflow run terraform-apply.yml -R JWDJM/point-infra -f root=global/aws/dns
 ```
 
-- 사람 손 없이 Application 전부 Synced/Healthy 가 된다 (ExternalSecret sync-wave -1, #166). 첫 sync 에서 CRD 미설치 등으로 `apps-aws-<env>` 가 몇 번 실패해도 Application retry 가 다시 시도한다 — 2026-12-03 기준 EKS 생성 약 9분, 전체 Healthy 까지 약 28분
+- 사람 손 없이 Application 전부 Synced/Healthy 가 된다 (ExternalSecret sync-wave -1, #166). 첫 sync 에서 CRD 미설치, HPA 메트릭 없음(새 Pod 의 CPU 메트릭이 생기기 전 약 1분 동안 ArgoCD 가 HPA 를 Degraded 로 본다, #182) 으로 `apps-aws-<env>` 가 몇 번 실패해도 Application retry 가 다시 시도한다 — 2026-12-03 기준 EKS 생성 약 9분, 전체 Healthy 까지 약 28분
 - 확인: `kubectl -n argocd get applications` 전부 Synced/Healthy, `http://<ALB 또는 도메인>/api/health` 200
 - Secret 값(Secrets Manager)·DB 앱 계정(`app-roles.sql`)은 클러스터 밖(20-data)에 있어 다시 할 필요 없다
 
