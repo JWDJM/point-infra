@@ -17,9 +17,9 @@ module "eks" {
   endpoint_private_access      = true
   endpoint_public_access_cidrs = var.api_allowed_cidrs
 
-  # 권한: aws-auth ConfigMap 대신 Access Entry. apply 한 주체는 자동 관리자
+  # 권한: aws-auth ConfigMap 대신 Access Entry. 관리자는 admin_principal_arns 로만 (apply 한 사람이 바뀌어도 권한 유지, #190)
   authentication_mode                      = "API"
-  enable_cluster_creator_admin_permissions = true
+  enable_cluster_creator_admin_permissions = false
   access_entries = {
     for arn in var.admin_principal_arns : arn => {
       principal_arn = arn
