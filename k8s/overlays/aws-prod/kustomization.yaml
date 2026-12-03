@@ -19,6 +19,9 @@ patches:
     patch: |-
       - { op: replace, path: /spec/loadBalancerName, value: point-prod-alb }
       - { op: replace, path: /spec/securityGroups/0, value: point-prod-alb }
+  - target: { kind: Gateway, name: point }   # HTTPS listener 도메인 (#150)
+    patch: |-
+      - { op: replace, path: /spec/listeners/1/hostname, value: alliwant.store }
 images:   # CI 가 태그를 자동 커밋 (옛 overlays/aws 의 값을 그대로 옮겼다 — 사람·AI 가 newTag 를 수정하지 않는다, bump 경로 변경은 #84)
   - name: db-migration   # newTag 는 backend CI 봇이 추가한다 (직접 수정 금지)
     newName: ACCOUNT_ID.dkr.ecr.ap-northeast-2.amazonaws.com/db-migration
