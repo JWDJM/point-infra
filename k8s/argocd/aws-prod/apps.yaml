@@ -259,3 +259,28 @@ spec:
     retry:
       limit: 10
       backoff: { duration: 30s, factor: 2, maxDuration: 5m }
+---
+# ArgoCD UI 경로 /argocd (#206): HTTPRoute + TargetGroupConfiguration. ArgoCD 쪽 rootpath 설정은 Terraform argocd-bootstrap
+# root 가 아니라 별도 Application 인 이유: root 는 retry 가 없고, 새 클러스터에서는 TargetGroupConfiguration CRD(LBC, wave -2)가
+# 생기기 전에 적용이 실패할 수 있다 → monitoring-manifests 처럼 retry 로 기다린다
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: argocd-route
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/JWDJM/point-infra.git
+    targetRevision: main
+    path: k8s/platform/argocd
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: argocd
+  syncPolicy:
+    automated: { prune: true, selfHeal: true }
+    retry:
+      limit: 10
+      backoff: { duration: 30s, factor: 2, maxDuration: 5m }
