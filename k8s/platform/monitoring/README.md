@@ -36,7 +36,7 @@
 
 ## 화면 접속
 
-Grafana 는 앱 Gateway(ALB)의 `/grafana` 경로로 연다 (#139). 로그인 `admin`, 비밀번호는 아래 Secret.
+Grafana 는 앱 Gateway(ALB)의 `/grafana` 경로로 연다 (#139). 로그인 정보는 Secrets Manager `point-<env>/grafana` (`admin-user`, `admin-password`) — 팀이 공유하는 고정 값이라 merge·재시작해도 바뀌지 않는다 (#210).
 
 | 환경 | 주소 |
 |---|---|
@@ -45,12 +45,12 @@ Grafana 는 앱 Gateway(ALB)의 `/grafana` 경로로 연다 (#139). 로그인 `a
 
 - ALB 80·443 은 sg-alb 허용 CIDR 에서만 열린다 (network-design §4). 관리 UI 팀 IP 제한은 #206
 - sub-path 설정(`serve_from_sub_path`, `root_url`)은 `kube-prometheus-stack/values*.yaml`, 경로 규칙은 `manifests/base/grafana-route.yaml`
+- 비밀번호 흐름: Secrets Manager → ExternalSecret `grafana-admin`(`manifests/base/grafana-admin-secret.yaml`) → `grafana.admin.existingSecret`. 값은 사람이 `put-secret-value` 로 넣는다 (AGENTS §4.1 ③). 바꾼 뒤에는 ExternalSecret 반영(최대 1h, force-sync 가능) 후 Grafana 파드를 재시작해야 적용된다
 
 port-forward (ALB 를 쓸 수 없을 때, 그리고 Prometheus·Alertmanager·Alloy):
 
 ```bash
 kubectl -n monitoring port-forward svc/grafana 3000:80          # http://localhost:3000/grafana/ (sub-path)
-kubectl -n monitoring get secret grafana -o jsonpath='{.data.admin-password}' | base64 -d; echo
 kubectl -n monitoring port-forward svc/kps-prometheus 9090:9090
 kubectl -n monitoring port-forward svc/kps-alertmanager 9093:9093   # prod 만 (dev 는 Alertmanager 없음)
 kubectl -n monitoring port-forward ds/alloy 12345:12345

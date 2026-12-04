@@ -92,7 +92,12 @@ grafana:
   serviceAccount:
     create: true
     name: grafana # Terraform modules/aws/observability 의 Pod Identity(monitoring/grafana) 와 같아야 CloudWatch 권한을 받는다
-  # adminPassword 를 적지 않는다 → 차트가 무작위로 만들어 Secret grafana 에 넣는다
+  # admin 로그인은 Secrets Manager point-<env>/grafana → ExternalSecret grafana-admin(manifests/base) 에서 읽는다 (#210)
+  # adminPassword 를 비워 두면 차트가 무작위 값을 만드는데, ArgoCD(helm template)에서는 기존 값을 못 읽어 merge 마다 바뀐다
+  admin:
+    existingSecret: grafana-admin
+    userKey: admin-user
+    passwordKey: admin-password
   defaultDashboardsTimezone: browser
   grafana.ini:
     date_formats:
