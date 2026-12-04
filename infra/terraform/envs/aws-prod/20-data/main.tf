@@ -43,6 +43,7 @@ module "app_secrets" {
     point-query   = "point-query - point_query DB credentials, JWT public key"
     event-service = "event-service - JWT public key, admin API token, Redis endpoint"
     grafana       = "Grafana admin login (admin-user, admin-password)"
+    alertmanager  = "Alertmanager Slack incoming webhook URL (slack-webhook-url) - prod only"
   }
   recovery_window_days = 7
   tags                 = local.tags
