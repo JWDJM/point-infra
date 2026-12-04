@@ -7,6 +7,10 @@
 #  - HA VPN + Cloud Router
 
 locals {
+  apis = [
+    "compute.googleapis.com",
+    "servicenetworking.googleapis.com" # Private Service Access
+  ]
   labels = {
     project     = "point-platform"
     env         = "dr-standby"
@@ -15,7 +19,26 @@ locals {
   }
 }
 
-# TODO: module "network"  { source = "../../modules/gcp/network"  ... }
+resource "google_project_service" "this" {
+  for_each           = toset(local.apis)
+  service            = each.value
+  disable_on_destroy = false # 팀 공용 프로젝트 → destroy 때 API 를 끄면 팀원 작업이 깨진다
+}
+
+# module Network
+module "network" {
+  source = "../../modules/gcp/network"
+  name   = "point-dr"
+  region = var.region
+  # cidr network-design.md 에서 팀 설계한 대역.
+  subnet_cidr   = "10.20.0.0/20"
+  pods_cidr     = "10.24.0.0/14"
+  services_cidr = "10.28.0.0/20"
+  psa_cidr      = "10.30.0.0/20"
+  router_asn    = 64514 #network-design.md 에서 팀 설계한 GCP 쪽 ASN. AWS VGW 기본 64512 와 달라야 한다
+  labels        = local.labels
+  depends_on    = [google_project_service.this] # Private Service Access API
+}
 # TODO: module "cloudsql" { source = "../../modules/gcp/cloudsql" ... }
 # TODO: module "vpn"      { source = "../../modules/shared/vpn"   ... }
 
