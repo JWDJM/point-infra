@@ -1,26 +1,25 @@
 # 구현 현황 (설계 ↔ 코드)
 
-> 기준: 2026-11-23 KST · point-infra `main` c8a3761 · point-backend `ae2c653` · point-frontend `b21f1a8`
+> 기준: **2026-12-04 KST 전면 갱신 (#201)** · point-infra `main`(#227 머지 후) · point-backend `main`(#61) · point-frontend `main`(#51). 실제 환경은 dev·prod 모두 동작 (prod `prod-sha-c2b1b4d`·`prod-sha-c2fae4a`)
 > 다른 문서는 **목표 설계(ADR)** 기준으로 쓰여 있다. 이 문서는 "그중 무엇이 실제 코드로 있는가"만 기록한다.
 > 문서와 코드가 다르면 ADR 이 우선이다 (AGENTS.md §6) — 아래 ❌/🟡 는 "문서를 고칠 곳"이 아니라 **구현할 곳**이다.
 > 상태: ✅ 구현 · 🟡 일부/스텁 · ❌ 없음
-> **2026-12-02 KST 부분 갱신 (#137):** Terraform 적용 상태·K8s/GitOps·CI/CD 행만 고쳤다 (point-infra `main` b52946c · point-backend #47 · point-frontend #38 머지 후). prod 에서 앱 5개가 CI 이미지(`prod-sha-*`)로 동작한다.
-> **2026-11-29 KST 부분 갱신 (ADR-0024 서비스 분리):** 아래 행 중 서비스 이름·경로·계정이 나오는 곳만 고쳤다 (point-infra `main` 2919d9b · point-backend `main` #31 머지 후). 나머지는 위 기준 시점 그대로다.
+> 이전 기준: 2026-11-23(최초) → 2026-11-29(ADR-0024 서비스 분리) → 2026-12-02(#137, CI/CD·Terraform 적용) 부분 갱신
 
 ## 1. 한눈에 보기
 
 | 영역 | 상태 | 요약 |
 |---|---|---|
-| 애플리케이션 (point-backend) | ✅ 핵심 경로 | 회원가입·로그인(JWT + refresh token), 잔액·내역·사용, 출석, 퀴즈(즉시 지급, ADR-0018), 원장 반영 Redis Stream(Lua 판정 + `XADD`, consumer group·재시도·DLQ·7일 보존, ADR-0019), 운영 API. **서비스 분리(ADR-0024) ✅**: user-service·point-command·point-query + db-migration(Flyway Job)·libs/common, 서비스별 DB 계정·권한(원장은 INSERT 만). asset·cs·대기열·환불은 없음 |
-| 프론트엔드 (point-frontend) | ✅ 핵심 화면 | 로그인/가입, 홈, 이벤트, 결제, 내역, 관리자(이벤트 현황은 조회 전용) |
-| Terraform (AWS) | 🟡 | vpc, eks, rds(RDS for PostgreSQL 16 Multi-AZ, ADR-0013, #72), karpenter, elasticache, ecr, app-secrets, `argocd-bootstrap`(30-cluster, #93) 작성. **aws-prod 10·20·30 + global(ecr·github-oidc) 적용됨** (2026-11-30~12-02). dev 미구축(#125), WAF `global/aws/waf` 작성(#209, apply 전) |
-| Terraform (GCP) | 🟡 | argocd-bootstrap 작성. network·cloudsql·gke·vpn 스텁 |
-| K8s / GitOps | 🟡 | base(서비스 4개, web, db-migration Job, maintenance), overlays(aws-dev·aws-prod·gcp-dr), Gateway API, ExternalSecret ✅. **prod 동작**: root-aws-prod(Karpenter·LBC·ESO·KEDA·모니터링 Application) + apps-aws-prod(Terraform 생성, 래퍼 `overlays/aws-<env>-ecr` 에서 ECR 주소 주입 #100) Synced/Healthy. 모니터링 인프라 적용 전(#121) |
-| CI/CD | 🟡 | 앱: 테스트·빌드·Trivy → ECR push(`dev-sha-*`) → dev bump PR, `promote`(`prod-sha-*` → prod bump PR) ✅ (#84, #126). infra: terraform-plan·apply(승인, `TF_ACTIVE_ENVS`, 30-cluster 로컬 예외 #116) ✅. Artifact Registry push(#107) TODO. drift-detect ✅ (#202). plan PR 코멘트 ✅ (#203) |
+| 애플리케이션 (point-backend) | ✅ 핵심 경로 | 회원가입(비밀번호 대·소문자·숫자·특수문자, point-backend#58)·로그인(JWT + refresh token), 잔액·내역·사용, 출석, 퀴즈(**정답 검증** — 오답 422·1인 1회, point-backend#56 / 즉시 지급, ADR-0018), 원장 반영 Redis Stream(Lua 판정 + `XADD`, consumer group·재시도·DLQ·7일 보존, ADR-0019), 운영 API(로그인 필요, point-backend#57). **서비스 분리(ADR-0024) ✅**: user-service·point-command·point-query + db-migration(Flyway Job)·libs/common, 서비스별 DB 계정·권한(원장은 INSERT 만). asset·cs·대기열·환불은 없음 |
+| 프론트엔드 (point-frontend) | ✅ 핵심 화면 | 로그인/가입(비밀번호 조건 체크 목록, point-frontend#48), 홈, 이벤트(오답 표시, point-frontend#49), 결제, 내역, 관리자(이벤트 현황은 조회 전용) |
+| Terraform (AWS) | 🟡 | vpc, eks, rds(RDS for PostgreSQL 16 Multi-AZ, ADR-0013, #72), karpenter, elasticache, ecr, app-secrets, `argocd-bootstrap`(30-cluster, #93) 작성. **aws-dev·aws-prod 10·20·30 + global(ecr·github-oidc·dns·waf) 적용됨** — dev 는 상시 운영(ADR-0028, #125), 도메인 `alliwant.store`·`dev.alliwant.store` + ACM·HTTPS(#150), 리전 WAF Web ACL dev·prod(#209). VPC Interface Endpoint 는 논의 중(#198) |
+| Terraform (GCP) | 🟡 | `envs/gcp-dr-standby` CI plan·apply 동작(WIF, `GCP_TF_ENABLED`, #147) — WIF·AR push SA·Secret Manager 칸. argocd-bootstrap 작성. network·cloudsql·gke·vpn 모듈은 스텁 (#171~#174 진행 중, network #191) |
+| K8s / GitOps | 🟡 | base(서비스 4개, web, db-migration Job, maintenance), overlays(aws-dev·aws-prod·gcp-dr), Gateway API, ExternalSecret ✅. **prod 동작**: root-aws-prod(Karpenter·LBC·ESO·KEDA·모니터링 Application) + apps-aws-prod(Terraform 생성, 래퍼 `overlays/aws-<env>-ecr` 에서 ECR 주소 주입 #100) Synced/Healthy — dev·prod 모두. 모니터링 스택(kube-prometheus-stack·Loki·Alloy·redis-exporter) 동작, Grafana `/grafana`·ArgoCD `/argocd` Gateway 경로 노출(#139, #206), HTTPS 443 + 80 → 443 리다이렉트(#150) |
+| CI/CD | 🟡 | 앱: 테스트·빌드·Trivy → ECR push(`dev-sha-*`) → dev bump PR, `promote`(`prod-sha-*` → prod bump PR) ✅ (#84, #126). ECR + Artifact Registry 이중 push ✅ (#107). infra: terraform-plan·apply(승인, `TF_ACTIVE_ENVS="dev prod"`, GCP standby, 30-cluster 로컬 예외 #116) ✅, plan PR 코멘트 ✅ (#203), drift-detect ✅ (#202). 브랜치 보호 미적용(#6 논의) |
 | DR 복제 (`cdc/`) | ✅ 설정 SQL | 논리 복제 Publication(RDS)·Subscription(Cloud SQL) SQL (ADR-0020). 적용 자동화는 없음. sg-rds 규칙(Cloud SQL 대역)·RDS 파라미터(pg_cron, `max_slot_wal_keep_size`)는 `modules/aws/rds` ✅ (#72) |
 | DR 자동화 | 🟡 | `dr-failover.yml` 단계 골격, SQL 2종(시퀀스·지갑) 작성. 셸 스크립트 5종은 TODO |
-| 부하 테스트 | 🟡 | k6 S2·S3 만, **`X-User-Id` 헤더 기반이라 현재 JWT 인증과 맞지 않음** |
-| 관측성 | 🟡 | 앱이 `/actuator/prometheus` 노출. kube-prometheus-stack·Fluent Bit·대시보드·알람 없음 |
+| 부하 테스트 | 🟡 | k6 S2·S3 만(정답 `QUIZ_ANSWER` 반영, #217), **`X-User-Id` 헤더 기반이라 현재 JWT 인증과 맞지 않음** — 다음 주 부하 테스트 작업 |
+| 관측성 | 🟡 | kube-prometheus-stack(Prometheus·Grafana·Alertmanager) + Loki(S3)·Alloy(ADR-0026) + redis-exporter + CloudWatch 데이터소스(RDS 패널 #193, RDS 느린 쿼리 로그 #194), 대시보드 "Point / 서비스 개요"·알람 규칙. **알람 수신처 없음(#200)**, 앱 p95 히스토그램 없음, dev 는 Alertmanager 끔 (ADR-0028) — 설정 `k8s/platform/monitoring/` |
 
 ## 2. 인프라
 
@@ -30,24 +29,24 @@
 | `bootstrap/aws`, `bootstrap/gcp` | ✅ | S3 / GCS state 버킷 |
 | `modules/aws/vpc` | ✅ | terraform-aws-modules/vpc `~> 6.0` (AWS provider `~> 6.0`). VPC Endpoint(ecr·sts·secretsmanager·logs)는 TODO |
 | `modules/aws/eks` | ✅ | terraform-aws-modules/eks `~> 21.0` (#79). API 엔드포인트 public(허용 CIDR 제한 TODO) |
-| DB 모듈 | ✅ | `modules/aws/rds` — RDS for PostgreSQL 16 Multi-AZ, 파라미터 그룹(논리 복제·force_ssl·pg_cron·max_slot_wal_keep_size), sg-rds(EKS 노드 + Cloud SQL 대역 10.30.0.0/20), KMS, Secrets Manager 관리 비밀번호 (ADR-0013, 0020, #72). apply 전 |
+| DB 모듈 | ✅ | `modules/aws/rds` — RDS for PostgreSQL 16 Multi-AZ, 파라미터 그룹(논리 복제·force_ssl·pg_cron·max_slot_wal_keep_size), sg-rds(EKS 노드 + Cloud SQL 대역 10.30.0.0/20), KMS, Secrets Manager 관리 비밀번호 (ADR-0013, 0020, #72). dev·prod 적용됨, 느린 쿼리·락 대기 로그 CloudWatch 내보내기 (#194) |
 | `modules/aws/karpenter`, `elasticache`, `ecr`, `app-secrets` | ✅ | Karpenter AWS 쪽(IAM·SQS·EventBridge, Helm 은 ArgoCD), Valkey replication group, ECR 6개(IMMUTABLE·스캔, 수명주기: `prod-` 20개 우선 보존 + 전체 30개, #126), Secrets Manager 칸 (#80). prod 적용됨 |
-| `modules/aws/waf` | ✅ | 리전 Web ACL(관리형 규칙 3종 + IP Rate-based, 기본 COUNT) + Gateway ALB 연결 + CloudWatch Logs. `global/aws/waf` 가 dev·prod 별로 호출 (#209). apply 전. 옛 스텁 `modules/aws/edge` 는 남아 있음 |
+| `modules/aws/waf` | ✅ | 리전 Web ACL(관리형 규칙 3종 + IP Rate-based, 기본 COUNT) + Gateway ALB 연결 + CloudWatch Logs. `global/aws/waf` 가 dev·prod 별로 호출 (#209). dev·prod 적용됨. 옛 스텁 `modules/aws/edge` 는 남아 있음 |
 | `modules/aws/argocd-bootstrap` | ✅ | helm_release ArgoCD(system 노드 고정) + root Application `root-aws-<env>` + 앱 Application `apps-aws-<env>`(kustomize.images 로 ECR 주소 주입, #100), 30-cluster 에서 호출 (#93) |
 | `modules/gcp/argocd-bootstrap` | ✅ | helm_release ArgoCD + root Application `root-gcp-dr` + 앱 Application `apps-gcp-dr`(래퍼 `overlays/gcp-dr-ar`, kustomize.images 로 AR 주소 주입, #122). gcp-dr-compute 호출은 GKE 모듈과 함께 TODO |
-| `modules/gcp/network`, `cloudsql`, `gke`, `shared/vpn` | 🟡 스텁 | |
-| `envs/aws-{dev,prod}/{10-network,20-data,30-cluster}`, `global/aws/ecr` | 🟡 | 환경 × 계층 root (ADR-0023, #80). vpc / rds·elasticache·app-secrets / eks·karpenter·argocd-bootstrap 조립. **aws-prod 적용됨**, aws-dev 미적용(#125). 30-cluster 는 CI 가 아닌 승인된 사람이 로컬 apply (AGENTS §4 예외, #116). edge·vpn 은 TODO |
+| `modules/gcp/network`, `cloudsql`, `gke`, `shared/vpn` | 🟡 스텁 | 다른 팀원 진행 중 (#171~#174, network PR #191) |
+| `envs/aws-{dev,prod}/{10-network,20-data,30-cluster}`, `global/aws/ecr` | 🟡 | 환경 × 계층 root (ADR-0023, #80). vpc / rds·elasticache·app-secrets / eks·karpenter·argocd-bootstrap 조립. **aws-dev·aws-prod 적용됨** (dev 는 system + general 노드 풀, ADR-0028). 30-cluster 는 CI 가 아닌 승인된 사람이 로컬 apply (AGENTS §4 예외, #116). edge·vpn 은 TODO |
 
 ### 2.2 K8s / GitOps (`k8s/`)
 | 항목 | 설계 | 현재 | 근거 |
 |---|---|---|---|
-| 트래픽 진입 | Gateway + HTTPRoute (`/api/events` → event-service, `/api/points/use` → point-command, `/api/points`·`/api/health` → point-query, `/api/system/{서비스}` → 각 서비스, `/api` → user-service, `/` → web — 경로 매칭만, HTTPRoute 는 sync-wave 2) | 🟡 `overlays/{aws,gcp-dr}/gateway.yaml` ✅ (HTTP 80 리스너, AWS: `LoadBalancerConfiguration`·`TargetGroupConfiguration`, GCP: `HealthCheckPolicy`). **적용 전 필요**: Terraform sg-alb(`point-main-alb`)·LBC Pod Identity IAM(#8 영역), GKE Gateway API 활성화(gke 모듈 스텁), `/` → web 은 #15 전까지 backend 없음. AWS HTTPS 443 리스너 ✅ (`components/aws`, 도메인은 overlay: `dev.alliwant.store`·`alliwant.store`, 인증서는 LBC 가 hostname 으로 ACM 조회, TLS 정책 `ELBSecurityPolicy-TLS13-1-2-2021-06`, #150), 80 → 443 리다이렉트(301) ✅, `/grafana` ✅ (#139), `/argocd` (ArgoCD rootpath 는 30-cluster apply 후 동작, #206) — GCP 는 도메인 후 | ADR-0014 |
+| 트래픽 진입 | Gateway + HTTPRoute (`/api/events` → event-service, `/api/points/use` → point-command, `/api/points`·`/api/health` → point-query, `/api/system/{서비스}` → 각 서비스, `/api` → user-service, `/` → web — 경로 매칭만, HTTPRoute 는 sync-wave 2) | ✅ AWS · 🟡 GCP — `components/aws/gateway.yaml`·`overlays/gcp-dr/gateway.yaml` (AWS: `LoadBalancerConfiguration`·`TargetGroupConfiguration`, sg-alb·LBC Pod Identity 는 Terraform, dev·prod 동작. GCP: `HealthCheckPolicy`, GKE Gateway API 활성화는 gke 모듈 스텁이라 미확인). AWS HTTPS 443 리스너 ✅ (`components/aws`, 도메인은 overlay: `dev.alliwant.store`·`alliwant.store`, 인증서는 LBC 가 hostname 으로 ACM 조회, TLS 정책 `ELBSecurityPolicy-TLS13-1-2-2021-06`, #150), 80 → 443 리다이렉트(301) ✅, `/grafana` ✅ (#139), `/argocd` (ArgoCD rootpath 는 30-cluster apply 후 동작, #206) — GCP 는 도메인 후 | ADR-0014 |
 | 프론트 | `k8s/base/web` (nginx 파드) | ✅ Deployment(2, non-root, `/healthz` probe)·Service·PDB, overlays aws-dev·aws-prod·gcp-dr 에 포함 (#15). 태그는 frontend CI dev bump·promote 가 바꾼다 (#126). 런타임 베이스 CVE 는 `apk upgrade` 로 단기 해결(frontend #14), stable 이동은 frontend #35 | ADR-0015 |
 | DB 초기화 | 서비스별 계정 생성 + 마이그레이션 | 🟡 계정: `scripts/db/app-roles.sql` (운영자 수동 실행, 자동화 없음 — prod 는 2026-12-01 실행, 실행 경로는 #124 논의) · 마이그레이션: `base/db-migration` Job (ArgoCD Sync hook, wave 0) ✅ · 평시 Cloud SQL 적용 경로 없음 (#64) | ADR-0013, 0024 |
-| 시크릿 | ExternalSecret `db-migration-db`·`user-service-db`·`point-command-db`·`point-query-db`·`event-secrets` | ✅ `overlays/aws-<env>/external-secrets.yaml` (Secrets Manager `point-<env>/<서비스>`), `platform/external-secrets` ClusterSecretStore `aws-sm` (#82). gcp-dr: `overlays/gcp-dr/external-secrets.yaml`(`point-dr-<서비스>` → 같은 Secret 이름) + ClusterSecretStore `gcp-sm` + 칸·ESO 읽기 권한 Terraform `gcp-dr-standby/app-secrets.tf` (#142, 미적용), 값 등록 절차 dr-runbook §6 (#122) | ADR-0010 |
+| 시크릿 | ExternalSecret `db-migration-db`·`user-service-db`·`point-command-db`·`point-query-db`·`event-secrets` | ✅ `overlays/aws-<env>/external-secrets.yaml` (Secrets Manager `point-<env>/<서비스>`), `platform/external-secrets` ClusterSecretStore `aws-sm` (#82). gcp-dr: `overlays/gcp-dr/external-secrets.yaml`(`point-dr-<서비스>` → 같은 Secret 이름) + ClusterSecretStore `gcp-sm` + 칸·ESO 읽기 권한 Terraform `gcp-dr-standby/app-secrets.tf` (#142, 2026-12-02 CI apply-gcp 로 적용), 값 등록 절차 dr-runbook §6 (#122) | ADR-0010 |
 | event-service 시크릿 | `JWT_PUBLIC_KEY`·`ADMIN_API_TOKEN`·Redis 주입 | ✅ base deployment `secretRef: event-secrets` (#82) | — |
 | 앱 설정 | Redis 주소 등 | ✅ `REDIS_HOST`·`REDIS_PORT` 는 Secret(`point-command-db`, `event-secrets`) — 엔드포인트가 환경·재생성마다 달라 Git 에 두지 않는다. `REWARD_STREAM_ENABLED` (aws=true, gcp-dr=false), `AUTH_COOKIE_SECURE` 는 aws 에서 기본값 true (HTTPS + 80 → 443 리다이렉트 후, #150) | ADR-0019 |
-| 플랫폼 Application | LBC, ESO, KEDA, Karpenter, 모니터링 | 🟡 `argocd/aws-<env>/apps.yaml`: karpenter(차트 1.15.3), karpenter-nodepools, aws-load-balancer-controller(3.6.3 + Gateway API CRD), external-secrets(2.15.0), keda(2.21.1) (#82). 모니터링 TODO(#19). ArgoCD 설치와 앱 Application(apps-aws-<env>)은 30-cluster 의 argocd-bootstrap (#93, #100) | ADR-0009, 0014 |
+| 플랫폼 Application | LBC, ESO, KEDA, Karpenter, 모니터링 | ✅ `argocd/aws-<env>/apps.yaml`: karpenter(차트 1.15.3), karpenter-nodepools, aws-load-balancer-controller(3.6.3 + Gateway API CRD), external-secrets(2.15.0), keda(2.21.1) (#82). 모니터링: kube-prometheus-stack·loki·alloy·redis-exporter·monitoring-manifests (#113, #121), Loki 는 Terraform 이 만드는 Application (ADR-0027). ArgoCD 설치와 앱 Application(apps-aws-<env>)은 30-cluster 의 argocd-bootstrap (#93, #100) | ADR-0009, 0014 |
 | Sync Window | 이벤트 시간 배포 금지 | ✅ `argocd/aws-prod/sync-window.yaml` (prod 만) | |
 | KEDA | Cron + CPU (event-service), Redis Stream pending (point-command) · point-query 는 HPA(CPU) | 🟡 event-service ScaledObject ✅, point-query HPA ✅, point-command Stream 트리거 ❌ (replicas 2 고정) | ADR-0002, 0019 |
 | maintenance (DR) | `/api/events/**` 503 | ✅ `base/maintenance` (nginx, LB 헬스체크용 `/healthz` 200) | ADR-0004 |
@@ -56,13 +55,13 @@
 ### 2.3 CI/CD (`.github/workflows`, 각 레포)
 | 워크플로 | 상태 | 비고 |
 |---|---|---|
-| backend `ci.yml` | ✅ | Gradle test(Testcontainers·ArchUnit), 이미지 빌드 + Trivy, ECR push(`dev-sha-<커밋>`, AR 은 `GCP_WIF_PROVIDER` 설정 후 #107), dev bump PR(`overlays/aws-dev`, GitHub App `point-infra-bot`, point-infra `scripts/ci/open-bump-pr.sh`) (#84, #126) |
+| backend `ci.yml` | ✅ | Gradle test(Testcontainers·ArchUnit), 이미지 빌드 + Trivy, ECR + Artifact Registry 이중 push(`dev-sha-<커밋>`, AR 은 WIF #107), dev bump PR(`overlays/aws-dev`, GitHub App `point-infra-bot`, point-infra `scripts/ci/open-bump-pr.sh`) (#84, #126) |
 | backend `promote.yml` | ✅ | workflow_dispatch(`dev-sha-*`) → 같은 이미지에 `prod-sha-*` 추가(재빌드 없음) → prod bump PR(`aws-prod`, AR 이면 `gcp-dr`) (#126). 2026-12-02 실전 확인 |
 | frontend `ci.yml` | ✅ | lint·typecheck·test·build, web 이미지 빌드 + Trivy, ECR push·dev bump PR (backend 와 같은 방식) |
 | frontend `promote.yml` | ✅ | backend `promote.yml` 과 같은 방식 (web) |
-| infra `terraform-plan.yml` | 🟡 | fmt·tflint·checkov(soft fail)·`init -backend=false`·validate ✅. 원격 plan ✅ (`TF_PLAN_ENABLED`, AWS root 중 `TF_ACTIVE_ENVS` 환경만, 30-cluster 는 validate 까지 #116). PR 코멘트 ✅ (#203, root 마다 하나·새 push 때 갱신, 리소스 주소·동작만, 계정 ID·ARN 가림) |
+| infra `terraform-plan.yml` | ✅ | fmt·tflint·checkov(soft fail)·`init -backend=false`·validate ✅. 원격 plan ✅ (`TF_PLAN_ENABLED`, AWS root 중 `TF_ACTIVE_ENVS` 환경만, 30-cluster 는 validate 까지 #116). PR 코멘트 ✅ (#203, root 마다 하나·새 push 때 갱신, 리소스 주소·동작만, 계정 ID·ARN 가림) |
 | infra `pr-title-lint.yml` | ✅ | Conventional Commits |
-| infra `terraform-apply.yml` | ✅ | push main(infra/terraform/**)·수동 → plan → environment `terraform-apply` 승인 → apply. AWS root 중 `TF_ACTIVE_ENVS`(현재 `prod`) 환경의 10·20 + global. 30-cluster 제외(로컬 예외, #116). GCP `envs/gcp-dr-standby` 는 WIF(`gha-tf-plan-gcp`·`gha-tf-apply-gcp`) job 추가 — 부트스트랩 전이라 `GCP_TF_ENABLED` 꺼짐 (#147) |
+| infra `terraform-apply.yml` | ✅ | push main(infra/terraform/**)·수동 → plan → environment `terraform-apply` 승인 → apply. AWS root 중 `TF_ACTIVE_ENVS`(현재 `dev prod`) 환경의 10·20 + global(ecr·github-oidc·dns·waf). 30-cluster 제외(로컬 예외, #116). GCP `envs/gcp-dr-standby` 는 WIF(`gha-tf-plan-gcp`·`gha-tf-apply-gcp`) job — `GCP_TF_ENABLED` 켜짐 (#147) |
 | infra `drift-detect.yml` | ✅ | 주 1회 + 수동, 운영 root plan → drift 이슈 (#202). 30-cluster 제외 (#116) |
 | infra `dr-failover.yml` | 🟡 | 승인 환경·단계 골격 ✅, 호출하는 스크립트가 TODO |
 | infra `dr-failback.yml` | 🟡 | 골격 |
@@ -83,19 +82,20 @@
 | asset / cs | — | `GET /api/assets`, `GET /api/cs/notices` (프론트 폴더도 비어 있음) |
 | 이벤트 | `attendance`, `{id}/answers` | `GET /api/events/active`, 대기열 `{id}/queue`, `{id}/queue/me` |
 | 이벤트 운영 | 생성 `POST /api/events/admin/{id}`(`X-Admin-Token`), 현황 `{id}/status`, local 전용 `{id}/open` | 시작 시각 예약 생성 Job, 관리자 역할(JWT role) |
-| 운영·헬스 | `/api/system/{user,point-command,point-query,event}/{info,whoami}`, `/api/system/point-query/ledger`, `/api/health`(point-query), actuator | |
+| 운영·헬스 | `/api/system/{user,point-command,point-query,event}/{info,whoami}`, `/api/system/point-query/ledger` — **로그인(JWT) 필요** (point-backend#57), `/api/health`(point-query, 인증 없음), actuator | 관리자 역할로 제한 (JWT role) |
 
 ### 3.2 데이터·도메인
 | 항목 | 상태 | 비고 |
 |---|---|---|
 | 스키마 (Flyway) | ✅ | users(app_user, user_credential, **refresh_token**), asset.linked_account, point(wallet, ledger, refund_request, reward_pending·event_settlement — ADR-0018 로 미사용), cs.notice, public.dr_heartbeat |
 | `cs.inquiry`, `asset.asset_snapshot` | ❌ | [data-architecture](../01-architecture/data-architecture.md) 표에만 있음 |
+| 개인정보 컬럼 암호화 (`users.app_user.name_enc`) | ❌ | 평문 저장 — 컬럼 주석·[security](../04-infrastructure/security.md)는 애플리케이션 레벨 암호화가 목표. 키 관리 방식 결정 포함 point-backend#62 (#201) |
 | 원장 append-only + 멱등키 | ✅ | 원장 UPDATE/DELETE 코드 없음, `idempotency_key` UNIQUE, 동시성 테스트 있음 |
 | 지갑 동시성 | ✅ | **비관적 락** (`SELECT ... FOR UPDATE`). `version` 컬럼은 증가만 하고 낙관적 락 판정에는 쓰지 않음 |
 | 취소·환불·만료 | ❌ | `LedgerType` 에 `REFUND, EXPIRE, CANCEL` 정의만, `refund_request` 테이블만 존재 |
 | 퀴즈 즉시 지급 (ADR-0018, ADR-0017 철회) | ✅ | consumer 테스트 (퀴즈·출석 즉시 반영, 키 길이 검증) |
 | 대사 배치 (일 1회) | ❌ | 출석 비트맵↔원장, 지갑↔원장 합계, RDS↔Cloud SQL — [domain-model §4](../03-development/domain-model.md). DR 전환용 `reconcile-wallet.sql` 만 있음 |
-| Redis 키 (ADR-0007) | 🟡 | 실제 키: `event:{id}:stock`·`participants`·`winners`·`amount` (`{id}` 는 클러스터 해시태그), `attendance:{yyyyMMdd}` Bitmap(TTL 2일, `{날짜}` 해시태그), 보상 Stream `event:{id}:rewards`·`attendance:{yyyyMMdd}:rewards`, 등록 Set `reward:streams`, DLQ `reward:dlq` (ADR-0019). `reward:streams` 의 종료된 이벤트 정리는 없음. 이벤트 키 TTL = 마감(`event:{id}:ends`) + 1일 (운영 생성 API 만 설정, 보상 Stream 제외). **`event:{id}:queue` 없음** |
+| Redis 키 (ADR-0007) | 🟡 | 실제 키: `event:{id}:stock`·`participants`·`winners`·`amount`·`answer`(정규화된 정답, point-backend#56) (`{id}` 는 클러스터 해시태그), `attendance:{yyyyMMdd}` Bitmap(TTL 2일, `{날짜}` 해시태그), 보상 Stream `event:{id}:rewards`·`attendance:{yyyyMMdd}:rewards`, 등록 Set `reward:streams`, DLQ `reward:dlq` (ADR-0019). `reward:streams` 의 종료된 이벤트 정리는 없음. 이벤트 키 TTL = 마감(`event:{id}:ends`) + 1일 (운영 생성 API 만 설정, 보상 Stream 제외). **`event:{id}:queue` 없음** |
 
 ### 3.3 인증·세션
 | 항목 | 상태 | 비고 |
@@ -112,8 +112,8 @@
 |---|---|---|
 | Unit / Integration (Testcontainers) | ✅ | 인증 흐름, JWT, 멱등성 동시성, consumer, Redis 동시성(출석·퀴즈) |
 | Architecture (ArchUnit) | ✅ | `ModuleBoundaryTest` |
-| IaC | 🟡 | 정적 검증 + 원격 plan (PR), apply 는 승인 게이트 (#105, #116) |
-| Load (k6) | 🟡 | S2·S3 스크립트만, 인증이 `X-User-Id` 헤더 → **JWT(`Authorization: Bearer`) 로 전환 필요**. S1·S4~S6 없음 |
+| IaC | 🟡 | 정적 검증 + 원격 plan (PR 코멘트 #203), apply 는 승인 게이트 (#105, #116), 주 1회 drift 감지 (#202). Terraform 테스트(`terraform test`)는 없음 |
+| Load (k6) | 🟡 | S2·S3 스크립트만(정답 `QUIZ_ANSWER`, #217), 인증이 `X-User-Id` 헤더 → **JWT(`Authorization: Bearer`) 로 전환 필요**. S1·S4~S6 없음 |
 | Chaos / DR 훈련 | ❌ | 기록 없음 |
 | 세션 유지 (파드 축소·롤링 중 로그인 유지) | ❌ | 시나리오 미정의 |
 
