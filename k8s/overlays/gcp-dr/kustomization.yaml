@@ -24,12 +24,16 @@ configMapGenerator:
 images:   # Artifact Registry (CI 이중 푸시, ADR-0010)
   - name: db-migration   # newTag 는 backend CI 봇이 추가한다 (직접 수정 금지)
     newName: asia-northeast3-docker.pkg.dev/PROJECT_ID/point-apps/db-migration
+    newTag: "prod-sha-c2b1b4d"
   - name: point-command   # newTag 는 backend CI 봇이 추가한다 (직접 수정 금지)
     newName: asia-northeast3-docker.pkg.dev/PROJECT_ID/point-apps/point-command
+    newTag: "prod-sha-c2b1b4d"
   - name: point-query   # newTag 는 backend CI 봇이 추가한다 (직접 수정 금지)
     newName: asia-northeast3-docker.pkg.dev/PROJECT_ID/point-apps/point-query
+    newTag: "prod-sha-c2b1b4d"
   - name: user-service   # newTag 는 backend CI 봇이 추가한다 (직접 수정 금지)
     newName: asia-northeast3-docker.pkg.dev/PROJECT_ID/point-apps/user-service
+    newTag: "prod-sha-c2b1b4d"
   - name: web   # newTag 는 frontend CI 봇이 추가한다 (직접 수정 금지)
     newName: asia-northeast3-docker.pkg.dev/PROJECT_ID/point-apps/web
     newTag: "prod-sha-c2fae4a"
