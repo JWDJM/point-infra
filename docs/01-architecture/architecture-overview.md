@@ -41,7 +41,8 @@ Route 53 ── Failover Record (Primary: AWS ALB / Secondary: GCP Static IP)
    │   Global Static IP,                                                              │
    │   Artifact Registry (이미지 이중 푸시), Secret Manager, GCS(Terraform State)       │
    │ [장애 시 - gcp-dr-compute]                                                        │
-   │   GKE (Standard, Spot 미사용) → Helm으로 ArgoCD 설치 → ApplicationSet(gcp-dr)      │
+   │   GKE (Standard, Spot 미사용) → Terraform 이 ArgoCD 설치(helm_release)             │
+   │     + Application root-gcp-dr·apps-gcp-dr 생성 (ADR-0027)                          │
    │   → user·point-command·point-query 배포, /api/events/** 는 maintenance 응답      │
    └──────────────────────────────────────────────────────────────────────────────────┘
 ```
@@ -82,7 +83,7 @@ Route 53 ── Failover Record (Primary: AWS ALB / Secondary: GCP Static IP)
 ### 4.3 DR — AWS 리전 장애
 1. Route 53 Health Check 실패 감지 + 운영자 장애 선언
 2. GitHub Actions `dr-failover` 워크플로 수동 승인 → `gcp-dr-compute` Terraform apply
-3. GKE 생성 → Helm으로 ArgoCD 설치 → `gcp-dr` ApplicationSet 동기화 → db-migration Job + user-service·point-command·point-query 배포
+3. GKE 생성 → 같은 apply 에서 Terraform(`modules/gcp/argocd-bootstrap`)이 ArgoCD 를 설치하고 Application `root-gcp-dr`(플랫폼)·`apps-gcp-dr`(앱, Artifact Registry 주소 주입)을 만든다 (ADR-0027) → ArgoCD 가 `overlays/gcp-dr` 동기화 → db-migration Job + user-service·point-command·point-query 배포
 4. Cloud SQL 구독 해제(slot 연결 끊고 DROP), 시퀀스 보정, 앱 계정 쓰기 허용
 5. Route 53 Secondary 레코드(GCP Static IP)로 트래픽 전환
    → 상세: [dr-runbook](../06-disaster-recovery/dr-runbook.md)
