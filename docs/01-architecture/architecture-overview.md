@@ -74,7 +74,7 @@ Route 53 ── Failover Record (Primary: AWS ALB / Secondary: GCP Static IP)
 ### 4.2 이벤트 — 퀴즈 정답 포인트 지급
 1. `POST /api/events/{id}/answers` → event-service
 2. Redis `SADD event:{id}:participants` (Set) 로 중복 참여 차단 — 2~4단계는 Lua 한 번으로 원자 처리 (ADR-0007, 0019)
-3. Redis `DECR event:{id}:stock` ≥ 0 이면 당첨 (Lua로 원자 처리)
+3. 제출한 답을 `event:{id}:answer` 와 비교 (대소문자·공백 무시) — 오답이면 422, 참여 기회는 소모. 정답이면 Redis `DECR event:{id}:stock` ≥ 0 이면 당첨 (Lua로 원자 처리)
 4. 당첨 시 같은 스크립트에서 `XADD event:{id}:rewards` (idempotencyKey=eventId:userId)
 5. 클라이언트에는 즉시 "지급 예정" 응답 (202 Accepted)
 6. point-command 가 consumer group `point-ledger` 로 Stream 을 읽어 멱등키 유니크 제약으로 원장에 반영 → `XACK` → 잔액 갱신 (퀴즈·출석 모두 즉시, ADR-0018)
