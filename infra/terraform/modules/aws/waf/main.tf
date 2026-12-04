@@ -20,7 +20,7 @@ locals {
 
 resource "aws_wafv2_web_acl" "this" {
   name        = "${var.name}-web-acl"
-  description = "Gateway ALB regional WAF (ADR-0014)"
+  description = "Gateway ALB regional WAF, ADR-0014"
   scope       = "REGIONAL"
   tags        = var.tags
 
