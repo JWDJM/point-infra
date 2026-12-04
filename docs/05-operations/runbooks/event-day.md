@@ -15,7 +15,7 @@
 - [ ] ArgoCD Sync Window: 이벤트 시간대 배포 차단 확인
 - [ ] Spot 용량 리스크 대비: NodePool에 On-Demand fallback 허용 확인
 - [ ] 서브넷 가용 IP 확인 (피크 노드 수 × 노드당 파드)
-- [ ] WAF Rate Limit 임계값 검토
+- [ ] WAF Rate Limit 임계값 검토 (`infra/terraform/global/aws/waf/locals.tf` 의 `rate_limit`, 바꾸면 PR → CI apply). CloudWatch 지표 `AWS/WAFV2` 의 `BlockedRequests`·`CountedRequests` 를 차원 `WebACL=point-prod-web-acl`, `Rule=point-prod-rate-limit-per-ip`, `Region=ap-northeast-2` 로 조회해 최근 이벤트의 차단·COUNT 수 확인
 
 ## T-10분
 - [ ] Grafana Business / Scaling 대시보드 열기

@@ -1,0 +1,36 @@
+locals {
+  tags = {
+    project     = "point-platform"
+    env         = "shared" # 리소스마다 module 의 tags 로 dev·prod 를 덮어쓴다
+    layer       = "global-waf"
+    managed-by  = "terraform"
+    cost-center = "portfolio"
+  }
+
+  # 환경별 값 (ADR-0023: 환경 차이는 root 의 module 인자로만)
+  #   count_only: 처음에는 둘 다 COUNT 로 관찰 → 로그로 오탐 확인 → dev 부터 false(차단)로 바꾼다
+  #   rate_limit: IP 하나가 rate_limit_window_sec(기본 300초) 동안 보낼 수 있는 요청 수. k6 부하 테스트 결과로 조정 (#17)
+  environments = {
+    prod = {
+      cluster            = "point-prod-eks"
+      require_alb        = true # 운영 ALB 를 못 찾으면 연결을 지우지 않고 plan 을 실패시킨다
+      count_only         = true
+      rate_limit         = 2000
+      log_retention_days = 30
+    }
+    dev = {
+      cluster            = "point-dev-eks"
+      require_alb        = false # dev 는 30-cluster 를 지울 수 있다 → ALB 가 없으면 연결만 건너뜀
+      count_only         = true
+      rate_limit         = 2000
+      log_retention_days = 7
+    }
+  }
+
+  # 환경 => Gateway ALB ARN. ALB 가 없는 환경은 빠진다 (그 환경은 Web ACL 만 만들고 연결하지 않음)
+  # 같은 태그의 ALB 가 둘 이상이면 one() 이 실패한다 → 어느 ALB 인지 모르는 채로 연결하지 않는다
+  gateway_alb_arns = {
+    for env, lbs in data.aws_lbs.gateway :
+    env => one(lbs.arns) if length(lbs.arns) > 0
+  }
+}

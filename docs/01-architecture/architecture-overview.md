@@ -17,7 +17,11 @@
 Route 53 ── Failover Record (Primary: AWS ALB / Secondary: GCP Static IP)
    │
    ├────────────────────────── AWS ap-northeast-2 (Main) ─────────────────────────────┐
-   │  ALB + AWS WAF (Bot 차단, Rate Limit)  ← Gateway API (AWS Load Balancer Controller)│
+   │  Internet Gateway                                                                │
+   │      ▼                                                                           │
+   │  AWS WAF (리전 Web ACL: 관리형 규칙 + IP Rate Limit, #209) ← 통과한 요청만       │
+   │      ▼                                                                           │
+   │  ALB  ← Gateway API (AWS Load Balancer Controller)                               │
    │      ├─ /api/events/**  → event-service  (Karpenter NodePool event: spot)        │
    │      ├─ /api/points/use → point-command  ┐                                       │
    │      ├─ /api/points/**  → point-query    ├ (NodePool general: On-Demand)         │
@@ -46,7 +50,7 @@ Route 53 ── Failover Record (Primary: AWS ALB / Secondary: GCP Static IP)
 
 | 컴포넌트 | 책임 | 비고 |
 |---|---|---|
-| WAF (리전, ALB 연결) | 매크로/봇 차단, IP Rate Limit | 이벤트 1차 방어선. Terraform 이 Gateway ALB 에 연결 |
+| WAF (리전, ALB 연결) | 매크로/봇 차단, IP Rate Limit | 이벤트 1차 방어선. `global/aws/waf` 가 환경별 Web ACL 을 만들어 Gateway ALB 에 연결 (#209). 그림은 트래픽이 검사받는 순서(IGW → WAF → ALB)로 그린다 — WAF 는 VPC 안 장비가 아니라 ALB 에 연결되는 리전 리소스 |
 | ALB | 경로 기반 라우팅, TLS 종료(도메인·ACM 후) | Gateway API(Gateway, HTTPRoute)로 관리 |
 | web | 프론트엔드 SPA 정적 서빙 (nginx, non-root) | DR 시 같은 이미지를 GKE 에 배포 |
 | user-service | 회원·인증, JWT 발급·JWKS | 나머지 서비스는 공개키로 자체 검증 (ADR-0024) |
