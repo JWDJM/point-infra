@@ -18,7 +18,7 @@ infra/terraform/
 │   │   ├── elasticache/  # Valkey replication group, sg-redis(규칙 없음)
 │   │   ├── app-secrets/  # Secrets Manager 빈 칸 (값은 Terraform 밖에서)
 │   │   ├── ecr/          # db-migration, user-service, point-command, point-query, event-service, web
-│   │   ├── waf/          # 리전 WAF + Gateway ALB 연결  ※ 현재 스캐폴딩: edge/
+│   │   ├── waf/          # 리전 WAF Web ACL + Gateway ALB 연결 + 로그 (global/aws/waf 에서 환경별 호출, #209)
 │   │   └── argocd-bootstrap/  # ArgoCD + root Application + 앱 Application(ECR 주소 주입, #100). 그 아래 LB Controller·External Secrets·KEDA 는 Git
 │   ├── gcp/
 │   │   ├── network/      # VPC, subnet, PSA, Static IP
@@ -30,7 +30,9 @@ infra/terraform/
 ├── global/
 │   └── aws/
 │       ├── ecr/          # ECR (dev·prod 공용) — state: S3 aws/global/ecr
-│       └── github-oidc/  # GitHub OIDC 공급자 + gha-ecr-push·gha-terraform-plan·gha-terraform-apply 역할 (dev·prod 공용) — state: S3 aws/global/github-oidc
+│       ├── github-oidc/  # GitHub OIDC 공급자 + gha-ecr-push·gha-terraform-plan·gha-terraform-apply 역할 (dev·prod 공용) — state: S3 aws/global/github-oidc
+│       ├── dns/          # Route 53 zone + 환경별 주소 레코드 + ACM (#150) — state: S3 aws/global/dns
+│       └── waf/          # 환경별 리전 WAF Web ACL + Gateway ALB 연결 + 로그 (#209) — state: S3 aws/global/waf
 └── envs/
     ├── aws-dev/          # 개발·검증 (ADR-0023) — 계층별 root, state: S3 aws/dev/<계층>
     │   ├── 10-network/   #   vpc
@@ -45,7 +47,7 @@ infra/terraform/
 
 | 환경 | Backend | 이유 |
 |---|---|---|
-| `aws-dev/*`, `aws-prod/*`, `global/aws/{ecr,github-oidc}` | S3 (`use_lockfile = true`, Terraform 1.10+ 네이티브 락), key `aws/<env>/<계층>/terraform.tfstate` (global 은 `aws/global/<root>/terraform.tfstate`) | 표준. 환경 × 계층마다 state 분리 (ADR-0023) |
+| `aws-dev/*`, `aws-prod/*`, `global/aws/{ecr,github-oidc,dns,waf}` | S3 (`use_lockfile = true`, Terraform 1.10+ 네이티브 락), key `aws/<env>/<계층>/terraform.tfstate` (global 은 `aws/global/<root>/terraform.tfstate`) | 표준. 환경 × 계층마다 state 분리 (ADR-0023) |
 | `gcp-dr-standby` | GCS | AWS 장애와 무관하게 접근 |
 | `gcp-dr-compute` | GCS | **DR 실행 시 AWS 접근 불가 상황에서 apply 해야 함** |
 
@@ -168,6 +170,8 @@ terraform apply tfplan
 aws eks update-kubeconfig --region ap-northeast-2 --name point-$ENV-eks --alias point-$ENV
 # 새 ALB 는 DNS 이름이 바뀐다 → Route 53 레코드 갱신 (CI, terraform-apply 환경 승인 필요, #183)
 gh workflow run terraform-apply.yml -R JWDJM/point-infra -f root=global/aws/dns
+# 새 ALB 에는 WAF 가 붙어 있지 않다 → Web ACL 다시 연결 (CI, 같은 승인, #209)
+gh workflow run terraform-apply.yml -R JWDJM/point-infra -f root=global/aws/waf
 ```
 
 - 사람 손 없이 Application 전부 Synced/Healthy 가 된다 (ExternalSecret sync-wave -1, #166). 첫 sync 에서 CRD 미설치, HPA 메트릭 없음(새 Pod 의 CPU 메트릭이 생기기 전 약 1분 동안 ArgoCD 가 HPA 를 Degraded 로 본다, #182) 으로 `apps-aws-<env>` 가 몇 번 실패해도 Application retry 가 다시 시도한다 — 2026-12-03 기준 EKS 생성 약 9분, 전체 Healthy 까지 약 28분

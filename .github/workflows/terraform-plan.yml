@@ -29,7 +29,7 @@ jobs:
           changed=$(git diff --name-only "$BASE" HEAD -- infra/terraform)
           env_roots=""
           for e in $ACTIVE_ENVS; do env_roots="$env_roots $(cd infra/terraform && ls -d envs/aws-$e/*/ 2>/dev/null | sed 's#/$##')"; done
-          aws_roots="global/aws/ecr global/aws/github-oidc $env_roots global/aws/dns"
+          aws_roots="global/aws/ecr global/aws/github-oidc $env_roots global/aws/dns global/aws/waf"
           gcp_roots="envs/gcp-dr-standby envs/gcp-dr-compute"
           roots=""
           if echo "$changed" | grep -q '^infra/terraform/modules/aws/'; then roots="$roots $aws_roots"; fi

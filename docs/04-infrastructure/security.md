@@ -4,7 +4,7 @@
 
 | 계층 | 통제 | 구현 |
 |---|---|---|
-| 엣지 | DDoS, 봇, Rate Limit | AWS Shield Standard, 리전 WAF(ALB 연결): Managed Rules(Common, IP Reputation, Known Bad Inputs) + Rate-based rule |
+| 엣지 | DDoS, 봇, Rate Limit | AWS Shield Standard, 리전 WAF(ALB 연결, `global/aws/waf` #209): Managed Rules(IP Reputation, Known Bad Inputs, Common) + IP 별 Rate-based rule. 처음에는 COUNT 로 관찰 후 차단 전환, 규칙에 걸린 요청만 CloudWatch Logs `aws-waf-logs-point-<env>` 에 기록(`authorization`·`cookie` 헤더 가림) |
 | 네트워크 | 망분리, 최소 개방 | Private Subnet, SG 최소 포트, VPC Endpoint, 클라우드 간 VPN |
 | 계정/권한 | 최소 권한, 장기 키 금지 | IAM Role + OIDC, EKS Pod Identity, GKE Workload Identity |
 | K8s | 파드 권한 최소화 | Pod Security Standards(restricted), NetworkPolicy, non-root 이미지 (현재 non-root·securityContext 만 적용, PSS 라벨·NetworkPolicy 매니페스트 없음) |
