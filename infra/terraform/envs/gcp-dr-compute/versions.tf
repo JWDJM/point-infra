@@ -2,7 +2,7 @@ terraform {
   required_version = ">= 1.10"
   required_providers {
     google = { source = "hashicorp/google", version = "~> 6.0" }
-    helm   = { source = "hashicorp/helm", version = "~> 2.15" }
+    helm   = { source = "hashicorp/helm", version = "~> 3.0" }
   }
   # AWS 장애 중에도 접근 가능해야 하므로 GCS (ADR-0010)
   backend "gcs" {
@@ -16,5 +16,11 @@ provider "google" {
   region  = var.region
 }
 
-# TODO: GKE 생성 후 helm provider 를 GKE endpoint / token 으로 구성
-# provider "helm" { kubernetes { host = ..., token = ..., cluster_ca_certificate = ... } }
+data "google_client_config" "this" {} # 지금 terraform 을 실행하는 신원의 access token
+
+provider "helm" {
+  kubernetes = {
+    host  = "https://${module.gke.dns_endpoint}"
+    token = data.google_client_config.this.access_token
+  }
+}

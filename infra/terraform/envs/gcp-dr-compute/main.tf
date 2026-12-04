@@ -8,17 +8,62 @@
 data "terraform_remote_state" "standby" {
   backend = "gcs"
   config = {
-    bucket = "point-platform-tfstate-dr-CHANGE_ME"
+    bucket = var.gcp_state_bucket
     prefix = "envs/gcp-dr-standby"
   }
 }
 
-# TODO: module "gke" { source = "../../modules/gcp/gke" ... }
+locals {
+  standby = data.terraform_remote_state.standby.outputs
 
-# TODO: module "argocd" {
-#   source         = "../../modules/gcp/argocd-bootstrap"
-#   git_repo_url   = var.git_repo_url
-#   # AR 주소는 project_id 로 만든다 — overlays/gcp-dr 의 PROJECT_ID 자리표시자를 이 값으로 덮어쓴다 (#122)
-#   image_registry = "${var.region}-docker.pkg.dev/${var.project_id}/point-apps"
-#   depends_on     = [module.gke]
-# }
+  labels = {
+    project     = "point-platform"
+    env         = "dr-compute"
+    managed-by  = "terraform"
+    cost-center = "portfolio"
+  }
+}
+resource "google_project_service" "container" {
+  service            = "container.googleapis.com"
+  disable_on_destroy = false # 팀 공용 프로젝트 → destroy 때 API 를 끄지 않는다
+}
+resource "google_compute_router_nat" "this" {
+  name                               = "point-dr-nat"
+  nat_ip_allocate_option             = "AUTO_ONLY"
+  source_subnetwork_ip_ranges_to_nat = "ALL_SUBNETWORKS_ALL_IP_RANGES"
+  router                             = local.standby.router_name
+  region                             = var.region
+  log_config {
+    enable = true
+    filter = "ERRORS_ONLY"
+  }
+}
+
+module "gke" {
+  source              = "../../modules/gcp/gke"
+  name                = "point-dr-gke"
+  zone                = "${var.region}-a"
+  network             = local.standby.network_name
+  subnetwork          = local.standby.subnet_name
+  pods_range_name     = local.standby.pods_range_name
+  services_range_name = local.standby.services_range_name
+  master_ipv4_cidr    = "10.20.16.0/28"
+  node_count          = 2
+  machine_type        = "e2-standard-4" # 4 vCPU / 16GB
+
+  labels = local.labels
+
+  # NAT가 먼저 생성되어야 노드가 외부 이미지(ArgoCD, ESO 차트)를 받는다
+  depends_on = [
+    google_project_service.container,
+    google_compute_router_nat.this,
+  ]
+}
+
+module "argocd" {
+  source       = "../../modules/gcp/argocd-bootstrap"
+  git_repo_url = var.git_repo_url
+  # AR 주소는 project_id 로 만든다 — overlays/gcp-dr 의 PROJECT_ID 자리표시자를 이 값으로 덮어쓴다 (#122)
+  image_registry = "${var.region}-docker.pkg.dev/${var.project_id}/point-apps"
+  depends_on     = [module.gke]
+}
