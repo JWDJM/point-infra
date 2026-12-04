@@ -63,7 +63,8 @@ jobs:
         with: { directory: "infra/terraform", soft_fail: true }
       # 클라우드 자격 증명 없이 가능한 정적 검증
       - run: terraform init -backend=false -input=false
-      - run: terraform validate -no-color
+      - id: validate
+        run: terraform validate -no-color
       # 원격 plan: AWS root 는 gha-terraform-plan 역할로 (부트스트랩 후 Variables 에 TF_PLAN_ENABLED=true)
       #   GCP 는 envs/gcp-dr-standby 만 gha-tf-plan-gcp SA 로 (아래, #147). gcp-dr-compute 는 validate 까지만 —
       #   standby state 를 읽는 terraform_remote_state 의 버킷이 아직 자리표시자이고, apply 는 dr-failover.yml 몫이다
@@ -80,6 +81,7 @@ jobs:
           aws-region: ap-northeast-2
           mask-aws-account-id: true
       - name: terraform plan (원격 state)
+        id: plan_aws
         if: vars.TF_PLAN_ENABLED == 'true' && !startsWith(matrix.root, 'envs/gcp-') && !endsWith(matrix.root, '/30-cluster')
         env:
           TF_VAR_state_bucket: ${{ secrets.TF_STATE_BUCKET }}
@@ -87,7 +89,7 @@ jobs:
           TF_VAR_github_repository_ids: ${{ vars.TF_GITHUB_REPOSITORY_IDS }}
         run: |
           terraform init -input=false -reconfigure -backend-config="bucket=$TF_VAR_state_bucket"
-          terraform plan -input=false -no-color
+          terraform plan -input=false -no-color -out=tfplan
       # GCP: envs/gcp-dr-standby 원격 plan (#147). 부트스트랩(⑤(1)) 후 Variables 에 GCP_TF_ENABLED=true
       #   Variables: GCP_TF_WIF_PROVIDER, GCP_TF_PLAN_SA, GCP_TF_STATE_BUCKET, GCP_PROJECT_ID (프로젝트 번호·SA 이메일이 로그에 남는다 — Public 레포라 값은 이슈·PR 에 쓰지 않는다)
       - name: GCP 인증 (Workload Identity Federation)
@@ -97,6 +99,7 @@ jobs:
           workload_identity_provider: ${{ vars.GCP_TF_WIF_PROVIDER }}
           service_account: ${{ vars.GCP_TF_PLAN_SA }}
       - name: terraform plan (GCP, 원격 state)
+        id: plan_gcp
         if: vars.GCP_TF_ENABLED == 'true' && matrix.root == 'envs/gcp-dr-standby'
         env:
           TF_VAR_project_id: ${{ vars.GCP_PROJECT_ID }}
@@ -105,5 +108,22 @@ jobs:
           TF_VAR_github_repository_ids: ${{ vars.TF_GITHUB_REPOSITORY_IDS }}
         run: |
           terraform init -input=false -reconfigure -backend-config="bucket=$TF_VAR_gcp_state_bucket"
-          terraform plan -input=false -no-color
-      # TODO: plan 결과 PR 코멘트
+          terraform plan -input=false -no-color -out=tfplan
+      # plan 요약을 PR 코멘트로 — root 마다 코멘트 하나, 새 push 때 같은 코멘트를 고친다 (#203)
+      #   리소스 주소·동작만 남기고 계정 ID·ARN 은 가린다 (Public 레포, scripts/ci/plan-comment.sh)
+      #   fork PR 은 GITHUB_TOKEN 이 읽기 전용이라 건너뛴다. 앞 단계가 실패해도 결과를 남긴다 (always)
+      - name: plan 결과 PR 코멘트
+        if: always() && github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          PLAN_OUTCOME: ${{ steps.plan_aws.outcome == 'skipped' && steps.plan_gcp.outcome || steps.plan_aws.outcome }}
+          VALIDATE_OUTCOME: ${{ steps.validate.outcome }}
+        run: |
+          case "$PLAN_OUTCOME" in
+            success) status=planned ;;
+            skipped) [ "$VALIDATE_OUTCOME" = success ] && status=validate-only || status=failed ;;
+            *) status=failed ;;
+          esac
+          "$GITHUB_WORKSPACE/scripts/ci/plan-comment.sh" "${{ matrix.root }}" "$status" tfplan
