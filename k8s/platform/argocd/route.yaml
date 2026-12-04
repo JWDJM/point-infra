@@ -1,0 +1,30 @@
+# ArgoCD UI 를 앱 Gateway(point ns 의 Gateway point, k8s/components/aws/gateway.yaml)의 /argocd 경로로 노출 (#206)
+# 새 ALB 를 만들지 않는다 — 같은 ALB 에 규칙·대상 그룹만 추가된다 (Grafana /grafana 와 같은 방식, #139)
+# 다른 네임스페이스 Gateway 에 붙으려면 Gateway listener 의 allowedRoutes 가 argocd 를 허용해야 한다
+# ArgoCD 쪽 설정(server.insecure, server.rootpath=/argocd)은 Terraform modules/aws/argocd-bootstrap (30-cluster apply)
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: argocd
+spec:
+  parentRefs:   # 앱 HTTPRoute 와 같이 443 만. 80 에 붙이면 /argocd 가 443 리다이렉트를 건너뛴다 (gateway.yaml point-https-redirect)
+    - name: point
+      namespace: point
+      sectionName: https
+  rules:
+    - matches: [{ path: { type: PathPrefix, value: /argocd } }]
+      backendRefs: [{ name: argocd-server, port: 80 }]   # Service argocd-server (argo-cd 차트, 80 → 컨테이너 포트 server 8080)
+---
+# 대상 그룹: 파드 IP 직접 등록 + 헬스체크 (앱 TargetGroupConfiguration 과 같은 형태)
+apiVersion: gateway.k8s.aws/v1
+kind: TargetGroupConfiguration
+metadata:
+  name: argocd-server
+spec:
+  targetReference: { name: argocd-server }
+  defaultConfiguration:
+    targetType: ip
+    healthCheckConfig:
+      healthCheckPath: /argocd/healthz   # rootpath 아래 경로 — rootpath 설정이 반영됐는지도 함께 확인된다
+      healthCheckPort: "8080"            # 컨테이너 포트 server (server.insecure=true 라 HTTP)
+      healthCheckProtocol: HTTP

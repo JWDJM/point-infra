@@ -26,6 +26,17 @@ resource "helm_release" "argocd" {
         effect   = "NoSchedule"
       }]
     }
+    # UI 를 앱 Gateway(ALB)의 /argocd 경로로 노출 (#206). 라우트는 k8s/platform/argocd (Application argocd-route)
+    # - server.insecure: ALB 가 TLS 를 끝내고 파드에는 HTTP 로 보낸다. false 면 서버가 HTTP 요청을 HTTPS 로 리다이렉트해 ALB 경유 접속이 안 된다
+    # - server.rootpath: 서버가 /argocd 접두어를 스스로 떼고 처리한다 (/healthz 는 루트에도 남아 차트 probe 그대로).
+    #   rootpath 가 있으면 basehref 도 같은 값이 된다 (argo-cd v3.6.3 cmd/argocd-server) — 경고 로그가 없도록 같은 값으로 둔다
+    configs = {
+      params = {
+        "server.insecure" = true
+        "server.rootpath" = "/argocd"
+        "server.basehref" = "/argocd"
+      }
+    }
   })]
 }
 
