@@ -1,0 +1,72 @@
+name: drift-detect
+# Terraform drift 감지 (#202): 운영 중인 root 를 주 1회 plan 해서 코드와 실제 인프라가 다르면 이슈로 알린다
+#   콘솔·로컬 변경(AGENTS §4.1 ④ 금지)이 생겨도 알아챌 수 있게. 읽기 전용 — apply 하지 않는다
+#
+# 대상: terraform-apply.yml 과 같은 root
+#   AWS  global/aws/{ecr,github-oidc,dns,waf} + vars.TF_ACTIVE_ENVS 환경의 10-network·20-data (gha-terraform-plan 역할)
+#   GCP  envs/gcp-dr-standby (vars.GCP_TF_ENABLED 일 때, gha-tf-plan-gcp SA)
+#   제외 envs/aws-*/30-cluster — CI runner 가 EKS API 허용 IP 밖이라 plan 할 수 없다 (#116). 사람이 로컬 plan 으로 확인
+#        envs/gcp-dr-compute — 평시에는 리소스가 없다 (장애 때 dr-failover.yml 이 만든다)
+#
+# 결과: drift 가 있으면 "[drift] ..." 이슈를 열고(이미 열려 있으면 댓글), 실패한 root 가 있으면 워크플로도 실패로 표시
+on:
+  schedule:
+    - cron: "0 0 * * 1"   # 매주 월요일 09:00 KST
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+  issues: write
+
+# apply 와 겹치지 않게 같은 group 을 쓰지는 않는다 — plan 은 -lock=false 로 state 를 잠그지 않는다
+concurrency:
+  group: drift-detect
+  cancel-in-progress: false
+
+env:
+  AWS_REGION: ap-northeast-2
+  TF_IN_AUTOMATION: "true"
+  # 여러 root 가 같이 쓰는 변수. root 에 선언이 없으면 Terraform 이 무시한다
+  TF_VAR_state_bucket: ${{ secrets.TF_STATE_BUCKET }}
+  TF_VAR_github_org_id: ${{ github.repository_owner_id }}
+  TF_VAR_github_repository_ids: ${{ vars.TF_GITHUB_REPOSITORY_IDS }}
+  TF_VAR_project_id: ${{ vars.GCP_PROJECT_ID }}
+  TF_VAR_gcp_state_bucket: ${{ vars.GCP_TF_STATE_BUCKET }}
+
+jobs:
+  drift:
+    if: vars.TF_PLAN_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with: { terraform_wrapper: false }   # -detailed-exitcode·show -json 을 그대로 쓰려고
+      - uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+        with:
+          role-to-assume: ${{ secrets.AWS_TF_PLAN_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+          mask-aws-account-id: true
+      - name: GCP 인증 (Workload Identity Federation)
+        if: vars.GCP_TF_ENABLED == 'true'
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        with:
+          workload_identity_provider: ${{ vars.GCP_TF_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_TF_PLAN_SA }}
+      - name: plan (-detailed-exitcode) → drift 이슈
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          TF_STATE_BUCKET: ${{ secrets.TF_STATE_BUCKET }}
+          GCP_TF_STATE_BUCKET: ${{ vars.GCP_TF_STATE_BUCKET }}
+          ACTIVE_ENVS: ${{ vars.TF_ACTIVE_ENVS }}
+          GCP_ENABLED: ${{ vars.GCP_TF_ENABLED }}
+        run: |
+          roots="global/aws/ecr global/aws/github-oidc"
+          for e in dev prod; do
+            case " $ACTIVE_ENVS " in *" $e "*) roots="$roots envs/aws-$e/10-network envs/aws-$e/20-data" ;; esac
+          done
+          roots="$roots global/aws/dns global/aws/waf"
+          [ "$GCP_ENABLED" = "true" ] && roots="$roots -- envs/gcp-dr-standby"
+          echo "drift 확인 대상: $roots"
+          scripts/ci/drift-detect.sh $roots
