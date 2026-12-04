@@ -16,7 +16,7 @@
 | Terraform (AWS) | 🟡 | vpc, eks, rds(RDS for PostgreSQL 16 Multi-AZ, ADR-0013, #72), karpenter, elasticache, ecr, app-secrets, `argocd-bootstrap`(30-cluster, #93) 작성. **aws-prod 10·20·30 + global(ecr·github-oidc) 적용됨** (2026-11-30~12-02). dev 미구축(#125), WAF `global/aws/waf` 작성(#209, apply 전) |
 | Terraform (GCP) | 🟡 | argocd-bootstrap 작성. network·cloudsql·gke·vpn 스텁 |
 | K8s / GitOps | 🟡 | base(서비스 4개, web, db-migration Job, maintenance), overlays(aws-dev·aws-prod·gcp-dr), Gateway API, ExternalSecret ✅. **prod 동작**: root-aws-prod(Karpenter·LBC·ESO·KEDA·모니터링 Application) + apps-aws-prod(Terraform 생성, 래퍼 `overlays/aws-<env>-ecr` 에서 ECR 주소 주입 #100) Synced/Healthy. 모니터링 인프라 적용 전(#121) |
-| CI/CD | 🟡 | 앱: 테스트·빌드·Trivy → ECR push(`dev-sha-*`) → dev bump PR, `promote`(`prod-sha-*` → prod bump PR) ✅ (#84, #126). infra: terraform-plan·apply(승인, `TF_ACTIVE_ENVS`, 30-cluster 로컬 예외 #116) ✅. Artifact Registry push(#107)·drift TODO. plan PR 코멘트 ✅ (#203) |
+| CI/CD | 🟡 | 앱: 테스트·빌드·Trivy → ECR push(`dev-sha-*`) → dev bump PR, `promote`(`prod-sha-*` → prod bump PR) ✅ (#84, #126). infra: terraform-plan·apply(승인, `TF_ACTIVE_ENVS`, 30-cluster 로컬 예외 #116) ✅. Artifact Registry push(#107) TODO. drift-detect ✅ (#202). plan PR 코멘트 ✅ (#203) |
 | DR 복제 (`cdc/`) | ✅ 설정 SQL | 논리 복제 Publication(RDS)·Subscription(Cloud SQL) SQL (ADR-0020). 적용 자동화는 없음. sg-rds 규칙(Cloud SQL 대역)·RDS 파라미터(pg_cron, `max_slot_wal_keep_size`)는 `modules/aws/rds` ✅ (#72) |
 | DR 자동화 | 🟡 | `dr-failover.yml` 단계 골격, SQL 2종(시퀀스·지갑) 작성. 셸 스크립트 5종은 TODO |
 | 부하 테스트 | 🟡 | k6 S2·S3 만, **`X-User-Id` 헤더 기반이라 현재 JWT 인증과 맞지 않음** |
@@ -63,7 +63,7 @@
 | infra `terraform-plan.yml` | 🟡 | fmt·tflint·checkov(soft fail)·`init -backend=false`·validate ✅. 원격 plan ✅ (`TF_PLAN_ENABLED`, AWS root 중 `TF_ACTIVE_ENVS` 환경만, 30-cluster 는 validate 까지 #116). PR 코멘트 ✅ (#203, root 마다 하나·새 push 때 갱신, 리소스 주소·동작만, 계정 ID·ARN 가림) |
 | infra `pr-title-lint.yml` | ✅ | Conventional Commits |
 | infra `terraform-apply.yml` | ✅ | push main(infra/terraform/**)·수동 → plan → environment `terraform-apply` 승인 → apply. AWS root 중 `TF_ACTIVE_ENVS`(현재 `prod`) 환경의 10·20 + global. 30-cluster 제외(로컬 예외, #116). GCP `envs/gcp-dr-standby` 는 WIF(`gha-tf-plan-gcp`·`gha-tf-apply-gcp`) job 추가 — 부트스트랩 전이라 `GCP_TF_ENABLED` 꺼짐 (#147) |
-| infra `drift-detect.yml` | ❌ | [cicd-pipeline](../04-infrastructure/cicd-pipeline.md) 표에만 있음 |
+| infra `drift-detect.yml` | ✅ | 주 1회 + 수동, 운영 root plan → drift 이슈 (#202). 30-cluster 제외 (#116) |
 | infra `dr-failover.yml` | 🟡 | 승인 환경·단계 골격 ✅, 호출하는 스크립트가 TODO |
 | infra `dr-failback.yml` | 🟡 | 골격 |
 
