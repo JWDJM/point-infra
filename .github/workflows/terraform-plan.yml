@@ -52,7 +52,10 @@ jobs:
       run: { working-directory: "infra/terraform/${{ matrix.root }}" }
     steps:
       - uses: actions/checkout@v7
+      # wrapper 를 끈다: 켜져 있으면 stdout 에 `[command]...` 줄이 붙어 `terraform show -json` 을 jq 가 읽지 못한다
+      #   (plan-comment.sh, #203). wrapper 출력(steps.*.outputs.stdout)을 쓰는 단계는 없다 — terraform-apply.yml 과 같은 설정
       - uses: hashicorp/setup-terraform@v4
+        with: { terraform_wrapper: false }
       - run: terraform fmt -check -recursive ${{ github.workspace }}/infra/terraform
       - name: tflint
         uses: terraform-linters/setup-tflint@v6
