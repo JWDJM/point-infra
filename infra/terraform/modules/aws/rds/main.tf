@@ -28,6 +28,22 @@ resource "aws_db_parameter_group" "this" {
     name  = "max_slot_wal_keep_size"
     value = tostring(var.max_slot_wal_keep_size_mb)
   }
+  # 느린 쿼리·락 대기를 postgresql 로그에 남긴다 → CloudWatch Logs 로 내보내 Grafana 에서 조회 (#194, #140). 모두 dynamic — 재부팅 없음
+  # log_statement = all 은 쓰지 않는다 (모든 쿼리 기록 → 개인정보가 로그에 남을 수 있음)
+  parameter {
+    name  = "log_min_duration_statement"
+    value = tostring(var.log_min_duration_statement_ms)
+  }
+  # deadlock_timeout(기본 1초)보다 오래 락을 기다리면 기록
+  parameter {
+    name  = "log_lock_waits"
+    value = "1"
+  }
+  # 느린 쿼리 로그에 바인드 파라미터 값(이메일 등)을 남기지 않는다 — 쿼리 모양만 기록
+  parameter {
+    name  = "log_parameter_max_length"
+    value = "0"
+  }
 
   tags = var.tags
 }
@@ -69,7 +85,18 @@ resource "aws_db_instance" "this" {
   auto_minor_version_upgrade = true
   apply_immediately          = false # 파라미터·클래스 변경은 유지 관리 기간에
 
+  # postgresql 로그(에러·느린 쿼리·락 대기)를 CloudWatch Logs 로. 로그 그룹은 아래에서 먼저 만든다 (보관 기간 지정)
+  enabled_cloudwatch_logs_exports = ["postgresql"]
+  depends_on                      = [aws_cloudwatch_log_group.postgresql]
+
   tags = var.tags
+}
+
+# RDS 가 직접 만들면 보관 기간이 무기한 → 먼저 만들어 보관 기간을 정하고, destroy 때 같이 지운다
+resource "aws_cloudwatch_log_group" "postgresql" {
+  name              = "/aws/rds/instance/${var.name}-pg/postgresql"
+  retention_in_days = var.log_retention_days
+  tags              = var.tags
 }
 
 # sg-rds (network-design §4): EKS 노드 + GCP Cloud SQL 대역(논리 복제 구독, HA VPN 경유) 5432 만
