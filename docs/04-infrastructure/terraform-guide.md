@@ -171,7 +171,10 @@ aws eks update-kubeconfig --region ap-northeast-2 --name point-$ENV-eks --alias 
 # 새 ALB 는 DNS 이름이 바뀐다 → Route 53 레코드 갱신 (CI, terraform-apply 환경 승인 필요, #183)
 gh workflow run terraform-apply.yml -R JWDJM/point-infra -f root=global/aws/dns
 # 새 ALB 에는 WAF 가 붙어 있지 않다 → Web ACL 다시 연결 (CI, 같은 승인, #209)
+#   먼저 Gateway ALB 가 생겼는지 확인한다 (ArgoCD 가 Gateway 를 만든 뒤 LBC 가 만든다). 없으면 prod 는 plan 이 실패하고, dev 는 연결 없이 끝난다
+kubectl -n point get gateway point -o jsonpath='{.status.addresses[0].value}'   # ALB DNS 이름이 나와야 한다
 gh workflow run terraform-apply.yml -R JWDJM/point-infra -f root=global/aws/waf
+#   실행 후 apply 로그의 output web_acls 에서 해당 환경 associated = true 확인
 ```
 
 - 사람 손 없이 Application 전부 Synced/Healthy 가 된다 (ExternalSecret sync-wave -1, #166). 첫 sync 에서 CRD 미설치, HPA 메트릭 없음(새 Pod 의 CPU 메트릭이 생기기 전 약 1분 동안 ArgoCD 가 HPA 를 Degraded 로 본다, #182) 으로 `apps-aws-<env>` 가 몇 번 실패해도 Application retry 가 다시 시도한다 — 2026-12-03 기준 EKS 생성 약 9분, 전체 Healthy 까지 약 28분

@@ -6,6 +6,14 @@ data "aws_lbs" "gateway" {
     "elbv2.k8s.aws/cluster"     = each.value.cluster
     "gateway.k8s.aws.alb/stack" = "point/point"
   }
+
+  # 태그가 바뀌거나 조회가 비면 연결이 조용히 삭제된다 → require_alb 환경은 여기서 멈춘다
+  lifecycle {
+    postcondition {
+      condition     = !each.value.require_alb || length(self.arns) > 0
+      error_message = "${each.key} Gateway ALB 를 태그로 찾지 못함 — WAF 연결이 지워지지 않게 중단. ALB 가 생긴 뒤 다시 실행"
+    }
+  }
 }
 
 module "waf" {

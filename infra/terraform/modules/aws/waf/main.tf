@@ -15,6 +15,9 @@ locals {
   rate_rule_priority = 40
 }
 
+# 요청 샘플(sampled_requests)은 끈다: 샘플에는 Authorization·Cookie 원문이 남고 redacted_fields 는 로그에만 적용된다
+#   오탐 확인은 헤더를 가린 CloudWatch Logs(아래)와 CloudWatch 지표로 한다
+
 resource "aws_wafv2_web_acl" "this" {
   name        = "${var.name}-web-acl"
   description = "Gateway ALB regional WAF (ADR-0014)"
@@ -54,7 +57,7 @@ resource "aws_wafv2_web_acl" "this" {
       visibility_config {
         cloudwatch_metrics_enabled = true
         metric_name                = "${var.name}-${rule.key}"
-        sampled_requests_enabled   = true
+        sampled_requests_enabled   = false
       }
     }
   }
@@ -87,14 +90,14 @@ resource "aws_wafv2_web_acl" "this" {
     visibility_config {
       cloudwatch_metrics_enabled = true
       metric_name                = "${var.name}-rate-limit-per-ip"
-      sampled_requests_enabled   = true
+      sampled_requests_enabled   = false
     }
   }
 
   visibility_config {
     cloudwatch_metrics_enabled = true
     metric_name                = "${var.name}-web-acl"
-    sampled_requests_enabled   = true
+    sampled_requests_enabled   = false
   }
 }
 
