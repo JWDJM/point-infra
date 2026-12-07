@@ -55,7 +55,7 @@ body=$(mktemp)
     validate-only)
       echo "### ☑️ \`${ROOT}\` — 원격 plan 없음 (fmt·tflint·validate 통과)"
       echo
-      echo "30-cluster 는 로컬 plan (#116), GCP root 는 \`GCP_TF_ENABLED\` 전, AWS 는 \`TF_PLAN_ENABLED\` 전에는 원격 plan 을 하지 않는다."
+      echo "30-cluster 는 공용 작업 서버에서 plan (#116, #232), GCP root 는 \`GCP_TF_ENABLED\` 전, AWS 는 \`TF_PLAN_ENABLED\` 전에는 원격 plan 을 하지 않는다."
       ;;
     *) echo "unknown status: $STATUS" >&2; exit 1 ;;
   esac
