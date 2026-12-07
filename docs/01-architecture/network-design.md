@@ -65,6 +65,7 @@ AWS Customer GW x2 ──(Tunnel 3, 4)┘
 | HA VPN + Cloud Router | - | 상시 |
 | Global Static IP `dr-ingress-ip` | - | 상시 (DNS 사전 등록용) |
 | Cloud NAT | - | 장애 시 생성 |
+| GKE 컨트롤 플레인 (private, `master_ipv4_cidr`) | 10.20.16.0/28 | 장애 시 생성 (서브넷·보조 대역과 겹치지 않는 곳, #173) |
 
 ## 6. DNS
 
