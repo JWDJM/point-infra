@@ -70,7 +70,7 @@ infra/terraform/
 |---|---|---|
 | VPC | `10.11.0.0/16` | `10.10.0.0/16` |
 | NAT | 1개 | AZ별 |
-| RDS | `db.t4g.micro`, 단일 AZ, 백업 1일, 삭제 보호 끔 | `db.t4g.medium`, Multi-AZ, 백업 7일, 삭제 보호 + 최종 스냅샷 |
+| RDS | `db.t4g.micro`, 단일 AZ, 백업 1일, 삭제 보호 끔 | `db.t4g.medium`, Multi-AZ, 백업 7일(PITR), 삭제 보호 + 최종 스냅샷, **AWS Backup 일간 35일·월간 1년** (#236) |
 | ElastiCache | 1노드 | 2노드 Multi-AZ |
 | Secrets Manager 복구 기간 | 0일 (즉시 재생성) | 7일 |
 | system 노드(컨트롤러 전용) / 로그 보관 | t3.medium 2~3 / 7일 | t3.medium 2~4 / 30일 |
