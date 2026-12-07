@@ -50,3 +50,8 @@ output "ops_instance_id" {
   description = "SSM 접속 대상 — aws ssm start-session --target <id>"
   value       = module.ops_workstation.instance_id
 }
+
+output "vgw_id" {
+  description = "VGW ID — envs/shared-vpn (#265) 이 읽는다"
+  value       = module.vpc.vgw_id
+}

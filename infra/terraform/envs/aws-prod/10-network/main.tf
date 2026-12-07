@@ -12,6 +12,7 @@ module "vpc" {
   data_subnets   = ["10.10.128.0/24", "10.10.129.0/24", "10.10.130.0/24"]
 
   single_nat_gateway = false # AZ별 NAT
+  enable_vpn_gateway = true  # GCP DR HA VPN을 받을 VGW 생성 + App, Data 라우트 전파
   tags               = local.tags
 }
 

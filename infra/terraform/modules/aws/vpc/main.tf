@@ -27,7 +27,19 @@ module "vpc" {
     "kubernetes.io/role/internal-elb" = 1
     "karpenter.sh/discovery"          = var.cluster_name # Karpenter 가 노드를 둘 서브넷
   }
+
+  enable_vpn_gateway                 = var.enable_vpn_gateway
+  amazon_side_asn                    = var.vpn_amazon_side_asn
+  propagate_private_route_tables_vgw = var.enable_vpn_gateway
+
   tags = var.tags
+}
+
+# RDS → Cloud SQL 응답 경로 (논리 복제, ADR-0020). VPC 모듈에 database 전파 옵션이 없어 직접 추가 (#264)
+resource "aws_vpn_gateway_route_propagation" "data" {
+  count          = var.enable_vpn_gateway ? 1 : 0
+  vpn_gateway_id = module.vpc.vgw_id
+  route_table_id = module.vpc.database_route_table_ids[0]
 }
 
 # S3 Gateway 엔드포인트 (무료): 노드 → S3(ECR 이미지 레이어 등) 트래픽이 NAT 를 거치지 않는다

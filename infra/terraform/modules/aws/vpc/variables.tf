@@ -48,3 +48,15 @@ variable "tags" {
   type        = map(string)
   default     = {}
 }
+
+variable "enable_vpn_gateway" {
+  description = "GCP DR HA VPN을 받을 VGW 생성 + App, Data 라우트 전파(prod 만, #264)"
+  type        = bool
+  default     = false
+}
+
+variable "vpn_amazon_side_asn" {
+  description = "VGW 의 AWS 쪽 BGP ASN — GCP Cloud Router 64514 와 달라야 한다 (network-design §3)"
+  type        = string
+  default     = "64512"
+}
