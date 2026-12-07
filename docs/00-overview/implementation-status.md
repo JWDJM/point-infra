@@ -31,7 +31,7 @@
 | `modules/aws/eks` | ✅ | terraform-aws-modules/eks `~> 21.0` (#79). API 엔드포인트 public(허용 CIDR 제한 TODO) |
 | DB 모듈 | ✅ | `modules/aws/rds` — RDS for PostgreSQL 16 Multi-AZ, 파라미터 그룹(논리 복제·force_ssl·pg_cron·max_slot_wal_keep_size), sg-rds(EKS 노드 + Cloud SQL 대역 10.30.0.0/20), KMS, Secrets Manager 관리 비밀번호 (ADR-0013, 0020, #72). dev·prod 적용됨, 느린 쿼리·락 대기 로그 CloudWatch 내보내기 (#194) |
 | `modules/aws/karpenter`, `elasticache`, `ecr`, `app-secrets` | ✅ | Karpenter AWS 쪽(IAM·SQS·EventBridge, Helm 은 ArgoCD), Valkey replication group, ECR 6개(IMMUTABLE·스캔, 수명주기: `prod-` 20개 우선 보존 + 전체 30개, #126), Secrets Manager 칸 (#80). prod 적용됨 |
-| `modules/aws/waf` | ✅ | 리전 Web ACL(관리형 규칙 3종 + IP Rate-based, 기본 COUNT) + Gateway ALB 연결 + CloudWatch Logs. `global/aws/waf` 가 dev·prod 별로 호출 (#209). dev·prod 적용됨. 옛 스텁 `modules/aws/edge` 는 남아 있음 |
+| `modules/aws/waf` | ✅ | 리전 Web ACL(관리형 규칙 3종 + IP Rate-based + 스캔 경로 탐지, 규칙별 COUNT/BLOCK `rule_actions`, 기본 COUNT) + Gateway ALB 연결 + CloudWatch Logs. `global/aws/waf` 가 dev·prod 별로 호출 (#209). dev·prod 적용됨. 옛 스텁 `modules/aws/edge` 는 남아 있음 |
 | `modules/aws/argocd-bootstrap` | ✅ | helm_release ArgoCD(system 노드 고정) + root Application `root-aws-<env>` + 앱 Application `apps-aws-<env>`(kustomize.images 로 ECR 주소 주입, #100), 30-cluster 에서 호출 (#93) |
 | `modules/gcp/argocd-bootstrap` | ✅ | helm_release ArgoCD + root Application `root-gcp-dr` + 앱 Application `apps-gcp-dr`(래퍼 `overlays/gcp-dr-ar`, kustomize.images 로 AR 주소 주입, #122). gcp-dr-compute 호출은 GKE 모듈과 함께 TODO |
 | `modules/gcp/network`, `cloudsql`, `gke`, `shared/vpn` | 🟡 스텁 | 다른 팀원 진행 중 (#171~#174, network PR #191) |

@@ -9,10 +9,30 @@ variable "alb_arn" {
   default     = null
 }
 
-variable "count_only" {
-  description = "true 면 관리형 규칙·Rate-based 규칙이 차단하지 않고 COUNT(관찰)만 한다. 오탐을 로그로 확인한 뒤 false(차단)로 바꾼다"
-  type        = bool
-  default     = true
+variable "rule_actions" {
+  description = <<-EOT
+    규칙별 동작. "count" = 차단하지 않고 집계·로그만 (관찰), "block" = 차단.
+    처음에는 모두 count 로 두고, 로그로 오탐이 없는 규칙부터 하나씩 block 으로 바꾼다 (오탐 위험 낮은 순: ip_reputation → known_bad_inputs → rate_limit → common).
+      ip_reputation    = AWSManagedRulesAmazonIpReputationList
+      known_bad_inputs = AWSManagedRulesKnownBadInputsRuleSet
+      common           = AWSManagedRulesCommonRuleSet
+      rate_limit       = IP 별 Rate-based 규칙
+      scanner_path     = 스캔 경로 탐지 규칙 (/.env, /.git, /actuator 등, 라벨 point:scanner-path)
+    빠진 키는 count 다.
+  EOT
+  type = object({
+    ip_reputation    = optional(string, "count")
+    known_bad_inputs = optional(string, "count")
+    common           = optional(string, "count")
+    rate_limit       = optional(string, "count")
+    scanner_path     = optional(string, "count")
+  })
+  default = {}
+
+  validation {
+    condition     = alltrue([for k, v in var.rule_actions : contains(["count", "block"], v)])
+    error_message = "rule_actions 의 값은 \"count\" 또는 \"block\" 이어야 한다."
+  }
 }
 
 variable "rate_limit" {
