@@ -31,3 +31,21 @@
 
 ## 4. 사후 (Postmortem)
 - 템플릿: 타임라인 / 영향 / 근본 원인 / 잘된 점 / 개선 과제 (Blameless)
+
+## RDS 백업에서 복구 (prod)
+
+| 백업 | 보관 | 쓰임 |
+|---|---|---|
+| RDS 자동 백업 (PITR) | 7일 | 최근 7일 안의 **특정 시각**으로 되돌릴 때 (실수로 지운 데이터 등) |
+| AWS Backup `point-prod-backup-vault` | 일간: 매일 02:00 KST·35일 / 월간: 매월 1일 02:00 KST·1년 | 7일보다 오래된 시점(일 단위), 월초 시점 재현(감사) (#236) |
+| 최종 스냅샷 `point-prod-pg-final` | 인스턴스 삭제 시 1개 | 실수로 인스턴스를 지웠을 때 |
+
+```bash
+# 복구 지점 확인 (읽기)
+aws backup list-recovery-points-by-backup-vault --backup-vault-name point-prod-backup-vault \
+  --query 'RecoveryPoints[].[CreationDate,Status,RecoveryPointArn]' --output table
+```
+
+- 복원은 **항상 새 인스턴스**로 만든다 (기존 인스턴스를 덮어쓰지 않는다). 새 인스턴스는 Terraform 밖 리소스라 AGENTS §4.1 표에 없는 작업(④)이다 — 장애 대응으로 복원할 때는 incident 이슈에 사전 기록 후 진행하고, 정기 복원 테스트 절차는 별도로 정한다 (#236)
+- 포인트 원장은 append-only 다 — 복원 인스턴스에서 필요한 행만 확인·비교하고, 운영 DB 에 직접 덮어쓰지 않는다 (AGENTS §4)
+

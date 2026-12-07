@@ -13,9 +13,9 @@ module "rds" {
   multi_az                 = true
   allocated_storage_gb     = 50
   max_allocated_storage_gb = 200
-  backup_retention_days    = 7
+  backup_retention_days    = 7 # PITR. 장기 보관은 아래 AWS Backup (#236)
   deletion_protection      = true
-  tags                     = local.tags
+  tags                     = merge(local.tags, { Backup = "daily" }) # AWS Backup 대상 (#236)
 }
 
 module "redis" {
@@ -55,4 +55,13 @@ module "loki_storage" {
   name          = local.name
   force_destroy = false # prod: 로그가 남아 있으면 destroy 가 실패한다 (실수로 지우지 않게)
   tags          = local.tags
+}
+
+# AWS Backup — prod RDS 장기 보관 (일간 02:00 KST·35일, 월간 매월 1일·1년). dev 는 비용 때문에 제외 (#236)
+#   대상 = Backup=daily AND project=point-platform 태그를 가진 RDS DB (공용 계정의 다른 리소스 제외)
+module "backup" {
+  source         = "../../../modules/aws/backup"
+  name           = local.name
+  selection_tags = { Backup = "daily", project = local.tags.project }
+  tags           = local.tags
 }
