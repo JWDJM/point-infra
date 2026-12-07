@@ -137,6 +137,19 @@ terraform plan -out=tfplan \
 | DR 논리 복제 (ADR-0020) | RDS 파라미터 그룹에 `rds.logical_replication=1`, `shared_preload_libraries` 에 `pg_cron`, `max_slot_wal_keep_size` (모두 재부팅 필요할 수 있음 → 첫 apply 에 포함). sg-rds 에 GCP Cloud SQL 대역 `10.30.0.0/20` 5432 인바운드, GCP PSA 피어링 custom route export. 구독은 이 경로가 열린 뒤 `cdc/subscription.sql` 로 만든다 |
 | ElastiCache (ADR-0019) | 원장 반영 Stream 을 담으므로 **Multi-AZ + 자동 장애 조치** 필수, 전송 암호화. 보존 7일분 Stream 을 고려해 메모리 산정 |
 
+### CI apply 가 실패했을 때 — re-run 하지 않는다 (#237)
+
+GitHub Actions 의 **re-run 은 원래 실행의 커밋으로 다시 돈다.** 그 사이 main 에 Terraform 변경이 들어왔다면, 옛 코드 기준으로 그 리소스를 **삭제**한다 (2026-12-07: 실패했던 12-04 실행을 re-run 해 공용 작업 서버·Secrets Manager 칸이 지워짐).
+
+- terraform-apply 는 실행 커밋의 `infra/terraform` 이 main 최신과 다르면 detect·apply 단계에서 멈춘다 (Terraform 과 무관한 머지 — 이미지 bump 등 — 는 영향 없음)
+- 실패했으면 원인을 고친 뒤 **최신 main 으로 다시 실행**한다:
+
+```bash
+gh workflow run terraform-apply.yml -R JWDJM/point-infra -f root=<root>   # 예: envs/aws-prod/20-data
+```
+
+- 대기 중인 실행이 여러 개일 때도 같다 — 먼저 머지된 Terraform 변경의 실행이 멈추면, 그 변경이 바꾼 root 를 dispatch 로 다시 실행한다
+
 ### 30-cluster 를 실행하는 곳 — 팀 공용 작업 서버 (#232)
 
 30-cluster 는 plan 부터 EKS API 에 접속해야 해서 CI 가 아니라 사람이 실행한다 (#116). 특정 노트북(허용 IP)에 묶이지 않도록, **환경마다 VPC 안에 공용 작업 서버**를 둔다 (`modules/aws/ops-workstation`, 10-network 가 만든다).
