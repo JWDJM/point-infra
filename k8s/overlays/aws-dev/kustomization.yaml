@@ -68,4 +68,4 @@ images:   # CI 가 태그를 자동 커밋 (옛 overlays/aws 의 값을 그대�
     newTag: "dev-sha-c2b1b4d"
   - name: web   # newTag 는 frontend CI 봇이 추가한다 (직접 수정 금지)
     newName: ACCOUNT_ID.dkr.ecr.ap-northeast-2.amazonaws.com/web
-    newTag: "dev-sha-c2fae4a"
+    newTag: "dev-sha-acd98ba"
