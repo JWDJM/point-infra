@@ -60,6 +60,22 @@ kubectl -n monitoring port-forward ds/alloy 12345:12345
 
 화면에서 고친 내용은 Grafana 파드가 다시 뜨면 사라진다 → **Share → Export → JSON** 을 `manifests/base/dashboards.yaml` 에 붙여 넣는다.
 
+## 메인 대시보드 (`Point / 메인`, #241)
+
+장애·이벤트 피크 때 먼저 여는 한 화면. 위에서 아래로 "이상이 있나 → 언제부터·어느 서비스 → 자원 한계 → 오류 로그" 순서로 본다. 원인 분석은 위쪽 **Point 상세**(`Point / 서비스 개요`)·**Kubernetes** 링크로 넘어간다.
+
+| 줄 | 패널 |
+|---|---|
+| ① 상태 타일 | 서비스 상태(UP 파드 수), 발생 중 알람(P1 / P2·P3), 전체 요청, 5xx 비율, 평균 응답시간, 보상 pending·DLQ, 재시작(1h)·OOM |
+| ② 추세 | 서비스별 요청·5xx 비율·평균 응답시간 |
+| ③ 포화도 | 확장 여유(HPA 현재/최대), 파드 CPU(requests 대비), 노드 수·Pending 파드, Hikari 커넥션 풀, Redis 메모리, RDS CPU |
+| ④ 오류 로그 | `Connection is not available`, `reward apply failed`, `reward stream read failed`, `moved to DLQ` 1분당 건수 (Loki 문자열 검색) |
+
+- **발생 중 알람** 은 Prometheus 의 `ALERTS` 지표라 Alertmanager 가 없는 dev 에서도 나온다. 목록은 Alerting → Alert rules.
+- **평균 응답시간** 은 p95 대체 — 앱 히스토그램(point-backend#63) 반영 후 `job:http_server_requests:p95_5m` 으로 바꾼다.
+- **확장 여유** 는 HPA·KEDA 가 있는 point-query·event-service 만 나온다.
+- **Redis 최대치 선** 은 exporter 가 `maxmemory` 를 읽을 수 있을 때만 그려진다 (ElastiCache 는 `CONFIG` 명령 제한).
+
 ## RDS 패널
 
 `Point / 서비스 개요` 아래쪽 RDS 행은 CloudWatch(`AWS/RDS`)를 조회한다 — CPU·CPU 크레딧·커넥션·여유 메모리·여유 스토리지·읽기·쓰기 지연.
