@@ -101,3 +101,15 @@ variable "tags" {
   type        = map(string)
   default     = {}
 }
+
+variable "addon_versions" {
+  description = "EKS 애드온 버전 고정 (#231) — 올릴 때는 PR 로 바꾸고 dev 먼저 적용. 빈 값이면 모듈이 최신 빌드를 고른다"
+  type        = map(string)
+  default = {
+    "vpc-cni"                = "v1.23.3-eksbuild.3"
+    "coredns"                = "v1.14.7-eksbuild.42"
+    "kube-proxy"             = "v1.37.0-eksbuild.45"
+    "eks-pod-identity-agent" = "v1.5.0-eksbuild.3"
+    "metrics-server"         = "v0.9.1-eksbuild.2"
+  }
+}

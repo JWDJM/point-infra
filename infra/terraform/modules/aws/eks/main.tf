@@ -32,22 +32,32 @@ module "eks" {
     }
   }
 
+  # Secret(etcd) 봉투 암호화 — 모듈 기본값과 같지만 코드에 명시한다 (#231)
+  #   키 관리자를 안 주면 모듈이 "apply 실행자" 를 넣어, 노트북(IAM 사용자) ↔ 공용 작업 서버(역할)로 바뀔 때마다 키 정책이 바뀐다
+  #   → 클러스터 관리자 목록(사람 + 서버 역할)으로 고정. 계정 root 위임 문구(기본 정책)는 유지
+  encryption_config      = { resources = ["secrets"] }
+  create_kms_key         = true
+  kms_key_administrators = var.admin_principal_arns
+
   enabled_log_types                      = ["api", "audit", "authenticator"]
   cloudwatch_log_group_retention_in_days = var.log_retention_days
 
   addons = {
     # coredns·metrics-server 는 기본 toleration 에 CriticalAddonsOnly 가 있다 → nodeSelector 만 더해 system 노드에 고정
     coredns = {
+      addon_version        = var.addon_versions["coredns"]
       configuration_values = jsonencode({ nodeSelector = { workload = "system" } })
     }
-    kube-proxy = {}
+    kube-proxy = { addon_version = var.addon_versions["kube-proxy"] }
     # before_compute: 노드 그룹보다 먼저 설치 → 첫 노드부터 Prefix Delegation·Pod Identity 적용
     vpc-cni = {
+      addon_version        = var.addon_versions["vpc-cni"]
       before_compute       = true
       configuration_values = jsonencode({ env = { ENABLE_PREFIX_DELEGATION = "true" } })
     }
-    eks-pod-identity-agent = { before_compute = true }
+    eks-pod-identity-agent = { before_compute = true, addon_version = var.addon_versions["eks-pod-identity-agent"] }
     metrics-server = { # HPA(point-query)·KEDA CPU 트리거, kubectl top
+      addon_version        = var.addon_versions["metrics-server"]
       configuration_values = jsonencode({ nodeSelector = { workload = "system" } })
     }
   }
@@ -66,6 +76,19 @@ module "eks" {
       labels         = { workload = "system" } # CoreDNS, metrics-server, LBC, ESO, KEDA, Karpenter
       taints = {
         critical = { key = "CriticalAddonsOnly", value = "true", effect = "NO_SCHEDULE" } # 앱 파드는 못 온다
+      }
+      # 루트 볼륨 암호화 (#231) — 계정 EBS 기본 암호화가 꺼져 있다(공용 계정이라 계정 설정은 바꾸지 않음).
+      # Karpenter 노드와 같은 AWS 관리형 키(aws/ebs). 크기·타입은 기존 값 그대로 — 바꾸면 노드가 롤링 교체된다
+      block_device_mappings = {
+        xvda = {
+          device_name = "/dev/xvda"
+          ebs = {
+            volume_size           = 20
+            volume_type           = "gp3"
+            encrypted             = true
+            delete_on_termination = true
+          }
+        }
       }
     }
   }

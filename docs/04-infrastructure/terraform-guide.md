@@ -134,6 +134,8 @@ terraform plan -out=tfplan \
 | 항목 | 요구사항 |
 |---|---|
 | EKS 애드온 순서 | `vpc-cni`(Prefix Delegation), `eks-pod-identity-agent` 는 `before_compute = true` — 노드 그룹보다 먼저 설치돼야 첫 노드부터 설정이 적용된다. 늦게 붙으면 기존 노드는 IP 한도가 그대로이고 Pod Identity 자격 증명을 못 받는다 |
+| EKS 애드온 버전 | 버전은 `modules/aws/eks` 의 `addon_versions` 기본값으로 고정한다 (#231). 비워 두면 모듈이 최신 빌드를 골라 30-cluster apply 마다 예상 못 한 롤링 업데이트가 섞인다. 올릴 때: `aws eks describe-addon-versions --addon-name <이름> --kubernetes-version <버전>` 으로 후보 확인 → PR 로 기본값 변경 → dev 서버에서 apply → prod |
+| 노드 루트 볼륨 암호화 | system 관리형 노드그룹은 `block_device_mappings` 로 `encrypted = true`(aws/ebs) 를 명시한다 (#231) — 계정 EBS 기본 암호화가 꺼져 있고 공용 계정이라 계정 설정은 바꾸지 않는다. Karpenter 노드는 EC2NodeClass 기본값으로 암호화된다 |
 | DR 논리 복제 (ADR-0020) | RDS 파라미터 그룹에 `rds.logical_replication=1`, `shared_preload_libraries` 에 `pg_cron`, `max_slot_wal_keep_size` (모두 재부팅 필요할 수 있음 → 첫 apply 에 포함). sg-rds 에 GCP Cloud SQL 대역 `10.30.0.0/20` 5432 인바운드, GCP PSA 피어링 custom route export. 구독은 이 경로가 열린 뒤 `cdc/subscription.sql` 로 만든다 |
 | ElastiCache (ADR-0019) | 원장 반영 Stream 을 담으므로 **Multi-AZ + 자동 장애 조치** 필수, 전송 암호화. 보존 7일분 Stream 을 고려해 메모리 산정 |
 
@@ -208,8 +210,8 @@ aws eks update-kubeconfig --name point-$POINT_ENV-eks   # kubectl 이 필요할 
 | 보이는 것 | 원인 | 할 일 |
 |---|---|---|
 | `helm_release.argocd`·`root_app`·`apps_app`·`loki_app` 이 **create** | 실행한 곳이 EKS API 에 닿지 못해 helm provider 가 릴리스를 "없다" 고 판단 (예: 노트북 공인 IP 가 `api_allowed_cidrs` 밖) | **apply 금지.** 서버에서 다시 plan |
-| KMS 키 정책 `KeyAdministration` principal 변경 | eks 모듈이 키 관리자를 **apply 실행자**로 넣는다 — 실행 주체(노트북 IAM 사용자 ↔ 서버 역할)가 바뀌면 바뀐다 | 계정 root 위임 문구가 남아 잠기지 않으므로 apply 가능. 코드 고정은 #231 |
-| `aws_eks_addon` 의 `addon_version` eksbuild 만 변경 | 애드온 버전을 고정하지 않아 최신 빌드를 따라감 | 노드 롤링 교체 — prod 는 이벤트 시간을 피해서 apply. 고정 여부는 #231 |
+| KMS 키 정책 `KeyAdministration` principal 변경 | (#231 전) eks 모듈이 키 관리자를 **apply 실행자**로 넣었다 | #231 부터 `kms_key_administrators = admin_principal_arns`(사람 + 서버 역할)로 고정 — 다시 보이면 관리자 목록(tfvars·서버 역할)이 바뀐 것 |
+| `aws_eks_addon` 의 `addon_version` 변경 | #231 부터 버전을 `modules/aws/eks` 변수 `addon_versions` 로 고정 — PR 로 올린 경우에만 나와야 한다 | 노드 롤링 교체 — dev 먼저, prod 는 이벤트 시간을 피해서. 올리는 법은 아래 "EKS 애드온 버전 올리기" |
 | `module.observability` IAM 정책·역할 update + data `will be read during apply` | `depends_on` 앞(module.eks 등)에 변경이 남아 있어 계산이 apply 로 밀림 — 실제 정책 내용은 같다 | 앞의 변경을 apply 하면 사라진다 |
 
 ### 30-cluster 재생성 (destroy → apply)
