@@ -3,7 +3,7 @@
 > 모든 AI 코딩 도구가 작업 전에 읽는 지침. 상단 COMMON 블록은 팀 공통(자동 동기화), 하단은 이 레포 전용 규칙.
 > 사람도 읽는다: 신규 팀원 온보딩 시 필독.
 
-<!-- ===================== COMMON RULES START (v1.13.0) =====================
+<!-- ===================== COMMON RULES START (v1.14.0) =====================
   원본: point-infra/team/ai/AGENTS.common.md
   이 블록은 scripts/sync-ai-rules.sh 로 각 레포 AGENTS.md 에 복사된다.
   ⚠️ 각 레포에서 이 블록을 직접 수정하지 말 것. 원본을 PR로 수정 → 동기화.
@@ -68,7 +68,7 @@
 AI는 아래를 **제안하거나 실행하지 않는다.** 사용자가 요청해도 위험을 설명하고 멈춘다.
 
 - 시크릿·키·비밀번호·토큰·계정 ID를 코드, 설정, 커밋, 로그, 예시에 하드코딩 (예시에는 `CHANGE_ME` 사용)
-- `terraform apply` / `destroy`, `kubectl apply/delete` 를 로컬에서 실제 환경에 실행 (적용은 CI 파이프라인만) — 사람만 하는 예외는 **§4.1** 의 ②·③·⑤ 뿐이고, AI 는 실행하지 않고 명령·절차만 안내한다
+- `terraform apply` / `destroy`, `kubectl apply/delete` 를 CI 밖(개인 PC·공용 작업 서버)에서 실제 환경에 실행 (적용은 CI 파이프라인만) — 사람만 하는 예외는 **§4.1** 의 ②·③·⑤ 뿐이고, AI 는 실행하지 않고 명령·절차만 안내한다
 - 실제 환경의 Secret 값 읽기 (`kubectl get secret` 의 `.data`, `aws secretsmanager get-secret-value`, `gcloud secrets versions access`) — 출력하지 않고 변수에 담는 것도 포함. 인증이 필요한 확인은 멈추고 사람에게 요청한다 (§4.1 ①)
 - `git push --force` (본인 feature 브랜치의 `--force-with-lease` 는 예외), `main` 직접 push
 - 테스트를 통과시키기 위해 테스트를 삭제·`@Disabled`·skip 처리
@@ -85,7 +85,7 @@ AI는 아래를 **제안하거나 실행하지 않는다.** 사용자가 요청�
 | ② 상태 복구 | `rollout restart`, ArgoCD sync 시작·취소(`operation: null`)·refresh, ExternalSecret force-sync, 컨트롤러가 다시 만드는 Pod 삭제, 실패한 hook Job 삭제 | 사람만 | 원하는 상태(이미지·replicas·설정 등)를 바꾸지 않는 것만 — `rollout restart` 가 pod template 에 쓰는 재시작 주석은 허용. sync 시작은 Git 의 현재 revision 그대로(revision 지정·파라미터 덮어쓰기 없이) — auto-sync 는 같은 커밋에서 실패·취소된 sync 를 다시 시작하지 않는다 (point-infra#167). prod Sync Window(이벤트 시간)에는 장애 대응만 | 사후 |
 | ③ 데이터·권한 | `scripts/db/app-roles.sql`(임시 psql 파드 → 실행 → 삭제), Secrets Manager·Secret Manager 값 입력, Terraform 이 관리하지 않는 클라우드 데이터 정리(ECR·Artifact Registry 이미지 등) | 사람만 | 문서화된 절차(runbook·README·security.md)만. 임시 파드는 바로 삭제, 비밀번호는 명령줄·셸 기록에 남기지 않는다 | **사전 계획** + 사후 |
 | ④ 리소스 변경 | K8s `apply`·`delete`·`patch`·`edit`·`scale`·`set image`, Terraform 이 관리하는 클라우드 리소스를 콘솔·CLI 로 변경 | 금지 | Git → ArgoCD, Terraform → CI 로만 바꾼다. 예외는 ② 목록과 ③ 절차(임시 psql 파드 생성·삭제)뿐 | — |
-| ⑤ Terraform 로컬 apply | (1) **CI 자격 증명 부트스트랩** — OIDC 공급자·WIF·CI 용 SA 처럼 CI 가 쓸 자격 증명을 만드는 최초 1회 (point-infra#105, point-infra#107) (2) `envs/aws-*/30-cluster` plan·apply·destroy — CI runner 가 EKS API 허용 IP 밖 (point-infra#116). destroy 전 클러스터 정리(auto-sync 끄기·Gateway·NodePool 삭제)는 terraform-guide "30-cluster 재생성" 의 명령만 (point-infra#180) | 사람만 | (1) 이슈에 담당 1명 지정, plan 결과(생성만·destroy 0)를 이슈에 기록, 이후에는 CI 로만 | 이슈 |
+| ⑤ Terraform CI 밖 apply | (1) **CI 자격 증명 부트스트랩** — OIDC 공급자·WIF·CI 용 SA 처럼 CI 가 쓸 자격 증명을 만드는 최초 1회 (point-infra#105, point-infra#107) (2) `envs/aws-*/30-cluster` plan·apply·destroy — CI runner 가 EKS API 허용 IP 밖 (point-infra#116). **환경별 공용 작업 서버(SSM 접속)에서 한다** (point-infra#232) — 개인 PC 는 서버가 동작하지 않을 때만. destroy 전 클러스터 정리(auto-sync 끄기·Gateway·NodePool 삭제)는 terraform-guide "30-cluster 재생성" 의 명령만 (point-infra#180) | 사람만 | (1) 이슈에 담당 1명 지정, plan 결과(생성만·destroy 0)를 이슈에 기록, 이후에는 CI 로만 (2) AI 는 작업 서버에 접속(`aws ssm start-session`)하지 않는다 — 서버 역할이 관리자 권한이라 접속 = apply 권한 | 이슈 |
 
 - **기록**: KST 시각, 등급, 명령(시크릿 없이), 이유, 결과를 관련 작업 이슈에 댓글로 남긴다. 관련 이슈가 없으면 그 작업용 이슈를 먼저 열고 거기에 남긴다 (point-infra#180). ③ 은 실행 전에 무엇을·언제·어떤 절차로 할지 먼저 댓글로 남긴다.
 - 표에 없는 작업은 ④ 로 본다. 필요하면 이 표를 바꾸는 이슈를 먼저 연다.
@@ -221,7 +221,7 @@ gh api --method POST repos/JWDJM/<레포>/issues/PARENT/sub_issues -F sub_issue_
 - 이슈를 만들기 전에는 반드시 Step 1의 검색을 먼저 한다 (중복 생성 금지).
 - 보드 설정, 라벨 정의, 워크플로 변경은 사람이 한다.
 
-<!-- ====================== COMMON RULES END (v1.13.0) ====================== -->
+<!-- ====================== COMMON RULES END (v1.14.0) ====================== -->
 
 # 레포별 규칙 — point-infra
 

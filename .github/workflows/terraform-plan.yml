@@ -75,7 +75,7 @@ jobs:
       #   fork PR 은 id-token 을 받지 못해 이 단계가 실패한다 (팀 레포 브랜치 PR 만 대상)
       #   30-cluster 는 원격 plan 을 하지 않는다 (#116): helm_release(ArgoCD)가 plan 에서도 EKS API 에 접속하는데,
       #   EKS public 엔드포인트는 api_allowed_cidrs 만 허용하고 hosted runner IP 는 고정되지 않는다.
-      #   위의 fmt·tflint·validate 까지만 하고, plan·apply 는 승인된 사람이 로컬에서 한다 (AGENTS §4 예외)
+      #   위의 fmt·tflint·validate 까지만 하고, plan·apply 는 승인된 사람이 공용 작업 서버에서 한다 (AGENTS §4.1 ⑤, #232)
       - name: AWS 인증 (OIDC)
         if: vars.TF_PLAN_ENABLED == 'true' && !startsWith(matrix.root, 'envs/gcp-') && !endsWith(matrix.root, '/30-cluster')
         uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2

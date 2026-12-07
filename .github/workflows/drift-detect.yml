@@ -5,7 +5,7 @@ name: drift-detect
 # 대상: terraform-apply.yml 과 같은 root
 #   AWS  global/aws/{ecr,github-oidc,dns,waf} + vars.TF_ACTIVE_ENVS 환경의 10-network·20-data (gha-terraform-plan 역할)
 #   GCP  envs/gcp-dr-standby (vars.GCP_TF_ENABLED 일 때, gha-tf-plan-gcp SA)
-#   제외 envs/aws-*/30-cluster — CI runner 가 EKS API 허용 IP 밖이라 plan 할 수 없다 (#116). 사람이 로컬 plan 으로 확인
+#   제외 envs/aws-*/30-cluster — CI runner 가 EKS API 허용 IP 밖이라 plan 할 수 없다 (#116). 사람이 공용 작업 서버에서 plan 으로 확인 (#232)
 #        envs/gcp-dr-compute — 평시에는 리소스가 없다 (장애 때 dr-failover.yml 이 만든다)
 #
 # 결과: drift 가 있으면 "[drift] ..." 이슈를 열고(이미 열려 있으면 댓글), 실패한 root 가 있으면 워크플로도 실패로 표시
