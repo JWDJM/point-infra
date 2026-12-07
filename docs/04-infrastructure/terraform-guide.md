@@ -205,6 +205,26 @@ aws eks update-kubeconfig --name point-$POINT_ENV-eks   # kubectl 이 필요할 
 - 실행 기록은 지금처럼 작업 이슈에 남긴다 (KST·등급·명령·결과, AGENTS §4.1)
 - helm 릴리스(`module.argocd`)는 서버 → 클러스터 443 규칙에 의존한다 (`depends_on`) — 재생성·destroy 도 서버에서 순서대로 동작한다 (#239)
 
+**허용 IP 추가·삭제 (`alb_ingress_cidrs`, `api_allowed_cidrs`) (#206)**
+
+Gateway ALB(sg-alb) 와 EKS API 허용 IP 는 Git 이 아니라 tfvars 파라미터에 있다. 코드 변경·PR 없이 파라미터 수정 + 30-cluster apply 로 끝난다 (사람만, AGENTS §4.1 ③·⑤(2) — 실행 전 계획, 실행 후 결과를 작업 이슈에 남긴다. IP 값은 이슈에 쓰지 않는다).
+
+```bash
+# 1) 파라미터 /point/<env>/30-cluster/tfvars 수정 — 값은 terraform.tfvars 파일 전체다 (IP 하나짜리 파라미터가 아니다)
+#    콘솔(Systems Manager → Parameter Store → 편집) 또는 고친 파일로 덮어쓰기. dev·prod 는 파라미터가 따로다
+aws ssm put-parameter --name /point/$ENV/30-cluster/tfvars --type SecureString --overwrite --value file://terraform.tfvars
+# 2) 환경마다 그 환경의 작업 서버에서 — plan 은 반드시 point-tf 로
+point-tf 30-cluster plan -out=tfplan
+point-tf 30-cluster apply tfplan
+```
+
+- **`terraform plan` 을 직접 실행하지 않는다.** 서버의 `terraform.tfvars` 는 마지막 `point-tf` 실행 때 받은 사본이다 — 직접 실행하면 파라미터를 고쳐도 예전 값으로 계산해 `No changes` 가 나온다
+- 기대하는 plan: IP 하나에 sg-alb 규칙 2개 add (`alb_http`·`alb_https`), destroy 0. `module.observability` IAM 4개 change 가 함께 보이는 것은 아래 표의 마지막 줄 — apply 결과는 `2 added, 0 changed` (2026-12-07 dev)
+- `alb_https_ingress_cidrs` 를 따로 넣은 환경은 443 이 그 목록만 따른다 → 거기에도 넣는다. `alb_http` 1개만 add 로 나오면 이 경우다 (80 만 열리고 `/grafana`·`/argocd` 는 계속 안 열린다)
+- `alb_ingress_cidrs` 에 `0.0.0.0/0` 은 넣을 수 없다 (변수 validation). 443 공개는 `alb_https_ingress_cidrs` 로만 (network-design §4)
+- ALB 는 그대로라 DNS(`global/aws/dns`)·WAF(`global/aws/waf`) 재실행은 필요 없다
+- 확인: 추가한 IP 에서 `https://<도메인>/api/health` 200, `/grafana/`·`/argocd/` 로그인 화면
+
 **plan 을 볼 때 주의할 것**
 
 | 보이는 것 | 원인 | 할 일 |
