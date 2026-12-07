@@ -8,7 +8,7 @@
 | 네트워크 | 망분리, 최소 개방 | Private Subnet, SG 최소 포트, VPC Endpoint, 클라우드 간 VPN |
 | 계정/권한 | 최소 권한, 장기 키 금지 | IAM Role + OIDC, EKS Pod Identity, GKE Workload Identity |
 | K8s | 파드 권한 최소화 | Pod Security Standards(restricted), NetworkPolicy, non-root 이미지 (현재 non-root·securityContext 만 적용, PSS 라벨·NetworkPolicy 매니페스트 없음) |
-| 데이터 | 저장 암호화 | KMS(RDS, ElastiCache, EBS, ECR), GCP CMEK(Cloud SQL) |
+| 데이터 | 저장 암호화 | KMS(RDS, ElastiCache, EBS, ECR), GCP CMEK(Cloud SQL). EKS Secret 은 클러스터별 KMS 키(관리자 = 클러스터 관리자 목록), 노드 루트 EBS 는 aws/ebs — system 노드그룹은 코드에 명시 (#231) |
 | 데이터 | 전송 암호화 | TLS 1.2+, RDS `rds.force_ssl=1`, ElastiCache 전송 암호화, Cloud SQL SSL 필수, 논리 복제 접속 `sslmode=require` |
 | 데이터 | 개인정보 | 이름·연락처 컬럼 애플리케이션 레벨 암호화, 로그 마스킹 |
 | 시크릿 | 코드/이미지에 시크릿 금지 | Secrets Manager / Secret Manager + External Secrets Operator |
