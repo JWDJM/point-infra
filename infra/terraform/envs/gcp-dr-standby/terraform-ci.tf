@@ -22,13 +22,17 @@ locals {
 
   # apply SA 의 프로젝트 역할: 이 root 가 관리하는 리소스 종류만. 새 종류(Cloud SQL·VPC 등)를 추가하면 여기에 역할을 더한다(사람 apply)
   terraform_apply_project_roles = toset([
-    "roles/viewer",                         # refresh·data source 읽기
-    "roles/iam.securityReviewer",           # IAM 정책 읽기 — viewer 에는 버킷 IAM(storage.buckets.getIamPolicy) 조회가 없다 (#147)
-    "roles/serviceusage.serviceUsageAdmin", # google_project_service
-    "roles/iam.workloadIdentityPoolAdmin",  # WIF 풀·공급자
-    "roles/iam.serviceAccountAdmin",        # SA 와 SA IAM 바인딩
-    "roles/artifactregistry.admin",         # point-apps 저장소와 저장소 IAM
-    "roles/secretmanager.admin",            # point-dr-<서비스> 칸과 칸 IAM (#142)
+    "roles/viewer",                          # refresh·data source 읽기
+    "roles/iam.securityReviewer",            # IAM 정책 읽기 — viewer 에는 버킷 IAM(storage.buckets.getIamPolicy) 조회가 없다 (#147)
+    "roles/serviceusage.serviceUsageAdmin",  # google_project_service
+    "roles/iam.workloadIdentityPoolAdmin",   # WIF 풀·공급자
+    "roles/iam.serviceAccountAdmin",         # SA 와 SA IAM 바인딩
+    "roles/artifactregistry.admin",          # point-apps 저장소와 저장소 IAM
+    "roles/secretmanager.admin",             # point-dr-<서비스> 칸과 칸 IAM (#142)
+    "roles/compute.networkAdmin",            # VPC·서브넷·Router·주소(PSA·dr-ingress-ip)·피어링 경로, 이후 HA VPN (#172)
+    "roles/compute.securityAdmin",           # 방화벽 allow_internal (#172), 이후 Cloud Armor (#230)
+    "roles/servicenetworking.networksAdmin", # PSA 연결 google_service_networking_connection (#172)
+    "roles/cloudsql.admin",                  # Cloud SQL point-dr-pg (#174)
   ])
 }
 
