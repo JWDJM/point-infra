@@ -162,14 +162,30 @@ gh workflow run terraform-apply.yml -R JWDJM/point-infra -f root=<root>   # 예:
 | 도구 | terraform·kubectl·helm 버전 고정 (모듈 변수) |
 | tfvars | Git 에 두지 않는 값(`api_allowed_cidrs`, `admin_principal_arns` 등)은 SSM Parameter Store `/point/<env>/<계층>/tfvars` 에 사람이 등록 (AGENTS §4.1 ③) — `point-tf` 가 실행 때 받아 쓴다 |
 
-**최초 1회 (부트스트랩)** — 서버가 EKS 에 닿으려면 30-cluster 의 SG 규칙·Access Entry 가 있어야 해서, 이 한 번만 기존처럼 허용 IP 에서 실행한다.
+**처음 쓰는 사람 — Session Manager 플러그인 설치 (1회).** AWS CLI 만으로는 `start-session` 이 `SessionManagerPlugin is not found` 로 실패한다.
+
+```bash
+# WSL·Ubuntu
+curl -fsSLo /tmp/session-manager-plugin.deb "https://s3.amazonaws.com/session-manager-downloads/plugin/latest/ubuntu_64bit/session-manager-plugin.deb"
+sudo dpkg -i /tmp/session-manager-plugin.deb && session-manager-plugin --version
+# macOS: brew install --cask session-manager-plugin
+# 설치 없이 급할 때: AWS 콘솔 → EC2 → point-<env>-ops-terraform → 연결 → Session Manager (브라우저 터미널)
+```
+
+**최초 1회 (부트스트랩) — 노트북 없이 서버에서.** 서버가 EKS API 에 닿으려면 30-cluster 의 SG 규칙·Access Entry 가 먼저 있어야 한다. 이 3개는 **AWS API 만 쓰는 리소스**라 `-target` 으로 고르면 EKS(쿠버네티스) API 에 접속하지 않고 서버에서 바로 만들 수 있다 (2026-12-07 dev·prod 이 방식으로 적용, #232).
 
 ```bash
 # 1) 10-network 에 서버 생성 — PR 머지 후 CI (terraform-apply, 환경 승인)
-# 2) tfvars 등록 — 로컬 terraform.tfvars 내용을 그대로 (값은 명령줄·셸 기록에 남기지 않는다)
+# 2) tfvars 등록 (사람, AGENTS §4.1 ③) — 로컬 terraform.tfvars 를 파일로 넘긴다 (값을 명령줄·셸 기록에 남기지 않는다)
 aws ssm put-parameter --name /point/$ENV/30-cluster/tfvars --type SecureString --value file://terraform.tfvars
-# 3) 허용 IP 에서 30-cluster apply 한 번 — plan 에 SG 규칙 1개·Access Entry 1개 추가만 있는지 확인
-cd infra/terraform/envs/aws-$ENV/30-cluster && terraform plan -out=tfplan && terraform apply tfplan
+# 3) 서버에 접속해 AWS 리소스 3개만 — 기대: 3 add (+ KMS 키 관리자 1 change, 아래 참고), destroy 0
+point-tf 30-cluster plan -out=tfplan \
+  -target=aws_vpc_security_group_ingress_rule.eks_api_from_ops \
+  -target=module.eks.module.eks.aws_eks_access_entry.this \
+  -target=module.eks.module.eks.aws_eks_access_policy_association.this
+cd ~/point-infra/infra/terraform/envs/aws-$POINT_ENV/30-cluster && terraform apply tfplan
+# 4) 전체 plan — helm_release(ArgoCD·Loki)가 plan 에 없어야 서버가 EKS 에 닿은 것
+point-tf 30-cluster plan
 ```
 
 **평소 사용**
@@ -185,6 +201,16 @@ aws eks update-kubeconfig --name point-$POINT_ENV-eks   # kubectl 이 필요할 
 
 - 서버는 상태를 갖지 않는다 — 도구 버전·user-data 를 바꾸면 다시 만들어진다 (작업 폴더는 매번 main 에서 다시 받음)
 - 실행 기록은 지금처럼 작업 이슈에 남긴다 (KST·등급·명령·결과, AGENTS §4.1)
+- helm 릴리스(`module.argocd`)는 서버 → 클러스터 443 규칙에 의존한다 (`depends_on`) — 재생성·destroy 도 서버에서 순서대로 동작한다 (#239)
+
+**plan 을 볼 때 주의할 것**
+
+| 보이는 것 | 원인 | 할 일 |
+|---|---|---|
+| `helm_release.argocd`·`root_app`·`apps_app`·`loki_app` 이 **create** | 실행한 곳이 EKS API 에 닿지 못해 helm provider 가 릴리스를 "없다" 고 판단 (예: 노트북 공인 IP 가 `api_allowed_cidrs` 밖) | **apply 금지.** 서버에서 다시 plan |
+| KMS 키 정책 `KeyAdministration` principal 변경 | eks 모듈이 키 관리자를 **apply 실행자**로 넣는다 — 실행 주체(노트북 IAM 사용자 ↔ 서버 역할)가 바뀌면 바뀐다 | 계정 root 위임 문구가 남아 잠기지 않으므로 apply 가능. 코드 고정은 #231 |
+| `aws_eks_addon` 의 `addon_version` eksbuild 만 변경 | 애드온 버전을 고정하지 않아 최신 빌드를 따라감 | 노드 롤링 교체 — prod 는 이벤트 시간을 피해서 apply. 고정 여부는 #231 |
+| `module.observability` IAM 정책·역할 update + data `will be read during apply` | `depends_on` 앞(module.eks 등)에 변경이 남아 있어 계산이 apply 로 밀림 — 실제 정책 내용은 같다 | 앞의 변경을 apply 하면 사라진다 |
 
 ### 30-cluster 재생성 (destroy → apply)
 
