@@ -209,7 +209,7 @@ data:
 ---
 # Grafana 대시보드 "Point / 메인" — 핵심 지표만 한 화면 (#241). 원인 분석은 위쪽 링크로 상세 대시보드에서
 # ① 상태 타일(이상이 있나) → ② 추세(언제부터·어느 서비스) → ③ 포화도(자원 한계) → ④ 오류 로그 건수
-# 평균 응답시간은 p95 대체 — 앱 히스토그램(point-backend#63) 반영 후 job:http_server_requests:p95_5m 으로 바꾼다
+# 응답시간은 p95 (기록 규칙 job:http_server_requests:p95_5m, rules.yaml). 앱 히스토그램은 point-backend#63 으로 켜졌다
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -290,14 +290,14 @@ data:
           "targets": [ { "refId": "A", "expr": "max(job:http_server_requests:error_ratio_5m)" } ]
         },
         {
-          "id": 5, "type": "stat", "title": "평균 응답시간 (최악 서비스)",
-          "description": "p95 대체 — 앱 히스토그램(point-backend#63) 반영 후 p95 로 바꾼다. SLO 300ms 주황, 500ms 빨강",
+          "id": 5, "type": "stat", "title": "p95 응답시간 (최악 서비스)",
+          "description": "서비스별 5분 p95 중 최댓값 (요청 100건 중 느린 쪽 5번째). SLO 300ms 주황(point-query·user-service), 500ms 빨강(event-service). 요청이 없으면 No data",
           "gridPos": { "h": 5, "w": 3, "x": 15, "y": 1 },
           "datasource": { "type": "prometheus", "uid": "prometheus" },
           "fieldConfig": { "defaults": { "unit": "s", "decimals": 0, "noValue": "요청 없음",
             "thresholds": { "mode": "absolute", "steps": [ { "color": "green", "value": null }, { "color": "orange", "value": 0.3 }, { "color": "red", "value": 0.5 } ] } }, "overrides": [] },
           "options": { "reduceOptions": { "calcs": ["lastNotNull"] }, "textMode": "value", "colorMode": "background", "graphMode": "area" },
-          "targets": [ { "refId": "A", "expr": "max(sum by (job) (rate(http_server_requests_seconds_sum{namespace=\"point\", uri!~\"/actuator.*\"}[5m])) / sum by (job) (rate(http_server_requests_seconds_count{namespace=\"point\", uri!~\"/actuator.*\"}[5m])))" } ]
+          "targets": [ { "refId": "A", "expr": "max(job:http_server_requests:p95_5m)" } ]
         },
         {
           "id": 6, "type": "stat", "title": "보상 Stream",
@@ -349,16 +349,21 @@ data:
           "targets": [ { "refId": "A", "legendFormat": "{{job}}", "expr": "job:http_server_requests:error_ratio_5m" } ]
         },
         {
-          "id": 10, "type": "timeseries", "title": "서비스별 평균 응답시간 (주황 300ms · 빨강 500ms)",
-          "description": "p95 대체 — point-backend#63 반영 후 p95 로 바꾼다",
+          "id": 10, "type": "timeseries", "title": "서비스별 p95 · p99 응답시간 (주황 300ms · 빨강 500ms)",
+          "description": "실선 p95(SLO·알람 기준, 기록 규칙), 점선 p99(가장 느린 1% — 부하 때 꼬리 지연 확인용)",
           "gridPos": { "h": 7, "w": 8, "x": 16, "y": 7 },
           "datasource": { "type": "prometheus", "uid": "prometheus" },
           "fieldConfig": { "defaults": { "unit": "s", "min": 0,
             "thresholds": { "mode": "absolute", "steps": [ { "color": "transparent", "value": null }, { "color": "orange", "value": 0.3 }, { "color": "red", "value": 0.5 } ] },
-            "custom": { "thresholdsStyle": { "mode": "line" }, "axisSoftMax": 0.55 } }, "overrides": [] },
+            "custom": { "thresholdsStyle": { "mode": "line" }, "axisSoftMax": 0.55 } },
+            "overrides": [ { "matcher": { "id": "byRegexp", "options": ".* p99$" },
+              "properties": [ { "id": "custom.lineStyle", "value": { "fill": "dash", "dash": [10, 10] } }, { "id": "custom.lineWidth", "value": 1 } ] } ] },
           "options": { "legend": { "displayMode": "list", "placement": "bottom" }, "tooltip": { "mode": "multi", "sort": "desc" } },
-          "targets": [ { "refId": "A", "legendFormat": "{{job}}",
-            "expr": "sum by (job) (rate(http_server_requests_seconds_sum{namespace=\"point\", uri!~\"/actuator.*\"}[5m])) / sum by (job) (rate(http_server_requests_seconds_count{namespace=\"point\", uri!~\"/actuator.*\"}[5m]))" } ]
+          "targets": [
+            { "refId": "A", "legendFormat": "{{job}} p95", "expr": "job:http_server_requests:p95_5m" },
+            { "refId": "B", "legendFormat": "{{job}} p99",
+              "expr": "histogram_quantile(0.99, sum by (job, le) (rate(http_server_requests_seconds_bucket{namespace=\"point\", uri!~\"/actuator.*\"}[5m])))" }
+          ]
         },
 
         { "id": 102, "type": "row", "title": "③ 자원이 버티나 (포화도)", "collapsed": false, "panels": [], "gridPos": { "h": 1, "w": 24, "x": 0, "y": 14 } },
