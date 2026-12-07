@@ -49,3 +49,16 @@ output "gcp_tf_apply_sa" {
   description = "terraform apply SA 이메일. point-infra 의 GitHub Variable GCP_TF_APPLY_SA 에 넣는다"
   value       = google_service_account.terraform_apply.email
 }
+
+output "cloudsql_instance_name" {
+  description = "Cloud SQL 인스턴스 이름 (승격 스크립트 promote-cloudsql.sh 가 읽는다)"
+  value       = module.cloudsql.instance_name
+}
+output "cloudsql_connection_name" {
+  description = "Cloud SQL 커넥션 이름 (<프로젝트>:<리전>:<인스턴스>)"
+  value       = module.cloudsql.connection_name
+}
+output "cloudsql_private_ip" {
+  description = "Cloud SQL 사설 IP (PSA 대역 10.30.0.0/20 — 앱 DB URL·cdc/subscription.sql 에 쓴다)"
+  value       = module.cloudsql.private_ip
+}

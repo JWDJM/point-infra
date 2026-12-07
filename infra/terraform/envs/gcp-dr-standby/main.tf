@@ -9,7 +9,8 @@
 locals {
   apis = [
     "compute.googleapis.com",
-    "servicenetworking.googleapis.com" # Private Service Access
+    "servicenetworking.googleapis.com", # Private Service Access
+    "sqladmin.googleapis.com"           # Cloud SQL
   ]
   labels = {
     project     = "point-platform"
@@ -39,7 +40,22 @@ module "network" {
   labels        = local.labels
   depends_on    = [google_project_service.this] # Private Service Access API
 }
-# TODO: module "cloudsql" { source = "../../modules/gcp/cloudsql" ... }
+# module "cloudsql"
+module "cloudsql" {
+  source                = "../../modules/gcp/cloudsql"
+  name                  = "point-dr-pg"
+  region                = var.region
+  network_id            = module.network.network_id
+  psa_connection        = module.network.psa_connection
+  database_version      = "POSTGRES_16"      # RDS 16.x 와 메이저 버전 맞춤 (논리 복제)
+  tier                  = "db-custom-1-3840" # 평시 구독 apply 용 최소 사양 - 부하테스트 후 확정예정
+  disk_size_gb          = 20
+  backup_retention_days = 7
+  database_name         = "point"
+  deletion_protection   = true
+  labels                = local.labels
+  depends_on            = [google_project_service.this]
+}
 # TODO: module "vpn"      { source = "../../modules/shared/vpn"   ... }
 
 resource "google_artifact_registry_repository" "apps" {
