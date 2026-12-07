@@ -31,7 +31,8 @@
 ## 앱 쪽 전제 (이 폴더 밖)
 
 - 앱 지표는 PodMonitor 가 파드 라벨 `app` + 컨테이너 포트 번호로 찾는다 → 앱 매니페스트 변경 없음.
-- **p95** 는 앱이 `http.server.requests` 히스토그램을 내보내야 계산된다 (`MANAGEMENT_METRICS_DISTRIBUTION_PERCENTILESHISTOGRAM_HTTP_SERVER_REQUESTS=true`). 설정 전까지 p95 패널·지연 알람은 비어 있다.
+- **p95** 는 앱이 `http.server.requests` 히스토그램(`_bucket`)을 내보내야 계산된다. point-backend 각 서비스 `application.yml` 에서 켠다 (point-backend#63). 이 설정이 든 이미지가 배포되기 전에는 p95 패널·지연 알람이 비어 있다.
+- **Tomcat 스레드 지표**(`tomcat_threads_busy_threads`·`tomcat_threads_config_max_threads`, 요청 스레드 포화 확인용)도 같은 곳에서 켠다 (point-backend#64).
 - 로그의 `level`·`traceId` 는 앱 로그가 JSON(`LOGGING_STRUCTURED_FORMAT_CONSOLE=logstash`) 일 때만 나온다.
 
 ## 화면 접속
