@@ -59,10 +59,11 @@ AWS Customer GW x2 ──(Tunnel 3, 4)┘
 
 | 리소스 | 값 | 상시 여부 |
 |---|---|---|
-| VPC `dr-vpc` | custom mode | 상시 |
-| Subnet `dr-gke` | 10.20.0.0/20 (+ secondary pod/svc) | 상시 (비용 없음) |
+| VPC `point-dr-vpc` | custom mode | 상시 |
+| Subnet `point-dr-subnet` | 10.20.0.0/20 (+ secondary `point-dr-pods`/`point-dr-services`) | 상시 (비용 없음) |
 | Private Service Access | 10.30.0.0/20 | 상시 |
-| HA VPN + Cloud Router | - | 상시 |
+| Cloud SQL `point-dr-pg` | PSA 대역 안 사설 IP (공인 IP 없음) | 상시 (논리 복제 구독자, #174) |
+| HA VPN + Cloud Router `point-dr-router` | - | 상시 |
 | Global Static IP `dr-ingress-ip` | - | 상시 (DNS 사전 등록용) |
 | Cloud NAT | - | 장애 시 생성 |
 
