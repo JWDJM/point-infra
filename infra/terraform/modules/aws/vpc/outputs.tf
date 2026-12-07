@@ -32,3 +32,13 @@ output "private_route_table_ids" {
   description = "Private-App 라우트 테이블 (VPN 경로 전파용)"
   value       = module.vpc.private_route_table_ids
 }
+
+output "vgw_id" {
+  description = "VGW ID (enable_vpn_gateway = false 면 null)"
+  value       = module.vpc.vgw_id
+}
+
+output "database_route_table_ids" {
+  description = "Private-Data 라우트 테이블 (VPN 경로 전파용)"
+  value       = module.vpc.database_route_table_ids
+}
