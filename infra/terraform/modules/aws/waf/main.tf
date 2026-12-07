@@ -6,13 +6,20 @@
 
 locals {
   # AWS 관리형 규칙 그룹 (security.md: IP Reputation, Common, Known Bad Inputs)
+  #   key 는 var.rule_actions 의 키. name·priority·지표 이름은 #209 때와 같다 (바꾸면 지표가 끊긴다)
   #   priority 0~9 는 비워 둔다: 팀 IP 허용·차단 같은 직접 규칙을 관리형 규칙보다 먼저 평가하게 넣을 자리 (#206)
   managed_rule_groups = {
-    AWSManagedRulesAmazonIpReputationList = 10 # 봇·위협 정보에 등록된 IP
-    AWSManagedRulesKnownBadInputsRuleSet  = 20 # Log4j 등 알려진 공격 패턴
-    AWSManagedRulesCommonRuleSet          = 30 # OWASP Top 10 계열 (XSS, LFI, 큰 본문 등)
+    ip_reputation    = { name = "AWSManagedRulesAmazonIpReputationList", priority = 10 } # 봇·위협 정보·정찰(스캔)에 등록된 IP
+    known_bad_inputs = { name = "AWSManagedRulesKnownBadInputsRuleSet", priority = 20 }  # Log4j 등 알려진 공격 패턴
+    common           = { name = "AWSManagedRulesCommonRuleSet", priority = 30 }          # OWASP Top 10 계열 (XSS, LFI, 큰 본문 등)
   }
-  rate_rule_priority = 40
+  rate_rule_priority         = 40
+  scanner_path_rule_priority = 50
+
+  # 스캔 경로 탐지: 우리 앱(Gateway 경로 /api/**, / → web)이 쓰지 않는데 스캐너가 흔히 찔러 보는 경로
+  #   관리형 규칙에 안 걸리는 조용한 경로 탐색도 COUNT 로그(라벨 point:scanner-path)에 남기려는 규칙이다
+  #   URI 경로를 URL 디코드 → 소문자로 바꾼 뒤 검사하므로 패턴은 소문자로 쓴다. ALB 헬스 체크(/actuator/health/*)는 WAF 를 거치지 않는다
+  scanner_path_regex = "/(\\.env|\\.git(/|$)|\\.aws/|\\.ds_store|wp-admin|wp-login|xmlrpc\\.php|phpmyadmin|actuator|web-inf/|cgi-bin/|server-status)"
 }
 
 # 요청 샘플(sampled_requests)은 끈다: 샘플에는 Authorization·Cookie 원문이 남고 redacted_fields 는 로그에만 적용된다
@@ -32,17 +39,17 @@ resource "aws_wafv2_web_acl" "this" {
   dynamic "rule" {
     for_each = local.managed_rule_groups
     content {
-      name     = rule.key
-      priority = rule.value
+      name     = rule.value.name
+      priority = rule.value.priority
 
       # 관리형 규칙 그룹은 action 대신 override_action: none = 그룹의 차단 동작 그대로, count = 차단하지 않고 집계만
       override_action {
         dynamic "none" {
-          for_each = var.count_only ? [] : [1]
+          for_each = var.rule_actions[rule.key] == "block" ? [1] : []
           content {}
         }
         dynamic "count" {
-          for_each = var.count_only ? [1] : []
+          for_each = var.rule_actions[rule.key] == "count" ? [1] : []
           content {}
         }
       }
@@ -50,13 +57,13 @@ resource "aws_wafv2_web_acl" "this" {
       statement {
         managed_rule_group_statement {
           vendor_name = "AWS"
-          name        = rule.key
+          name        = rule.value.name
         }
       }
 
       visibility_config {
         cloudwatch_metrics_enabled = true
-        metric_name                = "${var.name}-${rule.key}"
+        metric_name                = "${var.name}-${rule.value.name}"
         sampled_requests_enabled   = false
       }
     }
@@ -70,11 +77,11 @@ resource "aws_wafv2_web_acl" "this" {
 
     action {
       dynamic "block" {
-        for_each = var.count_only ? [] : [1]
+        for_each = var.rule_actions.rate_limit == "block" ? [1] : []
         content {}
       }
       dynamic "count" {
-        for_each = var.count_only ? [1] : []
+        for_each = var.rule_actions.rate_limit == "count" ? [1] : []
         content {}
       }
     }
@@ -90,6 +97,55 @@ resource "aws_wafv2_web_acl" "this" {
     visibility_config {
       cloudwatch_metrics_enabled = true
       metric_name                = "${var.name}-rate-limit-per-ip"
+      sampled_requests_enabled   = false
+    }
+  }
+
+  # 스캔 경로 탐지 (위 locals.scanner_path_regex). count 면 막지 않고 라벨만 붙여 로그에 남긴다 → 스캐너 IP 를 찾는 용도
+  #   block 으로 바꾸면 이 경로 요청만 403. IP 자체를 막는 규칙은 아니다
+  rule {
+    name     = "scanner-path-probe"
+    priority = local.scanner_path_rule_priority
+
+    action {
+      dynamic "block" {
+        for_each = var.rule_actions.scanner_path == "block" ? [1] : []
+        content {}
+      }
+      dynamic "count" {
+        for_each = var.rule_actions.scanner_path == "count" ? [1] : []
+        content {}
+      }
+    }
+
+    statement {
+      regex_match_statement {
+        regex_string = local.scanner_path_regex
+
+        field_to_match {
+          uri_path {}
+        }
+
+        # %2e 같은 인코딩, 대문자(/.ENV, /WEB-INF) 우회를 막는다
+        text_transformation {
+          priority = 0
+          type     = "URL_DECODE"
+        }
+        text_transformation {
+          priority = 1
+          type     = "LOWERCASE"
+        }
+      }
+    }
+
+    # Logs Insights 에서 filter @message like /point:scanner-path/ 로 찾는다
+    rule_label {
+      name = "point:scanner-path"
+    }
+
+    visibility_config {
+      cloudwatch_metrics_enabled = true
+      metric_name                = "${var.name}-scanner-path-probe"
       sampled_requests_enabled   = false
     }
   }

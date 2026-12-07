@@ -8,20 +8,33 @@ locals {
   }
 
   # 환경별 값 (ADR-0023: 환경 차이는 root 의 module 인자로만)
-  #   count_only: 처음에는 둘 다 COUNT 로 관찰 → 로그로 오탐 확인 → dev 부터 false(차단)로 바꾼다
+  #   rule_actions: 규칙별 "count"(관찰) / "block"(차단). 빠진 키는 count. 로그로 오탐을 확인한 규칙만 dev → prod 순으로 block 으로 바꾼다
+  #     키 설명: modules/aws/waf/variables.tf. 바꿀 때는 그 규칙 한 줄만 바꾸고, 롤백도 그 줄만 count 로 되돌린다
   #   rate_limit: IP 하나가 rate_limit_window_sec(기본 300초) 동안 보낼 수 있는 요청 수. k6 부하 테스트 결과로 조정 (#17)
   environments = {
     prod = {
-      cluster            = "point-prod-eks"
-      require_alb        = true # 운영 ALB 를 못 찾으면 연결을 지우지 않고 plan 을 실패시킨다
-      count_only         = true
+      cluster     = "point-prod-eks"
+      require_alb = true # 운영 ALB 를 못 찾으면 연결을 지우지 않고 plan 을 실패시킨다
+      rule_actions = {
+        ip_reputation    = "count"
+        known_bad_inputs = "count"
+        common           = "count"
+        rate_limit       = "count"
+        scanner_path     = "count"
+      }
       rate_limit         = 2000
       log_retention_days = 30
     }
     dev = {
-      cluster            = "point-dev-eks"
-      require_alb        = false # dev 는 30-cluster 를 지울 수 있다 → ALB 가 없으면 연결만 건너뜀
-      count_only         = true
+      cluster     = "point-dev-eks"
+      require_alb = false # dev 는 30-cluster 를 지울 수 있다 → ALB 가 없으면 연결만 건너뜀
+      rule_actions = {
+        ip_reputation    = "count"
+        known_bad_inputs = "count"
+        common           = "count"
+        rate_limit       = "count"
+        scanner_path     = "count"
+      }
       rate_limit         = 2000
       log_retention_days = 7
     }

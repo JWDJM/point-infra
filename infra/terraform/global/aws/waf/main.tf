@@ -22,7 +22,7 @@ module "waf" {
 
   name               = "point-${each.key}"
   alb_arn            = lookup(local.gateway_alb_arns, each.key, null)
-  count_only         = each.value.count_only
+  rule_actions       = each.value.rule_actions
   rate_limit         = each.value.rate_limit
   log_retention_days = each.value.log_retention_days
   tags               = { env = each.key }
