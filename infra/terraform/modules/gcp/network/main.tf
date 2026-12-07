@@ -54,6 +54,11 @@ resource "google_compute_router" "this" {
 resource "google_compute_global_address" "ingress" {
   name   = "dr-ingress-ip"
   labels = var.labels
+
+  # Route 53 Secondary 레코드에 등록된 IP — 바뀌면 DR DNS 가 틀어진다 (AGENTS 레포 규칙, #281)
+  lifecycle {
+    prevent_destroy = true
+  }
 }
 
 # Firewall

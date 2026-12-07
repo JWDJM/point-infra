@@ -44,6 +44,11 @@ resource "google_sql_database_instance" "this" {
     }
     user_labels = var.labels
   }
+
+  # DR 데이터 원본 — Terraform 으로 지우거나 재생성하는 plan 을 막는다 (AGENTS 레포 규칙, #281)
+  lifecycle {
+    prevent_destroy = true
+  }
 }
 resource "google_sql_database" "this" {
   name      = var.database_name
