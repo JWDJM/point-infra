@@ -12,10 +12,13 @@ resource "aws_db_parameter_group" "this" {
     value        = "1"
     apply_method = "pending-reboot"
   }
-  # TLS 강제 (ADR-0013)
+  # TLS 강제 (ADR-0013). PG16 은 기본값이 이미 1 이지만 의도를 코드에 남긴다 (기본값이 바뀌어도 강제 유지)
+  # apply_method: 기본값과 같은 값은 AWS 가 system 파라미터로 보고 pending-reboot 로 돌려준다 →
+  #   provider 기본값(immediate)이면 plan 마다 차이가 난다 (#248). 값이 같아 재부팅은 일어나지 않는다
   parameter {
-    name  = "rds.force_ssl"
-    value = "1"
+    name         = "rds.force_ssl"
+    value        = "1"
+    apply_method = "pending-reboot"
   }
   # pg_cron: 1초마다 public.dr_heartbeat 갱신 → Cloud SQL 에서 복제 지연(RPO) 측정 (ADR-0020, cdc/publication.sql)
   parameter {
