@@ -46,7 +46,9 @@ module "argocd" {
   git_repo_url   = var.git_repo_url
   image_registry = "${data.aws_caller_identity.current.account_id}.dkr.ecr.${var.region}.amazonaws.com"
   labels         = local.tags
-  depends_on     = [module.eks, module.karpenter]
+  # 공용 작업 서버(#232)에서 실행할 때 helm 이 EKS API 에 닿으려면 서버 → 클러스터 443 규칙이 먼저 있어야 한다
+  # (재생성 시 생성 순서, destroy 시 삭제 순서 보장 — #239)
+  depends_on = [module.eks, module.karpenter, aws_vpc_security_group_ingress_rule.eks_api_from_ops]
 }
 
 # 접속하는 쪽이 자기 문을 연다: 20-data 의 SG 에 "노드 SG → 5432 / 6379" (Karpenter 노드도 같은 노드 SG)
