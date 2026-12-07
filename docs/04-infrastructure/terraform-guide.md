@@ -106,7 +106,7 @@ cd infra/terraform/global/aws/github-oidc && terraform init -backend-config="buc
 # 3. AWS 공용 → 환경별 계층 순서 (dev 먼저, 검증 후 prod). 여기부터는 CI(terraform-apply.yml)가 apply
 #    CI 는 vars.TF_ACTIVE_ENVS(예: "prod")에 있는 환경만 다룬다. 새 환경은 10·20 을 apply 한 뒤 목록에 추가 (#116)
 #    예외: 30-cluster 는 CI 가 apply 하지 않는다 — helm_release(ArgoCD)가 EKS API 에 접속해야 하는데 runner IP 가
-#    api_allowed_cidrs 밖이다. 승인된 사람이 로컬에서 plan·apply (AGENTS §4 예외, #116)
+#    api_allowed_cidrs 밖이다. 승인된 사람이 plan·apply (AGENTS §4 예외, #116) — 팀 공용 작업 서버에서 (아래 "30-cluster 를 실행하는 곳", #232)
 cd infra/terraform/global/aws/ecr && terraform init && terraform apply
 for l in 10-network 20-data 30-cluster; do (cd infra/terraform/envs/aws-dev/$l && terraform init && terraform apply); done
 #    30-cluster apply 가 ArgoCD 까지 설치한다 → root-aws-<env> 가 k8s/argocd/aws-<env> 를 sync (Karpenter → NodePool·LBC·ESO·KEDA)
@@ -137,9 +137,45 @@ terraform plan -out=tfplan \
 | DR 논리 복제 (ADR-0020) | RDS 파라미터 그룹에 `rds.logical_replication=1`, `shared_preload_libraries` 에 `pg_cron`, `max_slot_wal_keep_size` (모두 재부팅 필요할 수 있음 → 첫 apply 에 포함). sg-rds 에 GCP Cloud SQL 대역 `10.30.0.0/20` 5432 인바운드, GCP PSA 피어링 custom route export. 구독은 이 경로가 열린 뒤 `cdc/subscription.sql` 로 만든다 |
 | ElastiCache (ADR-0019) | 원장 반영 Stream 을 담으므로 **Multi-AZ + 자동 장애 조치** 필수, 전송 암호화. 보존 7일분 Stream 을 고려해 메모리 산정 |
 
+### 30-cluster 를 실행하는 곳 — 팀 공용 작업 서버 (#232)
+
+30-cluster 는 plan 부터 EKS API 에 접속해야 해서 CI 가 아니라 사람이 실행한다 (#116). 특정 노트북(허용 IP)에 묶이지 않도록, **환경마다 VPC 안에 공용 작업 서버**를 둔다 (`modules/aws/ops-workstation`, 10-network 가 만든다).
+
+| 항목 | 내용 |
+|---|---|
+| 접속 | SSM Session Manager 만 — SSH·Public IP 없음. 접속 기록(누가·언제)은 CloudTrail `StartSession` |
+| 권한 | 서버 역할 `point-<env>-ops-terraform` 하나 — CI apply 역할과 같은 `AdministratorAccess` + 같은 deny 가드레일 + 자기 권한 변경 금지. **접속할 수 있는 사람 = apply 할 수 있는 사람** |
+| EKS 접근 | private 엔드포인트 (30-cluster 가 서버 SG → 클러스터 SG 443 허용, 서버 역할을 Access Entry 관리자로 추가) |
+| 도구 | terraform·kubectl·helm 버전 고정 (모듈 변수) |
+| tfvars | Git 에 두지 않는 값(`api_allowed_cidrs`, `admin_principal_arns` 등)은 SSM Parameter Store `/point/<env>/<계층>/tfvars` 에 사람이 등록 (AGENTS §4.1 ③) — `point-tf` 가 실행 때 받아 쓴다 |
+
+**최초 1회 (부트스트랩)** — 서버가 EKS 에 닿으려면 30-cluster 의 SG 규칙·Access Entry 가 있어야 해서, 이 한 번만 기존처럼 허용 IP 에서 실행한다.
+
+```bash
+# 1) 10-network 에 서버 생성 — PR 머지 후 CI (terraform-apply, 환경 승인)
+# 2) tfvars 등록 — 로컬 terraform.tfvars 내용을 그대로 (값은 명령줄·셸 기록에 남기지 않는다)
+aws ssm put-parameter --name /point/$ENV/30-cluster/tfvars --type SecureString --value file://terraform.tfvars
+# 3) 허용 IP 에서 30-cluster apply 한 번 — plan 에 SG 규칙 1개·Access Entry 1개 추가만 있는지 확인
+cd infra/terraform/envs/aws-$ENV/30-cluster && terraform plan -out=tfplan && terraform apply tfplan
+```
+
+**평소 사용**
+
+```bash
+# 접속 (팀원 IAM 사용자에 ssm:StartSession 권한 필요). 서버 ID 는 10-network output ops_instance_id
+aws ssm start-session --target <ops_instance_id>
+# 서버 안: origin/main 기준으로 init 후 실행 — 작업 폴더는 사용자 홈
+point-tf 30-cluster plan -out=tfplan
+point-tf 30-cluster apply tfplan
+aws eks update-kubeconfig --name point-$POINT_ENV-eks   # kubectl 이 필요할 때 (재생성 전 정리 등)
+```
+
+- 서버는 상태를 갖지 않는다 — 도구 버전·user-data 를 바꾸면 다시 만들어진다 (작업 폴더는 매번 main 에서 다시 받음)
+- 실행 기록은 지금처럼 작업 이슈에 남긴다 (KST·등급·명령·결과, AGENTS §4.1)
+
 ### 30-cluster 재생성 (destroy → apply)
 
-10·20 은 그대로 두고 클러스터만 다시 만든다. 사람이 로컬에서 실행한다 (AGENTS §4.1 ⑤(2) — destroy 전 정리도 이 절의 명령만, #180). 실행 기록은 작업 이슈에 남긴다. 2026-12-03 aws-dev 에서 검증 (#178).
+10·20 은 그대로 두고 클러스터만 다시 만든다. 사람이 공용 작업 서버에서 실행한다 (아래 절, #232 · AGENTS §4.1 ⑤(2) — destroy 전 정리도 이 절의 명령만, #180). 실행 기록은 작업 이슈에 남긴다. 2026-12-03 aws-dev 에서 검증 (#178).
 
 **destroy 전 — 클러스터 안 리소스가 만든 AWS 리소스부터 지운다.** ALB·LBC 보안 그룹은 LBC 가, 노드는 Karpenter 가 만들어 Terraform state 에 없다. 남기면 destroy 가 VPC 쪽에서 멈추거나 고아 리소스가 된다. Application 이 모두 `selfHeal: true` 라 auto-sync 부터 끈다 — 안 끄면 지운 것을 ArgoCD 가 다시 만든다.
 

@@ -14,7 +14,8 @@ module "eks" {
   api_allowed_cidrs       = var.api_allowed_cidrs
   alb_ingress_cidrs       = var.alb_ingress_cidrs
   alb_https_ingress_cidrs = var.alb_https_ingress_cidrs
-  admin_principal_arns    = var.admin_principal_arns
+  # 사람 관리자(tfvars) + 공용 작업 서버 역할(10-network, #232)
+  admin_principal_arns = concat(var.admin_principal_arns, compact([try(local.network.ops_role_arn, null)]))
 
   # system 노드그룹 = 컨트롤러 전용 (ADR-0022). 앱 노드는 Karpenter NodePool (k8s/platform/karpenter)
   system_instance_types = ["t3.medium"]
@@ -49,6 +50,17 @@ module "argocd" {
 }
 
 # 접속하는 쪽이 자기 문을 연다: 20-data 의 SG 에 "노드 SG → 5432 / 6379" (Karpenter 노드도 같은 노드 SG)
+# 공용 작업 서버(10-network, #232) → EKS private 엔드포인트 443. 서버가 없으면(아직 10-network apply 전) 만들지 않는다
+resource "aws_vpc_security_group_ingress_rule" "eks_api_from_ops" {
+  count                        = try(local.network.ops_security_group_id, null) == null ? 0 : 1
+  security_group_id            = module.eks.cluster_security_group_id
+  referenced_security_group_id = local.network.ops_security_group_id
+  ip_protocol                  = "tcp"
+  from_port                    = 443
+  to_port                      = 443
+  description                  = "EKS API from ops workstation (30-cluster, #232)"
+}
+
 resource "aws_vpc_security_group_ingress_rule" "rds_from_nodes" {
   security_group_id            = local.data.rds_security_group_id
   referenced_security_group_id = module.eks.node_security_group_id

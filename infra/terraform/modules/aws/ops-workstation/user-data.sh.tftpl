@@ -1,0 +1,67 @@
+#!/bin/bash
+# 공용 Terraform 작업 서버 초기 설정 (#232) — 도구 버전 고정 설치 + point-tf 도우미
+# templatefile 변수: terraform_version, kubectl_version, helm_version, region, env, state_bucket, git_repo_url
+set -euxo pipefail
+
+dnf install -y git unzip jq
+
+# 내려받기는 전용 임시 폴더에서 한다
+work=$(mktemp -d)
+cd "$work"
+
+# Terraform (HashiCorp 배포본, 버전 고정)
+curl -fsSLo terraform.zip "https://releases.hashicorp.com/terraform/${terraform_version}/terraform_${terraform_version}_linux_amd64.zip"
+unzip -o terraform.zip terraform -d /usr/local/bin
+
+# kubectl (EKS 버전 ±1)
+curl -fsSLo /usr/local/bin/kubectl "https://dl.k8s.io/release/v${kubectl_version}/bin/linux/amd64/kubectl"
+chmod +x /usr/local/bin/kubectl
+
+# Helm
+curl -fsSLo helm.tgz "https://get.helm.sh/helm-v${helm_version}-linux-amd64.tar.gz"
+tar -xzf helm.tgz linux-amd64/helm
+install -m 0755 linux-amd64/helm /usr/local/bin/helm
+
+cd /
+terraform version
+kubectl version --client
+helm version --short
+
+# 모든 세션 공통 기본값 (SSM 세션은 ssm-user 로 들어온다)
+cat >/etc/profile.d/point.sh <<PROFILE
+export AWS_REGION=${region}
+export AWS_DEFAULT_REGION=${region}
+export POINT_ENV=${env}
+export POINT_STATE_BUCKET=${state_bucket}
+export POINT_REPO_URL=${git_repo_url}
+export TF_IN_AUTOMATION=1
+PROFILE
+
+# point-tf <layer> <terraform 인자...>  예) point-tf 30-cluster plan
+#   1) 레포를 main 최신으로 받는다 (작업 폴더는 사용자 홈)
+#   2) tfvars 를 SSM Parameter Store /point/<env>/<layer>/tfvars 에서 받는다 (Git 에 두지 않는 값, 사람이 등록)
+#   3) state 버킷으로 init 후 terraform 실행
+cat >/usr/local/bin/point-tf <<'HELPER'
+#!/bin/bash
+set -euo pipefail
+source /etc/profile.d/point.sh
+layer="$${1:?사용: point-tf <10-network|20-data|30-cluster> <terraform 인자...>}"
+shift
+repo="$HOME/point-infra"
+[ -d "$repo/.git" ] || git clone -q "$POINT_REPO_URL" "$repo"
+git -C "$repo" fetch -q origin main
+git -C "$repo" checkout -q --detach origin/main   # 항상 main 기준
+root="$repo/infra/terraform/envs/aws-$POINT_ENV/$layer"
+[ -d "$root" ] || { echo "없는 root: $root" >&2; exit 1; }
+param="/point/$POINT_ENV/$layer/tfvars"
+if aws ssm get-parameter --name "$param" >/dev/null 2>&1; then
+  umask 077
+  aws ssm get-parameter --name "$param" --with-decryption --query Parameter.Value --output text >"$root/terraform.tfvars"
+fi
+echo "== aws-$POINT_ENV/$layer @ $(git -C "$repo" rev-parse --short HEAD) (origin/main)"
+terraform -chdir="$root" init -input=false -reconfigure -backend-config="bucket=$POINT_STATE_BUCKET" >/dev/null
+terraform -chdir="$root" "$@"
+HELPER
+chmod 0755 /usr/local/bin/point-tf
+
+# kubectl 이 필요하면: aws eks update-kubeconfig --name point-${env}-eks

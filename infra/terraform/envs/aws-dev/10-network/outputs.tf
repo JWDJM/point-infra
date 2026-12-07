@@ -34,3 +34,19 @@ output "private_route_table_ids" {
   description = "Private-App 라우트 테이블"
   value       = module.vpc.private_route_table_ids
 }
+
+# 공용 작업 서버 (#232) — 30-cluster 가 EKS 접근을 열 때 읽는다
+output "ops_role_arn" {
+  description = "작업 서버 역할 ARN (EKS Access Entry 관리자)"
+  value       = module.ops_workstation.role_arn
+}
+
+output "ops_security_group_id" {
+  description = "작업 서버 SG (EKS 클러스터 SG 443 인바운드 대상)"
+  value       = module.ops_workstation.security_group_id
+}
+
+output "ops_instance_id" {
+  description = "SSM 접속 대상 — aws ssm start-session --target <id>"
+  value       = module.ops_workstation.instance_id
+}
