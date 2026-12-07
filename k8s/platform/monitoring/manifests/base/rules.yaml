@@ -3,7 +3,7 @@
 # 알람 받는 곳은 아직 없다 → Alertmanager 화면에서 확인. severity: critical(P1) / warning(P2) / info(P3)
 #
 # ⚠️ p95 는 앱이 http.server.requests 히스토그램(_bucket)을 내보내야 계산된다.
-#    point-backend 기본값에는 없다 (observability.md 1장 주석) → 앱 설정 전까지 job:http_server_requests:p95_5m 은 비어 있다
+#    point-backend 각 서비스 application.yml 에서 켠다 (point-backend#63, observability.md 1장 주석) → 그 설정이 없는 이미지에서는 job:http_server_requests:p95_5m 이 비어 있다
 apiVersion: monitoring.coreos.com/v1
 kind: PrometheusRule
 metadata:

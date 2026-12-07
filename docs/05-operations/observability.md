@@ -9,7 +9,7 @@
 | Traces | OpenTelemetry SDK | (선택) Tempo / X-Ray | Phase 6 |
 | 관리형 지표 | CloudWatch | Grafana CloudWatch datasource | RDS (`OldestReplicationSlotLag`, `TransactionLogsDiskUsage` 포함), ElastiCache |
 
-> 현재 구현: point-backend 가 `/actuator/prometheus`(Micrometer)를 노출하는 것까지. kube-prometheus-stack·Fluent Bit·대시보드·알람 매니페스트는 아직 없다. p95 계산에는 `management.metrics.distribution.percentiles-histogram.http.server.requests=true` 가 필요하다 (환경 변수로는 `MANAGEMENT_METRICS_DISTRIBUTION_PERCENTILESHISTOGRAM_HTTP_SERVER_REQUESTS=true` — 하이픈은 빼고 쓴다).
+> 현재 구현: point-backend 가 `/actuator/prometheus`(Micrometer)를 노출하는 것까지. kube-prometheus-stack·Fluent Bit·대시보드·알람 매니페스트는 아직 없다. p95 계산에 쓰는 히스토그램(`management.metrics.distribution.percentiles-histogram.http.server.requests: true` → `http_server_requests_seconds_bucket`)과 Tomcat 스레드 지표(`server.tomcat.mbeanregistry.enabled: true` → `tomcat_threads_busy_threads`·`tomcat_threads_config_max_threads`)는 point-backend 4개 서비스의 `application.yml` 에서 켠다 (point-backend#63·#64). 환경 변수가 아니라 yml 이라 AWS·GCP(DR) 어디서 떠도 같은 지표가 나온다.
 
 ## 2. SLO
 
