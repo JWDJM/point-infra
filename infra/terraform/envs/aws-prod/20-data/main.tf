@@ -44,6 +44,7 @@ module "app_secrets" {
     event-service = "event-service - JWT public key, admin API token, Redis endpoint"
     grafana       = "Grafana admin login (admin-user, admin-password)"
     alertmanager  = "Alertmanager Slack incoming webhook URL (slack-webhook-url) - prod only"
+    dr-replicator = "RDS logical replication account dr_replicator (password) - prod only, used by cdc/publication.sql and Cloud SQL subscription"
   }
   recovery_window_days = 7
   tags                 = local.tags
