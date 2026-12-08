@@ -17,7 +17,9 @@ name: terraform-apply
 #       Variables: GCP_TF_WIF_PROVIDER, GCP_TF_PLAN_SA, GCP_TF_APPLY_SA, GCP_TF_STATE_BUCKET, GCP_PROJECT_ID → GCP_TF_ENABLED=true
 #       (프로젝트 번호·SA 이메일이 든 값 — Public 레포라 이슈·PR 에 값을 쓰지 않는다)
 #
-# 범위: AWS root + GCP envs/gcp-dr-standby (#147). gcp-dr-compute 는 장애 때 dr-failover.yml 이 apply 한다
+#   - shared (#296): envs/shared-vpn 은 위 AWS·GCP 준비를 그대로 쓴다 (새 Secrets·Variables 없음). TF_ACTIVE_ENVS 에 prod 가 있어야 한다
+#
+# 범위: AWS root + GCP envs/gcp-dr-standby (#147) + shared envs/shared-vpn (#296). gcp-dr-compute 는 장애 때 dr-failover.yml 이 apply 한다
 #   envs/aws-*/30-cluster 는 제외한다 (#116, AGENTS §4 예외): helm_release(ArgoCD)가 EKS API 에 접속해야 하는데
 #   EKS public 엔드포인트는 api_allowed_cidrs 만 허용하고 hosted runner IP 는 고정되지 않는다 → 승인된 사람이 공용 작업 서버에서 apply (#232)
 on:
@@ -40,6 +42,7 @@ on:
           - global/aws/dns
           - global/aws/waf
           - envs/gcp-dr-standby
+          - envs/shared-vpn
 
 permissions:
   contents: read
@@ -70,6 +73,7 @@ jobs:
     outputs:
       roots: ${{ steps.roots.outputs.roots }}
       gcp_roots: ${{ steps.roots.outputs.gcp_roots }}
+      shared_roots: ${{ steps.roots.outputs.shared_roots }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { fetch-depth: 0 }
@@ -92,9 +96,11 @@ jobs:
           ordered="$ordered global/aws/dns global/aws/waf"   # 맨 끝 (#150, #209)
           roots=""
           gcp_roots=""
+          shared_roots=""
           if [ "$EVENT" = "workflow_dispatch" ]; then
             case "$INPUT_ROOT" in
               envs/gcp-*) gcp_roots="$INPUT_ROOT" ;;
+              envs/shared-*) shared_roots="$INPUT_ROOT" ;;
               *) roots="$INPUT_ROOT" ;;
             esac
           else
@@ -113,7 +119,9 @@ jobs:
               echo "::notice::30-cluster 는 CI 가 apply 하지 않음 — 변경이 있으면 승인된 사람이 공용 작업 서버에서 point-tf 30-cluster plan·apply (#116, #232, AGENTS §4.1 ⑤)"
             fi
             # GCP: 상시 리소스(gcp-dr-standby)만. 모듈은 standby 가 쓸 수 있으므로 같이 본다 (#147)
-            if echo "$changed" | grep -qE '^infra/terraform/(envs/gcp-dr-standby/|modules/(gcp|shared)/)'; then gcp_roots="envs/gcp-dr-standby"; fi
+            if echo "$changed" | grep -qE '^infra/terraform/(envs/gcp-dr-standby/|modules/gcp/)'; then gcp_roots="envs/gcp-dr-standby"; fi
+            # shared: AWS·GCP 를 함께 쓰는 root. modules/shared 는 shared-vpn 만 쓴다 (#296)
+            if echo "$changed" | grep -qE '^infra/terraform/(envs/shared-vpn/|modules/shared/)'; then shared_roots="envs/shared-vpn"; fi
             if echo "$changed" | grep -q '^infra/terraform/envs/gcp-dr-compute/'; then
               echo "::notice::gcp-dr-compute 는 CI 가 apply 하지 않음 — 장애 때 dr-failover.yml 이 apply"
             fi
@@ -122,10 +130,21 @@ jobs:
             echo "::notice::GCP root 변경이 있지만 GCP_TF_ENABLED 가 꺼져 있어 apply 하지 않음 (부트스트랩 전, #147)"
             gcp_roots=""
           fi
+          # shared-vpn 은 aws-prod/10-network(VGW)·gcp-dr-standby(Cloud Router) state 를 읽는다 → 두 쪽이 다 켜져 있을 때만
+          if [ -n "$shared_roots" ]; then
+            if [ "$GCP_ENABLED" != "true" ]; then
+              echo "::notice::shared root 변경이 있지만 GCP_TF_ENABLED 가 꺼져 있어 apply 하지 않음 (#296)"
+              shared_roots=""
+            elif [[ " $ACTIVE_ENVS " != *" prod "* ]]; then
+              echo "::notice::shared root 변경이 있지만 TF_ACTIVE_ENVS 에 prod 가 없어 apply 하지 않음 — VGW 가 aws-prod/10-network 에 있다 (#296)"
+              shared_roots=""
+            fi
+          fi
           roots=$(echo $roots)
           echo "roots=$roots" >> "$GITHUB_OUTPUT"
           echo "gcp_roots=$gcp_roots" >> "$GITHUB_OUTPUT"
-          echo "apply 대상(순서대로): AWS ${roots:-없음} / GCP ${gcp_roots:-없음}"
+          echo "shared_roots=$shared_roots" >> "$GITHUB_OUTPUT"
+          echo "apply 대상(순서대로): AWS ${roots:-없음} / GCP ${gcp_roots:-없음} / shared ${shared_roots:-없음}"
 
   # 승인 전에 무엇이 바뀌는지 보여 준다. 승인자는 이 job 의 로그·요약을 보고 승인한다
   plan:
@@ -262,6 +281,96 @@ jobs:
             echo "::group::apply $r"
             dir="infra/terraform/$r"
             terraform -chdir="$dir" init -no-color -backend-config="bucket=$TF_VAR_gcp_state_bucket"
+            terraform -chdir="$dir" plan -no-color -out=tfplan
+            terraform -chdir="$dir" apply -no-color tfplan
+            echo "::endgroup::"
+          done
+
+  # shared (envs/shared-vpn, #296) — AWS·GCP provider 를 함께 쓰는 root. 한 job 에서 두 인증을 차례로 받는다
+  #   AWS: configure-aws-credentials(환경 변수) / GCP: google-github-actions/auth(ADC 파일) — 서로 겹치지 않는다
+  #   역할은 새로 만들지 않는다: 두 클라우드 모두 같은 sub 규칙(pull_request·main·environment:terraform-apply)으로 기존 plan·apply 역할을 가장한다
+  #   state 는 S3(shared/vpn). aws-prod/10-network(S3)·gcp-dr-standby(GCS) 의 state 를 읽기만 한다 (ADR-0010 — 반대 방향 참조 없음)
+  plan-shared:
+    needs: detect
+    if: needs.detect.outputs.shared_roots != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      TF_VAR_gcp_project_id: ${{ vars.GCP_PROJECT_ID }}
+      TF_VAR_gcp_state_bucket: ${{ vars.GCP_TF_STATE_BUCKET }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with: { terraform_wrapper: false }
+      - uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+        with:
+          role-to-assume: ${{ secrets.AWS_TF_PLAN_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+          mask-aws-account-id: true
+      - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        with:
+          workload_identity_provider: ${{ vars.GCP_TF_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_TF_PLAN_SA }}
+      - name: terraform plan
+        env:
+          ROOTS: ${{ needs.detect.outputs.shared_roots }}
+        run: |
+          set -euo pipefail
+          for r in $ROOTS; do
+            echo "::group::plan $r"
+            dir="infra/terraform/$r"
+            terraform -chdir="$dir" init -no-color -backend-config="bucket=$TF_VAR_state_bucket"
+            terraform -chdir="$dir" plan -no-color -out=tfplan
+            echo "### $r" >> "$GITHUB_STEP_SUMMARY"
+            terraform -chdir="$dir" show -no-color tfplan | grep -E '^(Plan:|No changes)' >> "$GITHUB_STEP_SUMMARY" || true
+            echo "::endgroup::"
+          done
+
+  # AWS·GCP apply 뒤에 실행한다 — 같은 push 에서 바뀐 VGW·Cloud Router 를 읽어야 한다
+  #   앞 job 이 바뀐 게 없어 skip 이면 진행하고, 실패·취소면 멈춘다
+  apply-shared:
+    needs: [detect, plan-shared, apply, apply-gcp]
+    if: >-
+      always() && needs.plan-shared.result == 'success'
+      && !contains(fromJSON('["failure","cancelled"]'), needs.apply.result)
+      && !contains(fromJSON('["failure","cancelled"]'), needs.apply-gcp.result)
+    runs-on: ubuntu-latest
+    # 승인 게이트. gha-terraform-apply·gha-tf-apply-gcp 모두 이 environment 의 토큰만 신뢰한다
+    environment: terraform-apply
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      TF_VAR_gcp_project_id: ${{ vars.GCP_PROJECT_ID }}
+      TF_VAR_gcp_state_bucket: ${{ vars.GCP_TF_STATE_BUCKET }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # 승인을 기다리는 동안 main 에 Terraform 변경이 들어왔을 수 있다 → apply 직전에 다시 확인 (#237)
+      - name: Terraform 코드가 main 최신인지 확인
+        run: scripts/ci/assert-terraform-current.sh
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with: { terraform_wrapper: false }
+      - uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+        with:
+          role-to-assume: ${{ secrets.AWS_TF_APPLY_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+          mask-aws-account-id: true
+          role-duration-seconds: 7200 # 역할의 max_session_duration 과 같게
+      - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        with:
+          workload_identity_provider: ${{ vars.GCP_TF_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_TF_APPLY_SA }}
+      - name: terraform apply
+        env:
+          ROOTS: ${{ needs.detect.outputs.shared_roots }}
+        run: |
+          set -euo pipefail
+          for r in $ROOTS; do
+            echo "::group::apply $r"
+            dir="infra/terraform/$r"
+            terraform -chdir="$dir" init -no-color -backend-config="bucket=$TF_VAR_state_bucket"
             terraform -chdir="$dir" plan -no-color -out=tfplan
             terraform -chdir="$dir" apply -no-color tfplan
             echo "::endgroup::"
