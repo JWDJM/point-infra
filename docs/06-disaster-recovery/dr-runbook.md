@@ -11,10 +11,71 @@
 - [ ] 온콜·승인자 연락망 최신
 
 ## 1. 장애 선언 기준
-아래 **모두** 충족 시 DR 가동을 승인한다.
-1. Route 53 Health Check 실패 ≥ 3분 지속
-2. AWS Health Dashboard에서 리전/서비스 장애 확인 또는 원인 불명
-3. 15분 내 복구 가능성이 낮다고 판단
+
+> 원칙: DR 가동은 **사람의 감이 아니라 아래 신호와 조건**으로 정한다. 조건이 충족되면 선언하고, 충족되지 않으면 선언하지 않는다.
+> ⚠️ 표에서 "구축 전"인 신호는 #303 에서 만든다. 그 전까지는 해당 칸을 콘솔에서 직접 확인한다.
+
+### 1-1. 역할
+
+| 역할 | 하는 일 |
+|---|---|
+| **IC** (Incident Commander, 장애 대응 총괄) | 신호 확인, 장애 위치 판별, DR 선언, 단계 진행 지휘, 중단 판단. **직접 조치하지 않는다** |
+| 승인자 | `dr-production` 환경 승인 (ADR-0011). IC 와 다른 사람 |
+| 기록자 | 시각·신호 값·결정을 장애 채널에 기록 (1-5 양식) |
+
+### 1-2. 판정 신호
+
+AWS 장애 중에는 AWS 경로 알림이 늦거나 오지 않을 수 있다 → **GCP 경로 알림을 기준으로 판단한다.** AWS 장애 공지는 늦게 올라오는 경우가 많으므로, 공지가 없다고 판정을 미루지 않는다.
+
+| 신호 | 경로 | 실패 조건 | 뜻 | 상태 |
+|---|---|---|---|---|
+| 외부 접속 확인 (Uptime Check) | GCP | 2개 이상 지역에서 3분 연속 실패 | 바깥에서 서비스에 접속이 안 된다 | 구축 전 |
+| Route 53 상태 확인 (ALB 직접) | AWS | 3분 연속 Unhealthy | AWS 로드밸런서·앱이 응답하지 않는다 | 구축 전 |
+| ALB 오류율 · 정상 대상 수 | AWS | 5xx 50% 초과 또는 정상 대상 0, 3분 | 앱이 오류를 내거나 모두 내려갔다 | 구축 전 |
+| 헬스체크 DB 항목 | 위 두 확인의 응답 내용 | DB 항목만 DOWN | 앱은 살아 있고 DB 연결이 안 된다 | - |
+| 복제 신호 (Cloud SQL 쓰기량) | GCP | 2분 이상 쓰기 0 | AWS → GCP 복제가 멈췄다 | 구축 전 |
+| VPN 터널 | GCP | 4개 모두 Down | 두 클라우드 사이 네트워크가 끊겼다 | 구축 전 |
+| AWS Health 이벤트 (서울: EC2·EKS·ELB·RDS·ElastiCache) | AWS | 이벤트 발생 | AWS 가 장애를 공식 인정했다 | 구축 전 |
+
+### 1-3. 장애 위치 판별 (✕ 실패, ○ 정상, - 무관)
+
+| 판정 | 외부 접속 | Route 53 | ALB 오류 | DB 항목 | 복제 신호 | VPN | 할 일 |
+|---|---|---|---|---|---|---|---|
+| **AWS 리전 장애** | ✕ | ✕ | ✕ 또는 지표 없음 | - | ✕ | ✕ | **1-4 조건 판정** |
+| 앱 장애 | ✕ | ✕ | ✕ | - | ○ | ○ | 최근 배포 확인 → ArgoCD 롤백 |
+| RDS 장애 | ✕ | ✕ | ✕ | ✕ | ✕ | ○ | RDS Multi-AZ 장애조치 완료 대기·확인 |
+| 도메인(DNS) 문제 | ✕ | ○ | ○ | ○ | ○ | ○ | DNS 레코드·설정 확인 |
+| 복제 경로만 정지 | ○ | ○ | ○ | ○ | ✕ | ✕ 또는 ○ | P1: VPN·구독 복구. **DR 가동 안 함** |
+| 감시 쪽 문제 | 1개 지역만 ✕ | ○ | ○ | ○ | ○ | ○ | 관찰 계속 |
+
+### 1-4. 가동 조건 — 아래 **모두** 충족 시 선언
+
+1. 외부 접속 확인(2개 이상 지역)과 Route 53 상태 확인이 **둘 다** 실패한다.
+2. 1-3 판정이 **AWS 리전 장애**다.
+3. 첫 실패 시각(**T0**)부터 **15분** 동안 1번 상태가 계속된다. 중간에 회복되면 T0 를 다시 잡는다.
+4. 아래 제외 상황에 해당하지 않는다.
+
+| 제외 상황 | 대신 할 일 |
+|---|---|
+| **직전 변경**: T0 전 30분 안에 배포·인프라 변경이 있었다 (ArgoCD 동기화 이력, Terraform apply 이력) | 먼저 롤백. 롤백 후 10분 안에 회복되지 않으면 제외를 풀고 3번을 다시 판정 |
+| **외부 접속만 실패**: Route 53 상태 확인은 정상 | 1-3 의 도메인(DNS) 문제 또는 감시 쪽 문제로 처리 |
+| **데이터 오류**: 잘못된 삭제·수정 | RDS 시점 복구(PITR). DR 로 해결되지 않는다 (오류도 그대로 복제됨) |
+
+- **단축:** AWS Health 이벤트가 있으면 3번의 15분을 **5분**으로 줄인다.
+- **예외 결정:** 조건과 다르게 결정하려면 IC 와 승인자가 함께 동의하고, 사유를 1-5 기록에 남긴다.
+
+### 1-5. 선언 기록 (기록자, 장애 채널에 게시)
+
+```
+[DR 선언] 시각 HH:MM KST  IC ___  승인자 ___
+T0 HH:MM KST (경과 __분)
+외부 접속 실패 지역 __/__, Route 53 Unhealthy (HH:MM~)
+판정: AWS 리전 장애 — 복제 신호 __, VPN __, ALB 오류 __
+직전 30분 변경: 없음 (ArgoCD/Terraform 이력 확인)
+AWS 장애 공지: 있음 / 없음
+모드: 실전 / 훈련
+```
+이 기록의 첫 줄을 `dr-failover.yml` 실행 시 `reason` 입력에 그대로 쓴다.
 
 ## 2. Failover 절차
 
@@ -24,7 +85,7 @@
 | 2 | 승인 | `dr-production` 환경 Reviewer | 승인 기록 | - |
 | 3 | Cloud SQL 준비 | runner: `promote-cloudsql.sh prepare` (gcloud API — 드릴이면 클론 생성) | 인스턴스 RUNNABLE | `gcloud sql` 수동 실행 |
 | 4 | 컴퓨팅 생성 | `terraform apply envs/gcp-dr-compute` | GKE RUNNING | 재시도 1회 → 존(zone) 변경 변수 |
-| 5 | GitOps 부트스트랩 | Terraform helm_release (ArgoCD + root-gcp-dr + apps-gcp-dr — AR 주소 주입, #122). ⚠️ 아직 미연결: `envs/gcp-dr-compute` 의 `module "argocd"` 호출이 GKE 모듈과 함께 주석(TODO) 상태라, 연결 전에는 이 단계를 완료할 수 없다 | ArgoCD Apps Healthy | Terraform 재실행. apps-gcp-dr 는 Git 에 없어서(프로젝트 ID 주입) `kubectl apply -k` 로 대신할 수 없다 |
+| 5 | GitOps 부트스트랩 | Terraform helm_release (ArgoCD + root-gcp-dr + apps-gcp-dr — AR 주소 주입, #122) — `envs/gcp-dr-compute` 의 `module "argocd"` 가 `module "gke"` 다음에 실행된다 (#247) | ArgoCD Apps Healthy | Terraform 재실행. apps-gcp-dr 는 Git 에 없어서(프로젝트 ID 주입) `kubectl apply -k` 로 대신할 수 없다 |
 | 6 | 복제 종료 확인 · RPO 근거 기록 | 클러스터 내부 Pod: `record-rpo.sh` → `last_replicated_at`(heartbeat `ts`), `last_ledger_at`(`max(point_ledger.created_at)`) | 값 기록 | 기록만 하고 진행 |
 | 7 | Cloud SQL 승격 | 클러스터 내부 Job: `promote-cloudsql.sh promote` → 구독 해제(`DISABLE` → `SET (slot_name = NONE)` → `DROP SUBSCRIPTION`), 앱 계정 LOGIN(`point_migrator`·`user_service`·`point_command`·`point_query`), `fix-sequences.sql`, `reconcile-wallet.sql` | 앱 계정 접속 성공, drift 건수 기록 | 같은 SQL 을 `kubectl run` 으로 수동 실행 |
 | 8 | 앱 기동 | ArgoCD 자동 동기화 — wave -1: ExternalSecret(Secret Manager → Secret, Ready 여야 다음 wave. ESO 가 늦게 뜨면 여기서 실패 → retry, #166), wave 0: maintenance·Gateway + `db-migration` Job (승격 후 성공), wave 1: user-service·point-command·point-query, wave 2: HTTPRoute(경로 전환) | Job Complete, readiness OK | `kubectl -n point logs job/db-migration`, 이미지 태그/시크릿 확인 |
