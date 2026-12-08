@@ -93,6 +93,10 @@ infra/terraform/
 - provider / 모듈 버전 고정 (`~>` 사용)
 - 공통 태그/라벨: `project=point-platform`, `env`, `owner`, `cost-center`, `managed-by=terraform`
 - `terraform fmt`, `tflint`, `checkov`(보안 정적 분석)을 CI에서 강제
+- Checkov 는 차단 모드다 (#275). 위반이 나오면 고치거나, 따르지 않을 이유가 있으면 skip 한다 — **skip 에는 이유를 반드시 적는다**
+  - 리소스 하나에만 해당: 그 블록 안에 `#checkov:skip=<ID>:<이유>` (예: dev 만 끈 설정, Terraform 밖 리소스를 가리키는 alias)
+  - 팀이 정책으로 따르지 않기로 한 것(관리형 키 대신 CMK 등): 루트 `.checkov.yaml` 의 `skip-check` 에 이유 주석과 함께
+  - 고칠 빈틈: `infra/terraform/.checkov.baseline` 에 있다 — 이미 있는 위반만 통과시키고 새 위반은 막는다. 고치면 baseline 에서 그 항목을 지운다 (다시 만들 때: CI 와 같은 Checkov 버전으로 `checkov -d infra/terraform --config-file .checkov.yaml --create-baseline`)
 - 콘솔 수동 변경 금지 → 주 1회 `plan` Drift 감지 워크플로
 
 ## 5. 실행 순서 (최초 구축)

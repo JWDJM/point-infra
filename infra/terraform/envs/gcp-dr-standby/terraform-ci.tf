@@ -38,6 +38,7 @@ locals {
 
 # point-infra 전용 공급자. 기존 github-oidc(backend·frontend main 만)와 조건이 달라 따로 둔다
 resource "google_iam_workload_identity_pool_provider" "terraform" {
+  #checkov:skip=CKV_GCP_125:attribute_condition 이 조직 ID + point-infra 저장소 ID 로 제한한다. Checkov 는 assertion.repository 문자열 비교만 인식
   workload_identity_pool_id          = google_iam_workload_identity_pool.github.workload_identity_pool_id
   workload_identity_pool_provider_id = "github-terraform"
   display_name                       = "GitHub OIDC (Terraform)"
@@ -121,6 +122,7 @@ resource "google_service_account" "terraform_apply" {
 }
 
 resource "google_project_iam_member" "terraform_apply" {
+  #checkov:skip=CKV_GCP_49:Terraform apply SA — DR 리소스용 서비스 계정을 만들어야 한다. environment 승인으로만 쓴다 (#107)
   for_each = local.terraform_apply_project_roles
 
   project = var.project_id

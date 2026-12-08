@@ -38,6 +38,8 @@ resource "aws_vpc_security_group_ingress_rule" "endpoints_https" {
 #   aws:ResourceAccount 는 쓰지 않는다 — ecr:GetAuthorizationToken 처럼 리소스가 없는 호출이 막히고,
 #   EKS 애드온 이미지(vpc-cni·coredns 등)는 AWS 소유 ECR 계정에 있어 우리 노드가 받아야 한다
 data "aws_iam_policy_document" "interface_endpoint" {
+  #checkov:skip=CKV_AWS_1:엔드포인트 정책 — 모든 액션을 aws:PrincipalAccount(우리 계정) 조건으로 제한한다 (#256)
+  #checkov:skip=CKV_AWS_49:위와 같음 — 액션이 아니라 호출 주체 계정으로 제한하는 정책
   statement {
     sid       = "OnlyOurAccountPrincipals"
     actions   = ["*"]
@@ -70,6 +72,8 @@ resource "aws_vpc_endpoint" "interface" {
 # S3 Gateway 엔드포인트 정책: 우리 계정 버킷 + AWS 관리 버킷 읽기만
 #   AWS 관리 버킷 이름은 공식 문서 기준 — 바뀌면 이미지 pull·패키지 설치가 실패한다 (dev 에서 노드 교체까지 확인, #256)
 data "aws_iam_policy_document" "s3_endpoint" {
+  #checkov:skip=CKV_AWS_1:엔드포인트 정책 — 우리 계정 버킷(aws:ResourceAccount) + AWS 관리 버킷 읽기만 (#256)
+  #checkov:skip=CKV_AWS_49:위와 같음 — 액션이 아니라 대상 버킷 계정으로 제한하는 정책
   statement {
     sid       = "OurAccountBuckets"
     actions   = ["*"]

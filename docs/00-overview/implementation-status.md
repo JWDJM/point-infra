@@ -59,7 +59,7 @@
 | backend `promote.yml` | ✅ | workflow_dispatch(`dev-sha-*`) → 같은 이미지에 `prod-sha-*` 추가(재빌드 없음) → prod bump PR(`aws-prod`, AR 이면 `gcp-dr`) (#126). 2026-12-02 실전 확인 |
 | frontend `ci.yml` | ✅ | lint·typecheck·test·build, web 이미지 빌드 + Trivy, ECR push·dev bump PR (backend 와 같은 방식) |
 | frontend `promote.yml` | ✅ | backend `promote.yml` 과 같은 방식 (web) |
-| infra `terraform-plan.yml` | ✅ | fmt·tflint·checkov(soft fail)·`init -backend=false`·validate ✅. 원격 plan ✅ (`TF_PLAN_ENABLED`, AWS root 중 `TF_ACTIVE_ENVS` 환경만, 30-cluster 는 validate 까지 #116). PR 코멘트 ✅ (#203, root 마다 하나·새 push 때 갱신, 리소스 주소·동작만, 계정 ID·ARN 가림) |
+| infra `terraform-plan.yml` | ✅ | fmt·tflint·checkov(차단 모드 + baseline, #275)·`init -backend=false`·validate ✅. 원격 plan ✅ (`TF_PLAN_ENABLED`, AWS root 중 `TF_ACTIVE_ENVS` 환경만, 30-cluster 는 validate 까지 #116). PR 코멘트 ✅ (#203, root 마다 하나·새 push 때 갱신, 리소스 주소·동작만, 계정 ID·ARN 가림) |
 | infra `pr-title-lint.yml` | ✅ | Conventional Commits |
 | infra `terraform-apply.yml` | ✅ | push main(infra/terraform/**)·수동 → plan → environment `terraform-apply` 승인 → apply. AWS root 중 `TF_ACTIVE_ENVS`(현재 `dev prod`) 환경의 10·20 + global(ecr·github-oidc·dns·waf). 30-cluster 제외(로컬 예외, #116). GCP `envs/gcp-dr-standby` 는 WIF(`gha-tf-plan-gcp`·`gha-tf-apply-gcp`) job — `GCP_TF_ENABLED` 켜짐 (#147) |
 | infra `drift-detect.yml` | ✅ | 주 1회 + 수동, 운영 root plan → drift 이슈 (#202). 30-cluster 제외 (#116) |

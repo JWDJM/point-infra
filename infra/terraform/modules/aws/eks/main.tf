@@ -130,6 +130,7 @@ locals {
 }
 
 resource "aws_security_group" "alb" {
+  #checkov:skip=CKV2_AWS_5:ALB 는 Terraform 이 아니라 LBC 가 만들고 이 SG 를 붙인다 (k8s/components/aws/gateway.yaml LoadBalancerConfiguration)
   name        = "${var.name}-alb"
   description = "Gateway ALB - HTTP from allowed CIDRs"
   vpc_id      = var.vpc_id
