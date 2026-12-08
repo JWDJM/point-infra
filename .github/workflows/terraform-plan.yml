@@ -11,7 +11,7 @@ permissions:
 jobs:
   # 바뀐 경로의 root 만 plan 한다 (환경 × 계층 root 가 늘어서, ADR-0023)
   #   modules/aws/** 가 바뀌면 AWS root 전체 (모듈은 여러 root 가 같이 쓴다), envs/<root>/** 는 그 root 만
-  #   modules/gcp/**, modules/shared/** 는 GCP root 전체
+  #   modules/gcp/** 는 GCP root 전체, modules/shared/** 는 envs/shared-vpn (shared 모듈은 shared-vpn 만 쓴다, #296)
   detect:
     runs-on: ubuntu-latest
     outputs:
@@ -31,10 +31,12 @@ jobs:
           for e in $ACTIVE_ENVS; do env_roots="$env_roots $(cd infra/terraform && ls -d envs/aws-$e/*/ 2>/dev/null | sed 's#/$##')"; done
           aws_roots="global/aws/ecr global/aws/github-oidc $env_roots global/aws/dns global/aws/waf"
           gcp_roots="envs/gcp-dr-standby envs/gcp-dr-compute"
+          shared_roots="envs/shared-vpn"
           roots=""
           if echo "$changed" | grep -q '^infra/terraform/modules/aws/'; then roots="$roots $aws_roots"; fi
-          if echo "$changed" | grep -qE '^infra/terraform/modules/(gcp|shared)/'; then roots="$roots $gcp_roots"; fi
-          for r in $aws_roots $gcp_roots; do
+          if echo "$changed" | grep -q '^infra/terraform/modules/gcp/'; then roots="$roots $gcp_roots"; fi
+          if echo "$changed" | grep -q '^infra/terraform/modules/shared/'; then roots="$roots $shared_roots"; fi
+          for r in $aws_roots $gcp_roots $shared_roots; do
             if echo "$changed" | grep -q "^infra/terraform/$r/"; then roots="$roots $r"; fi
           done
           json=$(printf '%s\n' $roots | sort -u | grep -v '^$' | jq -R . | jq -sc .)
@@ -76,6 +78,7 @@ jobs:
       #   30-cluster 는 원격 plan 을 하지 않는다 (#116): helm_release(ArgoCD)가 plan 에서도 EKS API 에 접속하는데,
       #   EKS public 엔드포인트는 api_allowed_cidrs 만 허용하고 hosted runner IP 는 고정되지 않는다.
       #   위의 fmt·tflint·validate 까지만 하고, plan·apply 는 승인된 사람이 공용 작업 서버에서 한다 (AGENTS §4.1 ⑤, #232)
+      #   envs/shared-vpn 은 AWS·GCP provider 를 함께 써서 두 인증을 모두 받고 아래 plan_shared 로 plan 한다 (#296)
       - name: AWS 인증 (OIDC)
         if: vars.TF_PLAN_ENABLED == 'true' && !startsWith(matrix.root, 'envs/gcp-') && !endsWith(matrix.root, '/30-cluster')
         uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
@@ -85,7 +88,7 @@ jobs:
           mask-aws-account-id: true
       - name: terraform plan (원격 state)
         id: plan_aws
-        if: vars.TF_PLAN_ENABLED == 'true' && !startsWith(matrix.root, 'envs/gcp-') && !endsWith(matrix.root, '/30-cluster')
+        if: vars.TF_PLAN_ENABLED == 'true' && !startsWith(matrix.root, 'envs/gcp-') && !startsWith(matrix.root, 'envs/shared-') && !endsWith(matrix.root, '/30-cluster')
         env:
           TF_VAR_state_bucket: ${{ secrets.TF_STATE_BUCKET }}
           TF_VAR_github_org_id: ${{ github.repository_owner_id }}
@@ -96,7 +99,7 @@ jobs:
       # GCP: envs/gcp-dr-standby 원격 plan (#147). 부트스트랩(⑤(1)) 후 Variables 에 GCP_TF_ENABLED=true
       #   Variables: GCP_TF_WIF_PROVIDER, GCP_TF_PLAN_SA, GCP_TF_STATE_BUCKET, GCP_PROJECT_ID (프로젝트 번호·SA 이메일이 로그에 남는다 — Public 레포라 값은 이슈·PR 에 쓰지 않는다)
       - name: GCP 인증 (Workload Identity Federation)
-        if: vars.GCP_TF_ENABLED == 'true' && matrix.root == 'envs/gcp-dr-standby'
+        if: vars.GCP_TF_ENABLED == 'true' && (matrix.root == 'envs/gcp-dr-standby' || (vars.TF_PLAN_ENABLED == 'true' && matrix.root == 'envs/shared-vpn'))
         uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
         with:
           workload_identity_provider: ${{ vars.GCP_TF_WIF_PROVIDER }}
@@ -112,6 +115,18 @@ jobs:
         run: |
           terraform init -input=false -reconfigure -backend-config="bucket=$TF_VAR_gcp_state_bucket"
           terraform plan -input=false -no-color -out=tfplan
+      # shared-vpn: 위 AWS(gha-terraform-plan)·GCP(gha-tf-plan-gcp) 인증을 함께 쓴다 (#296)
+      #   state 는 S3(shared/vpn), aws-prod/10-network(S3)·gcp-dr-standby(GCS) state 를 읽는다 → TF_PLAN_ENABLED·GCP_TF_ENABLED 둘 다 켜져 있을 때만
+      - name: terraform plan (shared, AWS+GCP 원격 state)
+        id: plan_shared
+        if: vars.TF_PLAN_ENABLED == 'true' && vars.GCP_TF_ENABLED == 'true' && matrix.root == 'envs/shared-vpn'
+        env:
+          TF_VAR_state_bucket: ${{ secrets.TF_STATE_BUCKET }}
+          TF_VAR_gcp_state_bucket: ${{ vars.GCP_TF_STATE_BUCKET }}
+          TF_VAR_gcp_project_id: ${{ vars.GCP_PROJECT_ID }}
+        run: |
+          terraform init -input=false -reconfigure -backend-config="bucket=$TF_VAR_state_bucket"
+          terraform plan -input=false -no-color -out=tfplan
       # plan 요약을 PR 코멘트로 — root 마다 코멘트 하나, 새 push 때 같은 코멘트를 고친다 (#203)
       #   리소스 주소·동작만 남기고 계정 ID·ARN 은 가린다 (Public 레포, scripts/ci/plan-comment.sh)
       #   fork PR 은 GITHUB_TOKEN 이 읽기 전용이라 건너뛴다. 앞 단계가 실패해도 결과를 남긴다 (always)
@@ -121,7 +136,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-          PLAN_OUTCOME: ${{ steps.plan_aws.outcome == 'skipped' && steps.plan_gcp.outcome || steps.plan_aws.outcome }}
+          PLAN_OUTCOME: ${{ steps.plan_aws.outcome != 'skipped' && steps.plan_aws.outcome || steps.plan_gcp.outcome != 'skipped' && steps.plan_gcp.outcome || steps.plan_shared.outcome }}
           VALIDATE_OUTCOME: ${{ steps.validate.outcome }}
         run: |
           case "$PLAN_OUTCOME" in

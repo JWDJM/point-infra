@@ -131,7 +131,8 @@ terraform plan -out=tfplan \
 #    CI apply SA 에는 projectIamAdmin 이 없다 → CI SA 의 프로젝트 역할(terraform-ci.tf)을 바꾸는 변경은 사람이 같은 절차로
 # 4-1. shared-vpn — aws-prod/10-network(VGW, #264)와 gcp-dr-standby(Cloud Router)가 apply 된 뒤 (#265)
 #    AWS·GCP provider 를 함께 쓴다. terraform.tfvars: gcp_project_id, state_bucket, gcp_state_bucket
-#    CI 인증(AWS OIDC + GCP WIF 를 한 잡에서) 방식은 #265 에서 논의 중
+#    CI(terraform-apply.yml shared job)가 AWS OIDC + GCP WIF 를 한 job 에서 받아 apply — AWS·GCP root apply 뒤에 실행 (#296)
+#    사람 apply 예외 없음. 첫 apply 도 CI: gh workflow run terraform-apply.yml -R JWDJM/point-infra -f root=envs/shared-vpn
 #    destroy 해도 prod·standby 리소스에는 영향 없음 (복제만 끊긴다)
 # 5. DR Compute — 평시 실행하지 않음. DR 훈련 시 dr-failover 워크플로가 실행.
 ```
