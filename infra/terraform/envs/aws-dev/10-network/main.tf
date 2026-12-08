@@ -12,7 +12,10 @@ module "vpc" {
   data_subnets   = ["10.11.128.0/24", "10.11.129.0/24", "10.11.130.0/24"]
 
   single_nat_gateway = true # NAT 1개 (FinOps)
-  tags               = local.tags
+
+  enable_private_endpoints        = true # Interface 엔드포인트 + S3 엔드포인트 정책 (#256) — dev 먼저, 확인 후 prod
+  interface_endpoint_subnet_count = 1    # Interface 엔드포인트 ENI 1개 AZ 에만 (비용)
+  tags                            = local.tags
 }
 
 # 팀 공용 Terraform 작업 서버 (#232) — 30-cluster plan·apply 를 SSM 으로 접속해 이 서버에서 한다

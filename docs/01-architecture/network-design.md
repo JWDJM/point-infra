@@ -34,7 +34,7 @@ prod 기준. **dev 는 두 번째 자리만 11** (Public `10.11.0~2.0/24`, Priva
 | 경로 | 구성 | 비고 |
 |---|---|---|
 | Private → 인터넷 | NAT Gateway | 데모: 1개 (비용), 운영 권장: AZ별 1개 |
-| Private → AWS 서비스 | VPC Endpoint (S3 GW, ECR api/dkr, STS, Secrets Manager, CloudWatch Logs) | NAT 데이터 처리 비용 절감 + 망분리 |
+| Private → AWS 서비스 | VPC Endpoint — S3 Gateway + Interface(STS, EKS Auth, Secrets Manager, ECR api/dkr). 엔드포인트 정책: Interface 는 우리 계정 principal 만, S3 는 우리 계정 버킷 + AWS 관리 버킷(ECR 레이어·AL2023·SSM) 읽기만. Interface ENI 는 prod 3 AZ · dev 1 AZ. 그 밖의 AWS API 는 NAT 경유 (#256, 나머지 엔드포인트 #289) | 유출 경로 차단(다른 계정 리소스) + 사설 경로 |
 | AWS ↔ GCP | AWS Site-to-Site VPN(VGW) ↔ GCP HA VPN (터널 4개, BGP) — root `envs/shared-vpn` (#265) | DR 복제 트래픽 전용 (Cloud SQL → RDS 5432 접속, ADR-0020) |
 
 ### HA VPN 구성

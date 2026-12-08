@@ -49,6 +49,23 @@ variable "tags" {
   default     = {}
 }
 
+variable "enable_private_endpoints" {
+  description = "Interface 엔드포인트 5개 + S3 Gateway 엔드포인트 정책을 켠다 (#256). 모듈 변경은 CI 가 dev·prod 를 함께 apply 하므로 환경마다 따로 켠다 — dev 확인 후 prod"
+  type        = bool
+  default     = false
+}
+
+variable "interface_endpoint_subnet_count" {
+  description = "Interface VPC 엔드포인트 ENI 를 둘 App 서브넷 수(1~3) — 엔드포인트 × AZ 마다 시간 요금. dev 1, prod 3 (#256)"
+  type        = number
+  default     = 3
+
+  validation {
+    condition     = var.interface_endpoint_subnet_count >= 1 && var.interface_endpoint_subnet_count <= 3
+    error_message = "interface_endpoint_subnet_count 는 1~3 이어야 한다."
+  }
+}
+
 variable "flow_log_retention_days" {
   description = "VPC Flow Logs CloudWatch 로그 그룹 보존 기간(일) — dev 14, prod 30 (#252)"
   type        = number

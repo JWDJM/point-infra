@@ -48,7 +48,9 @@ resource "aws_vpc_endpoint" "s3" {
   service_name      = "com.amazonaws.${var.region}.s3"
   vpc_endpoint_type = "Gateway"
   route_table_ids   = concat(module.vpc.private_route_table_ids, module.vpc.database_route_table_ids)
-  tags              = merge(var.tags, { Name = "${var.name}-s3-gw" })
+  # 우리 계정 버킷 + AWS 관리 버킷 읽기만 (#256, endpoints.tf). 끄면 null → 기본 정책(전체 허용) 그대로
+  policy = var.enable_private_endpoints ? data.aws_iam_policy_document.s3_endpoint.json : null
+  tags   = merge(var.tags, { Name = "${var.name}-s3-gw" })
 }
 
-# Interface 엔드포인트(ecr.api, ecr.dkr, sts, secretsmanager, logs)는 시간당 과금 → 트래픽·망분리 요구가 생기면 추가 (network-design §3)
+# Interface 엔드포인트(sts, eks-auth, secretsmanager, ecr.api, ecr.dkr)와 정책은 endpoints.tf (#256)
