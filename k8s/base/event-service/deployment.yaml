@@ -31,10 +31,14 @@ spec:
             limits: { memory: 1Gi }
           readinessProbe:
             httpGet: { path: /actuator/health/readiness, port: 8081 }
+          # 기동이 끝날 때까지 liveness·readiness 를 멈춘다 — 최대 5s × 36 = 180초 (#273).
+          # 고정 initialDelaySeconds 대신: 빨리 뜨면 바로 트래픽을 받고, 노드 압박으로 늦어도 재시작 루프가 생기지 않는다
+          startupProbe:
+            httpGet: { path: /actuator/health/liveness, port: 8081 }
+            periodSeconds: 5
+            failureThreshold: 36
           livenessProbe:
             httpGet: { path: /actuator/health/liveness, port: 8081 }
-            initialDelaySeconds: 30
-            periodSeconds: 10
           lifecycle:
             preStop: { exec: { command: ["sleep", "10"] } }
 ---
