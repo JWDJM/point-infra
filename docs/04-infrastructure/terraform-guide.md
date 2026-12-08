@@ -2,7 +2,7 @@
 
 ## 1. 디렉터리 구조
 
-> 아래 구조는 목표 설계 기준이다. 현재 스캐폴딩과의 차이(edge → waf 등): [infra/terraform/README](../../infra/terraform/README.md)
+> 아래 구조는 목표 설계 기준이다. 현재 스캐폴딩과의 차이: [infra/terraform/README](../../infra/terraform/README.md)
 
 ```
 infra/terraform/

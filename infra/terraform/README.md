@@ -19,7 +19,7 @@
 | 모듈 | 상태 |
 |---|---|
 | aws/vpc, aws/eks, aws/karpenter, aws/rds (RDS for PostgreSQL 16, ADR-0013), aws/elasticache, aws/ecr, aws/app-secrets, aws/argocd-bootstrap (30-cluster 에서 호출), aws/waf (`global/aws/waf` 에서 호출, #209), gcp/argocd-bootstrap | ✅ (apply 전, `terraform validate` 통과) |
-| aws/edge (waf 로 대체됨, 정리 예정), gcp/network, cloudsql, gke, shared/vpn | 🟡 |
+| gcp/network, cloudsql, gke, shared/vpn | 🟡 |
 
 ## 설계(ADR) ↔ 현재 스캐폴딩 차이
 
@@ -27,7 +27,7 @@
 
 | 목표 설계 (문서 기준) | 현재 스캐폴딩 | 근거 |
 |---|---|---|
-| `modules/aws/waf` — 리전 WAF + Gateway ALB 연결 | ✅ `modules/aws/waf` + `global/aws/waf` (#209). Route 53·ACM 은 `global/aws/dns`(#150). 옛 스텁 `modules/aws/edge` 만 남음 | ADR-0014, 0015 |
+| `modules/aws/waf` — 리전 WAF + Gateway ALB 연결 | ✅ `modules/aws/waf` + `global/aws/waf` (#209). Route 53·ACM 은 `global/aws/dns`(#150). 옛 스텁 `modules/aws/edge` 는 삭제 (#277) | ADR-0014, 0015 |
 | DB 계정 생성 (서비스별 계정, ADR-0024) | `scripts/db/app-roles.sql` 수동 실행 (자동화 없음). 마이그레이션은 `k8s/base/db-migration` Job | ADR-0013, 0024 |
 
 - 동작 확인용 구현은 이 레포가 아니라 `point-cloud-test/aws-eks` 에서 한다.
