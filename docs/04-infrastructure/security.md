@@ -7,7 +7,7 @@
 | 엣지 | DDoS, 봇, Rate Limit | AWS Shield Standard, 리전 WAF(ALB 연결, `global/aws/waf` #209): Managed Rules(IP Reputation, Known Bad Inputs, Common) + IP 별 Rate-based rule + 스캔 경로 탐지 규칙(`/.env`·`/.git`·`/actuator` 등, 라벨 `point:scanner-path`). 처음에는 COUNT 로 관찰 후 **규칙별로** 차단 전환(`global/aws/waf/locals.tf` 의 `rule_actions`), 규칙에 걸린 요청만 CloudWatch Logs `aws-waf-logs-point-<env>` 에 기록(`authorization`·`cookie` 헤더 가림). 인증 헤더 원문이 남는 요청 샘플(sampled requests)은 끔 |
 | 네트워크 | 망분리, 최소 개방 | Private Subnet, SG 최소 포트, VPC Endpoint, 클라우드 간 VPN |
 | 계정/권한 | 최소 권한, 장기 키 금지 | IAM Role + OIDC, EKS Pod Identity, GKE Workload Identity |
-| K8s | 파드 권한 최소화 | Pod Security Standards(restricted), NetworkPolicy, non-root 이미지 (현재 non-root·securityContext 만 적용, PSS 라벨·NetworkPolicy 매니페스트 없음) |
+| K8s | 파드 권한 최소화 | Pod Security Standards(restricted), NetworkPolicy, non-root 이미지 (non-root·securityContext 적용. AWS point 네임스페이스는 NetworkPolicy 기본 차단 + 필요한 통신만 허용 — `k8s/components/aws/network-policy.yaml`, #254. PSS 라벨은 아직 없음) |
 | 데이터 | 저장 암호화 | KMS(RDS, ElastiCache, EBS, ECR), GCP CMEK(Cloud SQL). EKS Secret 은 클러스터별 KMS 키(관리자 = 클러스터 관리자 목록), 노드 루트 EBS 는 aws/ebs — system 노드그룹은 코드에 명시 (#231) |
 | 데이터 | 전송 암호화 | TLS 1.2+, RDS `rds.force_ssl=1`, ElastiCache 전송 암호화, Cloud SQL SSL 필수, 논리 복제 접속 `sslmode=require` |
 | 데이터 | 개인정보 | 이름·연락처 컬럼 애플리케이션 레벨 암호화, 로그 마스킹 |

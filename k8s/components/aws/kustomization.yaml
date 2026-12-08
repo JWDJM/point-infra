@@ -4,6 +4,7 @@ apiVersion: kustomize.config.k8s.io/v1alpha1
 kind: Component
 resources:
   - gateway.yaml          # Gateway + HTTPRoute + TargetGroupConfiguration (ADR-0014)
+  - network-policy.yaml   # point 기본 차단 + DNS·Prometheus 허용 (#254)
 configMapGenerator:
   - name: user-service-config   # user-service 는 Redis 를 쓰지 않는다 (보상 Stream 은 point-command)
     # AUTH_COOKIE_SECURE 는 넣지 않는다 → 기본값 true (refresh 쿠키 Secure). HTTPS 443 + 80 → 443 리다이렉트 후 복원 (#150)
