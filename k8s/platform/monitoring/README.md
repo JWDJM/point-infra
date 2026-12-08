@@ -63,7 +63,7 @@ kubectl -n monitoring port-forward ds/alloy 12345:12345
 
 ## 메인 대시보드 (`Point / 메인`, #241)
 
-장애·이벤트 피크 때 먼저 여는 한 화면. 위에서 아래로 "이상이 있나 → 언제부터·어느 서비스 → 자원 한계 → 오류 로그" 순서로 본다. 원인 분석은 위쪽 **Point 상세**(`Point / 서비스 개요`)·**Kubernetes** 링크로 넘어간다.
+장애·이벤트 피크 때 먼저 여는 한 화면. 위에서 아래로 "이상이 있나 → 언제부터·어느 서비스 → 자원 한계 → 오류 로그" 순서로 본다. 원인 분석은 위쪽 **Point 상세**(아래 세부 대시보드 3개)·**Kubernetes** 링크로 넘어간다.
 
 | 줄 | 패널 |
 |---|---|
@@ -77,9 +77,25 @@ kubectl -n monitoring port-forward ds/alloy 12345:12345
 - **확장 여유** 는 HPA·KEDA 가 있는 point-query·event-service 만 나온다.
 - **Redis 최대치 선** 은 exporter 가 `maxmemory` 를 읽을 수 있을 때만 그려진다 (ElastiCache 는 `CONFIG` 명령 제한).
 
+## 세부 대시보드 (#307)
+
+메인에서 이상을 본 뒤 어디를 파고들지에 따라 연다. 모두 tag `point` → 메인 위쪽 **Point 상세** 링크에 나온다.
+
+| 메인에서 이상한 것 | 여는 곳 | 보는 것 |
+|---|---|---|
+| 5xx · p95 · 서비스 상태 · 재시작 | `Point / 서비스 상세` (`서비스`·`파드` 변수) | URI별 요청·p95·4xx/5xx, 파드별 CPU·throttling·메모리·재시작·종료 원인, heap·GC·Tomcat 스레드, Hikari, 경고·오류 로그 |
+| 보상 Stream · Hikari · Redis 메모리 · RDS CPU · 오류 로그, 응답 ↑ + CPU 여유 | `Point / 데이터` (`Redis`·`RDS`·`RDS 로그` 변수) | Redis 엔진 CPU·명령별 처리량·평균 시간·연결·eviction, 보상 적재(XADD) vs 처리(XACK)·pending·lag·DLQ, 서비스별 Hikari, RDS 9종, 느린 쿼리·락 대기 로그 |
+| 확장 여유 · 노드 · Pending, 앱 5xx 0 인데 사용자 실패 | `Point / 확장 · 인프라` (`ALB` 변수) | ALB 요청·대상 응답시간 p95·ELB 5xx·거부 연결·정상 대상 수, HPA·KEDA 현재/목표/최대·지표÷목표, 파드 Ready 시간, Pending, 노드 풀별 예약률, 서비스별 throttling |
+
+- `Point / 서비스 상세` 는 기존 `Point / 서비스 개요` 를 고친 것 (uid `point-overview` 그대로 → 북마크 유지). 서비스 전체 비교 패널은 메인으로, RDS 행은 `Point / 데이터` 로 옮겼다
+- CloudWatch 패널(ElastiCache·RDS·ALB)은 dev·prod 가 같은 계정이라 두 환경이 모두 조회된다 → 위쪽 변수로 고른다. RDS 는 5분, ALB·ElastiCache 는 1분 단위
+- **느린 쿼리 로그** 는 CloudWatch Logs `/aws/rds/instance/<DB>/postgresql` 을 Logs Insights 로 조회한다 (#194, 1초 초과·락 대기·데드락). 로그 그룹을 하나씩만 보므로 `RDS 로그` 변수는 단일 선택
+- **lag**(아직 읽지 않은 보상)는 redis-exporter 가 내보낼 때만 나온다. 비어 있으면 pending 으로 본다
+- Karpenter 지표(노드 생성 시간·Spot 회수)는 Karpenter ServiceMonitor 가 꺼져 있어 아직 없다
+
 ## RDS 패널
 
-`Point / 서비스 개요` 아래쪽 RDS 행은 CloudWatch(`AWS/RDS`)를 조회한다 — CPU·CPU 크레딧·커넥션·여유 메모리·여유 스토리지·읽기·쓰기 지연.
+`Point / 데이터` 아래쪽 RDS 행은 CloudWatch(`AWS/RDS`)를 조회한다 — CPU·CPU 크레딧·커넥션·읽기·쓰기 지연·IOPS·디스크 대기열·여유 메모리·여유 스토리지.
 
 - 5분 단위 지표라 몇 분 늦게 보인다. 실시간 확인은 앱 지표(HikariCP)로 한다.
 - dev·prod 가 같은 AWS 계정이라 두 환경의 RDS 가 모두 조회된다 → 위쪽 **RDS** 변수로 볼 DB(`point-<env>-pg`)를 고른다. 기본값은 전체.

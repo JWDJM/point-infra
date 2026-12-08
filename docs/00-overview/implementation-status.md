@@ -19,7 +19,7 @@
 | DR 복제 (`cdc/`) | ✅ 설정 SQL | 논리 복제 Publication(RDS)·Subscription(Cloud SQL) SQL (ADR-0020). 적용 자동화는 없음. sg-rds 규칙(Cloud SQL 대역)·RDS 파라미터(pg_cron, `max_slot_wal_keep_size`)는 `modules/aws/rds` ✅ (#72) |
 | DR 자동화 | 🟡 | `dr-failover.yml` 단계 골격, SQL 2종(시퀀스·지갑) 작성. 셸 스크립트 5종은 TODO |
 | 부하 테스트 | 🟡 | k6 S2·S3 만(정답 `QUIZ_ANSWER` 반영, #217), **`X-User-Id` 헤더 기반이라 현재 JWT 인증과 맞지 않음** — 다음 주 부하 테스트 작업 |
-| 관측성 | 🟡 | kube-prometheus-stack(Prometheus·Grafana·Alertmanager) + Loki(S3)·Alloy(ADR-0026) + redis-exporter + CloudWatch 데이터소스(RDS 패널 #193, RDS 느린 쿼리 로그 #194), 대시보드 "Point / 서비스 개요"·알람 규칙. **알람 수신처 없음(#200)**, 앱 p95 히스토그램 없음, dev 는 Alertmanager 끔 (ADR-0028) — 설정 `k8s/platform/monitoring/` |
+| 관측성 | 🟡 | kube-prometheus-stack(Prometheus·Grafana·Alertmanager) + Loki(S3)·Alloy(ADR-0026) + redis-exporter + CloudWatch 데이터소스(RDS 패널 #193, RDS 느린 쿼리 로그 #194), 대시보드 "Point / 메인"(#241)·세부 3종(서비스 상세·데이터·확장·인프라)·알람 규칙. **알람 수신처 없음(#200)**, 앱 p95 히스토그램 없음, dev 는 Alertmanager 끔 (ADR-0028) — 설정 `k8s/platform/monitoring/` |
 
 ## 2. 인프라
 
