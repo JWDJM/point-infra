@@ -10,3 +10,5 @@ patches:
       - { op: replace, path: /spec/role, value: KarpenterNodeRole-point-prod-eks }
       - { op: replace, path: /spec/subnetSelectorTerms/0/tags/karpenter.sh~1discovery, value: point-prod-eks }
       - { op: replace, path: /spec/securityGroupSelectorTerms/0/tags/karpenter.sh~1discovery, value: point-prod-eks }
+      # AMI 버전 고정 (#272) — 올릴 때는 dev 먼저, 확인 후 prod (terraform-guide "Karpenter 노드 AMI 버전")
+      - { op: replace, path: /spec/amiSelectorTerms/0/alias, value: al2023@v20261119 }
