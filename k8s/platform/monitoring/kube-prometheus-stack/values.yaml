@@ -2,7 +2,7 @@
 # 설치: ArgoCD Application kube-prometheus-stack (k8s/argocd/aws-<env>/apps.yaml). 환경 차이는 values-aws-<env>.yaml
 #
 # - 배치: monitoring 노드 풀 (ADR-0022) — nodeSelector + toleration. DaemonSet(node-exporter)만 모든 노드
-# - 저장소: emptyDir (EBS CSI 드라이버 없음). 파드가 다시 뜨면 지표가 처음부터 쌓인다 — PVC 는 ADR-0026 후속 과제
+# - 저장소: 기본은 emptyDir (dev, ADR-0028). prod 는 values-aws-prod.yaml 에서 PVC(gp3-encrypted, #269)
 # - 알람 받는 곳(receiver) 없음: Alertmanager 화면에서 확인 (Slack 등은 별도 이슈)
 
 fullnameOverride: kps # 서비스 이름을 짧게: kps-prometheus, kps-alertmanager, kps-operator
@@ -41,7 +41,7 @@ prometheus:
       - { key: workload, value: monitoring, effect: NoSchedule }
     replicas: 1
     retention: 24h
-    retentionSize: 3GB # emptyDir 이 노드 디스크를 다 쓰지 않게
+    retentionSize: 3GB # emptyDir 이 노드 디스크를 다 쓰지 않게 (prod 는 PVC 크기에 맞춰 values-aws-prod 에서 바꾼다)
     scrapeInterval: 30s
     # externalLabels.cluster 는 values-aws-<env>.yaml
     # 이 차트가 만들지 않은 PodMonitor·ServiceMonitor·PrometheusRule 도 읽는다 (manifests/, Loki, redis-exporter)
