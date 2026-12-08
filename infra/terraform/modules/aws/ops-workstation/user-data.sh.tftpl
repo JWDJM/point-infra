@@ -1,5 +1,5 @@
 #!/bin/bash
-# 공용 Terraform 작업 서버 초기 설정 (#232) — 도구 버전 고정 설치 + point-tf 도우미
+# 공용 Terraform 작업 서버 초기 설정 (#232) — 도구 버전 고정 설치 + point-tf 도우미 + 30-cluster drift timer (#274)
 # templatefile 변수: terraform_version, kubectl_version, helm_version, region, env, state_bucket, git_repo_url
 set -euxo pipefail
 
@@ -63,5 +63,69 @@ terraform -chdir="$root" init -input=false -reconfigure -backend-config="bucket=
 terraform -chdir="$root" "$@"
 HELPER
 chmod 0755 /usr/local/bin/point-tf
+
+# 30-cluster drift 확인 (#274) — CI 가 EKS API 에 닿지 못해 drift-detect.yml 에서 빠진 root 를 이 서버가 plan 한다
+#   plan 만 고정 (apply 없음). 결과는 SSM 파라미터 /point/<env>/drift/30-cluster 에 남기고,
+#   drift-detect.yml 이 그 값을 읽어 같은 "[drift]" 이슈로 보고한다 → 서버에 GitHub 토큰을 두지 않는다
+#   전체 plan 출력은 이 서버의 journal 에만 (journalctl -u point-drift-30-cluster)
+cat >/usr/local/bin/point-drift-30-cluster <<'DRIFT'
+#!/bin/bash
+set -uo pipefail
+source /etc/profile.d/point.sh
+param="/point/$POINT_ENV/drift/30-cluster"
+root="$HOME/point-infra/infra/terraform/envs/aws-$POINT_ENV/30-cluster"
+planfile=$(mktemp)
+mask() { sed -E 's/arn:aws[a-z-]*:[^ "]*/arn:***/g; s/[0-9]{12}/************/g'; }
+
+/usr/local/bin/point-tf 30-cluster plan -input=false -no-color -lock=false -detailed-exitcode -out="$planfile"
+code=$?
+case $code in 0) status=ok ;; 2) status=drift ;; *) status=failed ;; esac
+
+changes='[]'
+if [ "$code" -eq 2 ]; then
+  # drift-detect.sh 와 같은 표기 (+ create, - delete, ~ update, ! replace). Public 이슈로 가므로 ARN·계정 ID 는 가린다
+  changes=$(terraform -chdir="$root" show -json "$planfile" | jq -r '
+    [.resource_changes[]? | select(.change.actions != ["no-op"] and .change.actions != ["read"])][]
+    | (.change.actions | if index("delete") and index("create") then "! replace"
+                         elif .[0] == "create" then "+ create" elif .[0] == "delete" then "- delete"
+                         else "~ " + .[0] end) + " " + .address' | mask | cut -c1-150 | head -n 20 | jq -R . | jq -sc .)
+fi
+rm -f "$planfile"
+
+commit=$(git -C "$HOME/point-infra" rev-parse --short HEAD 2>/dev/null || echo unknown)
+value=$(jq -nc --arg status "$status" --arg commit "$commit" --argjson at "$(date +%s)" --argjson changes "$changes" \
+  '{status: $status, commit: $commit, checked_at: $at, changes: $changes}')
+aws ssm put-parameter --name "$param" --type String --overwrite --value "$value" >/dev/null
+echo "30-cluster drift: $status ($commit)"
+DRIFT
+chmod 0755 /usr/local/bin/point-drift-30-cluster
+
+cat >/etc/systemd/system/point-drift-30-cluster.service <<'UNIT'
+[Unit]
+Description=30-cluster Terraform drift plan (#274)
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+Environment=HOME=/root
+ExecStart=/usr/local/bin/point-drift-30-cluster
+TimeoutStartSec=30min
+UNIT
+
+# drift-detect.yml(월 09:00 KST) 보다 30분 먼저. 서버가 꺼져 있었으면 켜질 때 한 번 실행 (Persistent)
+cat >/etc/systemd/system/point-drift-30-cluster.timer <<'UNIT'
+[Unit]
+Description=Weekly 30-cluster drift plan (#274)
+
+[Timer]
+OnCalendar=Mon *-*-* 08:30:00 Asia/Seoul
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+UNIT
+systemctl daemon-reload
+systemctl enable --now point-drift-30-cluster.timer
 
 # kubectl 이 필요하면: aws eks update-kubeconfig --name point-${env}-eks
