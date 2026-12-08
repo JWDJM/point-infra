@@ -48,7 +48,7 @@
 | 앱 설정 | Redis 주소 등 | ✅ `REDIS_HOST`·`REDIS_PORT` 는 Secret(`point-command-db`, `event-secrets`) — 엔드포인트가 환경·재생성마다 달라 Git 에 두지 않는다. `REWARD_STREAM_ENABLED` (aws=true, gcp-dr=false), `AUTH_COOKIE_SECURE` 는 aws 에서 기본값 true (HTTPS + 80 → 443 리다이렉트 후, #150) | ADR-0019 |
 | 플랫폼 Application | LBC, ESO, KEDA, Karpenter, 모니터링 | ✅ `argocd/aws-<env>/apps.yaml`: karpenter(차트 1.15.3), karpenter-nodepools, aws-load-balancer-controller(3.6.3 + Gateway API CRD), external-secrets(2.15.0), keda(2.21.1) (#82). 모니터링: kube-prometheus-stack·loki·alloy·redis-exporter·monitoring-manifests (#113, #121), Loki 는 Terraform 이 만드는 Application (ADR-0027). ArgoCD 설치와 앱 Application(apps-aws-<env>)은 30-cluster 의 argocd-bootstrap (#93, #100) | ADR-0009, 0014 |
 | Sync Window | 이벤트 시간 배포 금지 | ✅ `argocd/aws-prod/sync-window.yaml` (prod 만) | |
-| KEDA | Cron + CPU (event-service), Redis Stream pending (point-command) · point-query 는 HPA(CPU) | 🟡 event-service ScaledObject ✅, point-query HPA ✅, point-command ScaledObject(Cron + CPU) ✅ (#270) — Stream 적체 트리거 ❌ (Stream 이름이 동적) | ADR-0002, 0019 |
+| KEDA | Cron + CPU (event-service, point-command, user-service) · point-query 는 HPA(CPU) | 🟡 event-service ScaledObject ✅, point-query HPA ✅, point-command ScaledObject(Cron + CPU) ✅ (#270), user-service ScaledObject(Cron + CPU) ✅ (#314) — Stream 적체 트리거 ❌ (Stream 이름이 동적) | ADR-0002, 0019 |
 | maintenance (DR) | `/api/events/**` 503 | ✅ `base/maintenance` (nginx, LB 헬스체크용 `/healthz` 200) | ADR-0004 |
 | PDB / probe / non-root | 모든 Deployment 필수 | ✅ user-service·point-command·point-query·event-service base | AGENTS.md |
 

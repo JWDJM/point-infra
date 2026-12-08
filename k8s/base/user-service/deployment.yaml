@@ -8,7 +8,7 @@ metadata:
   annotations:
     argocd.argoproj.io/sync-wave: "1"   # db-migration Job(wave 0) 성공 후 배포 (ADR-0024)
 spec:
-  replicas: 2
+  # replicas 는 KEDA 가 관리한다 (scaledobject.yaml, #314) — 여기 적으면 ArgoCD sync 때마다 되돌린다
   strategy:
     rollingUpdate: { maxUnavailable: 0, maxSurge: 1 }
   selector:
