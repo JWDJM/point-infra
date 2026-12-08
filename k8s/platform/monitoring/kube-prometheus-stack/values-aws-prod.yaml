@@ -1,8 +1,26 @@
-# aws-prod (point-prod-eks). 저장소(PVC)·다중화는 ADR-0026 후속 과제 — 지금은 dev 와 같은 emptyDir
+# aws-prod (point-prod-eks). 저장소는 PVC (#269) — 파드·노드가 바뀌어도 지표·알람 상태가 남는다. 다중화는 후속 과제
+# StorageClass gp3-encrypted 는 k8s/platform/storage (ArgoCD Application storage, wave -2)
 prometheus:
   prometheusSpec:
     externalLabels:
       cluster: point-prod-eks   # envs/aws-prod local.cluster_name
+    # 부하 테스트(#17) 뒤에도 며칠 다시 볼 수 있게 7일. retentionSize 는 PVC 의 약 75% (WAL·압축 여유)
+    retention: 7d
+    retentionSize: 15GB
+    storageSpec:
+      volumeClaimTemplate:
+        spec:
+          storageClassName: gp3-encrypted
+          accessModes: ["ReadWriteOnce"]
+          resources: { requests: { storage: 20Gi } }
+alertmanager:
+  alertmanagerSpec:
+    storage:   # 침묵(silence)·알림 상태 유지
+      volumeClaimTemplate:
+        spec:
+          storageClassName: gp3-encrypted
+          accessModes: ["ReadWriteOnce"]
+          resources: { requests: { storage: 1Gi } }
 grafana:
   grafana.ini:
     server:

@@ -1,5 +1,5 @@
 # EKS(point-dev-eks) 용 App of Apps 하위 애플리케이션 (ADR-0009). 환경별로 같은 구성, 경로·values 만 다르다 (ADR-0023)
-# 순서(sync-wave): -3 Karpenter 컨트롤러 → -2 NodePool·LBC·ESO·KEDA
+# 순서(sync-wave): -3 Karpenter 컨트롤러 → -2 NodePool·LBC·ESO·KEDA·StorageClass
 # 앱 Application(apps-aws-dev)은 여기 없다 — 이미지 주소(ECR 계정 ID)를 넣어야 해서 Terraform(30-cluster, argocd-bootstrap)이 만든다 (#100)
 # 컨트롤러 Helm values 는 이 레포 파일을 $values 로 참조한다 (k8s/platform/<컨트롤러>/values*.yaml)
 # Karpenter 컨트롤러 (Helm OCI, 1.15.3 — K8s 1.37 은 1.15.x 만 지원). AWS 쪽 권한·큐는 Terraform modules/aws/karpenter
@@ -152,6 +152,25 @@ spec:
     syncOptions: [CreateNamespace=true, ServerSideApply=true]
 ---
 # 모니터링 (ADR-0026, observability.md) — monitoring 노드 풀(ADR-0022)에 nodeSelector + toleration. 설정: k8s/platform/monitoring/
+# StorageClass gp3-encrypted (#269). EBS CSI 드라이버는 Terraform(30-cluster) 애드온
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: storage
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "-2"   # PVC 를 쓰는 kube-prometheus-stack(-1) 보다 먼저 — 없으면 PVC Pending 으로 -1 이 Healthy 가 되지 못한다
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/JWDJM/point-infra.git
+    targetRevision: main
+    path: k8s/platform/storage   # 환경 공통 (dev 는 아직 PVC 를 쓰지 않는다, ADR-0028)
+  destination:
+    server: https://kubernetes.default.svc
+  syncPolicy:
+    automated: { prune: true, selfHeal: true }
+---
 # 순서(sync-wave): -1 kube-prometheus-stack(PodMonitor·PrometheusRule CRD) → 0 Alloy·redis-exporter → 1 수집 대상·규칙·대시보드
 # Loki Application 은 여기 없다 — 버킷 이름에 계정 ID 가 들어가 Terraform(envs/aws-dev/30-cluster, modules/aws/observability)이 만든다 (#100 과 같은 이유)
 apiVersion: argoproj.io/v1alpha1

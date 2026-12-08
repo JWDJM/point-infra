@@ -1,0 +1,4 @@
+# 클러스터 공용 StorageClass (#269). ArgoCD Application storage (wave -2) — PVC 를 쓰는 kube-prometheus-stack(wave -1) 보다 먼저
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources: [storageclass.yaml]
