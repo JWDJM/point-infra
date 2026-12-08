@@ -41,9 +41,20 @@ variable "multi_az" {
 }
 
 variable "transit_encryption_enabled" {
-  description = "전송 암호화(TLS). 앱의 Redis TLS 설정 전에는 false"
+  description = "전송 암호화(TLS). 켜도 리소스는 교체되지 않는다(Valkey 7.2+). 처음 켤 때는 transit_encryption_mode = \"preferred\" 와 함께 (#197)"
   type        = bool
   default     = false
+}
+
+variable "transit_encryption_mode" {
+  description = "TLS 전환 단계 — preferred: 평문·TLS 둘 다 받음(앱 전환 중), required: TLS 만. 기존 리소스는 preferred apply 후 다음 apply 에서 required (#197). transit_encryption_enabled = false 면 무시"
+  type        = string
+  default     = null
+
+  validation {
+    condition     = var.transit_encryption_mode == null || contains(["preferred", "required"], coalesce(var.transit_encryption_mode, "x"))
+    error_message = "transit_encryption_mode 는 null, \"preferred\", \"required\" 중 하나여야 한다."
+  }
 }
 
 variable "snapshot_retention_days" {
