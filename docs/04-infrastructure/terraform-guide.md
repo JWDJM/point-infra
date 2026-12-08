@@ -74,7 +74,7 @@ infra/terraform/
 | NAT | 1개 | AZ별 |
 | RDS | `db.t4g.micro`, 단일 AZ, 백업 1일, 삭제 보호 끔 | `db.t4g.medium`, Multi-AZ, 백업 7일(PITR), 삭제 보호 + 최종 스냅샷, **AWS Backup 일간 35일·월간 1년** (#236) |
 | ElastiCache | 1노드 | 2노드 Multi-AZ |
-| ElastiCache 전송 암호화(TLS) | 켬, **`required`** (평문 차단) (#197) | 켬, `preferred` — 앱·redis-exporter 는 TLS 접속, 다음은 `required` (전환 동안 `apply_immediately = true`, #197) |
+| ElastiCache 전송 암호화(TLS) | 켬, **`required`** (평문 차단) (#197) | 켬, **`required`** (평문 차단) (전환 동안 `apply_immediately = true` — 확인 후 false 로, #197) |
 | Secrets Manager 복구 기간 | 0일 (즉시 재생성) | 7일 |
 | system 노드(컨트롤러 전용) / 로그 보관 | t3.medium 2~3 / 7일 | t3.medium 2~4 / 30일 |
 | Karpenter NodePool 상한 general / event / monitoring | 8 / 16 / 4 vCPU | 32 / 400 / 16 vCPU |
