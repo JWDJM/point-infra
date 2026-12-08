@@ -54,6 +54,7 @@ resource "aws_eks_pod_identity_association" "loki" {
 # --- Grafana (CloudWatch 읽기 전용) ---
 # Grafana CloudWatch 데이터소스 문서의 권장 정책 중 읽기만 (지표 조회 + Logs Insights 조회 + 리소스 이름 조회)
 data "aws_iam_policy_document" "grafana_cloudwatch" {
+  #checkov:skip=CKV_AWS_356:CloudWatch 지표·로그 조회 API 는 리소스 단위 권한을 지원하지 않는다 (읽기 액션만)
   statement {
     sid = "ReadMetrics"
     actions = [

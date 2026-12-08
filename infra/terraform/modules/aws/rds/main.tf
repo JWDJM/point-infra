@@ -58,6 +58,8 @@ resource "aws_kms_key" "this" {
 }
 
 resource "aws_db_instance" "this" {
+  #checkov:skip=CKV_AWS_157:dev 만 single-AZ (ADR-0028). prod 는 envs/aws-prod/20-data 에서 multi_az = true
+  #checkov:skip=CKV_AWS_293:dev 만 삭제 보호 끔 (ADR-0028). prod 는 deletion_protection = true
   identifier     = "${var.name}-pg"
   engine         = "postgres"
   engine_version = var.engine_version

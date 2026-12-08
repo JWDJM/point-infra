@@ -2,6 +2,7 @@
 # 계정·비밀번호·구독(dr_subscription)은 Terraform 밖 (state 에 평문이 남지 않게 — app-roles.sql, cdc/subscription.sql)
 
 resource "google_sql_database_instance" "this" {
+  #checkov:skip=CKV_GCP_79:PostgreSQL 16 고정 — RDS 와 같은 메이저여야 논리 복제·DR 이 맞는다 (ADR-0006, 0013)
   name                = var.name
   region              = var.region
   database_version    = var.database_version

@@ -32,6 +32,7 @@ resource "google_iam_workload_identity_pool" "github" {
 }
 
 resource "google_iam_workload_identity_pool_provider" "github" {
+  #checkov:skip=CKV_GCP_125:attribute_condition 이 조직 ID + 저장소 ID 로 제한한다 (이름보다 강함 — 이름 재사용 공격 방지). Checkov 는 assertion.repository 문자열 비교만 인식
   workload_identity_pool_id          = google_iam_workload_identity_pool.github.workload_identity_pool_id
   workload_identity_pool_provider_id = "github-oidc"
   display_name                       = "GitHub OIDC"

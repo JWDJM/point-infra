@@ -20,6 +20,7 @@ resource "aws_elasticache_subnet_group" "this" {
 }
 
 resource "aws_elasticache_replication_group" "this" {
+  #checkov:skip=CKV2_AWS_50:dev 만 노드 1개·failover 없음 (ADR-0028). prod 는 노드 2개 + multi_az
   replication_group_id = "${var.name}-redis"
   description          = "point Redis (event judging + reward stream)"
 

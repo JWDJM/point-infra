@@ -63,9 +63,13 @@ jobs:
         uses: terraform-linters/setup-tflint@v6
       # 구현 전 스텁(TODO 로 남긴 module 호출 등) 때문에 생기는 미사용 선언 경고는 실패로 보지 않는다
       - run: tflint --recursive --minimum-failure-severity=error
+      # 차단 모드 (#275): 의도적 예외는 .checkov.yaml·인라인 skip(이유 필수), 기존 빈틈은 baseline → 새 위반만 PR 을 막는다
       - name: checkov
         uses: bridgecrewio/checkov-action@v12
-        with: { directory: "infra/terraform", soft_fail: true }
+        with:
+          directory: infra/terraform
+          config_file: .checkov.yaml
+          baseline: infra/terraform/.checkov.baseline
       # 클라우드 자격 증명 없이 가능한 정적 검증
       - run: terraform init -backend=false -input=false
       - id: validate

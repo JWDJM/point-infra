@@ -1,0 +1,188 @@
+{
+    "failed_checks": [
+        {
+            "file": "/bootstrap/aws/main.tf",
+            "findings": [
+                {
+                    "resource": "aws_s3_bucket.state",
+                    "check_ids": [
+                        "CKV2_AWS_61",
+                        "CKV_AWS_18"
+                    ]
+                }
+            ]
+        },
+        {
+            "file": "/bootstrap/gcp/main.tf",
+            "findings": [
+                {
+                    "resource": "google_storage_bucket.state",
+                    "check_ids": [
+                        "CKV_GCP_114",
+                        "CKV_GCP_62"
+                    ]
+                }
+            ]
+        },
+        {
+            "file": "/envs/gcp-dr-standby/terraform-ci.tf",
+            "findings": [
+                {
+                    "resource": "google_project_iam_member.terraform_apply[\"roles/viewer\"]",
+                    "check_ids": [
+                        "CKV_GCP_117"
+                    ]
+                },
+                {
+                    "resource": "google_project_iam_member.terraform_plan_viewer",
+                    "check_ids": [
+                        "CKV_GCP_117"
+                    ]
+                }
+            ]
+        },
+        {
+            "file": "/global/aws/dns/main.tf",
+            "findings": [
+                {
+                    "resource": "aws_route53_zone.main",
+                    "check_ids": [
+                        "CKV2_AWS_38",
+                        "CKV2_AWS_39"
+                    ]
+                }
+            ]
+        },
+        {
+            "file": "/modules/aws/backup/main.tf",
+            "findings": [
+                {
+                    "resource": "module.backup.aws_kms_key.this",
+                    "check_ids": [
+                        "CKV2_AWS_64"
+                    ]
+                }
+            ]
+        },
+        {
+            "file": "/modules/aws/elasticache/main.tf",
+            "findings": [
+                {
+                    "resource": "module.redis.aws_elasticache_replication_group.this",
+                    "check_ids": [
+                        "CKV_AWS_30",
+                        "CKV_AWS_31"
+                    ]
+                }
+            ]
+        },
+        {
+            "file": "/modules/aws/loki-storage/main.tf",
+            "findings": [
+                {
+                    "resource": "module.loki_storage.aws_s3_bucket.loki",
+                    "check_ids": [
+                        "CKV_AWS_18",
+                        "CKV_AWS_21"
+                    ]
+                },
+                {
+                    "resource": "module.loki_storage.aws_s3_bucket_lifecycle_configuration.loki",
+                    "check_ids": [
+                        "CKV_AWS_300"
+                    ]
+                }
+            ]
+        },
+        {
+            "file": "/modules/aws/rds/main.tf",
+            "findings": [
+                {
+                    "resource": "module.rds.aws_db_instance.this",
+                    "check_ids": [
+                        "CKV_AWS_118",
+                        "CKV_AWS_161",
+                        "CKV_AWS_353"
+                    ]
+                },
+                {
+                    "resource": "module.rds.aws_kms_key.this",
+                    "check_ids": [
+                        "CKV2_AWS_64"
+                    ]
+                }
+            ]
+        },
+        {
+            "file": "/modules/aws/waf/main.tf",
+            "findings": [
+                {
+                    "resource": "module.waf[\"dev\"].aws_wafv2_web_acl.this",
+                    "check_ids": [
+                        "CKV_AWS_192"
+                    ]
+                },
+                {
+                    "resource": "module.waf[\"prod\"].aws_wafv2_web_acl.this",
+                    "check_ids": [
+                        "CKV_AWS_192"
+                    ]
+                }
+            ]
+        },
+        {
+            "file": "/modules/gcp/cloudsql/main.tf",
+            "findings": [
+                {
+                    "resource": "module.cloudsql.google_sql_database_instance.this",
+                    "check_ids": [
+                        "CKV2_GCP_13",
+                        "CKV_GCP_108",
+                        "CKV_GCP_109",
+                        "CKV_GCP_110",
+                        "CKV_GCP_111",
+                        "CKV_GCP_137",
+                        "CKV_GCP_145",
+                        "CKV_GCP_51",
+                        "CKV_GCP_52",
+                        "CKV_GCP_53",
+                        "CKV_GCP_54",
+                        "CKV_GCP_6"
+                    ]
+                }
+            ]
+        },
+        {
+            "file": "/modules/gcp/gke/main.tf",
+            "findings": [
+                {
+                    "resource": "module.gke.google_container_cluster.this",
+                    "check_ids": [
+                        "CKV_GCP_12",
+                        "CKV_GCP_13",
+                        "CKV_GCP_61",
+                        "CKV_GCP_66",
+                        "CKV_GCP_69"
+                    ]
+                },
+                {
+                    "resource": "module.gke.google_container_node_pool.default",
+                    "check_ids": [
+                        "CKV_GCP_68"
+                    ]
+                }
+            ]
+        },
+        {
+            "file": "/modules/gcp/network/main.tf",
+            "findings": [
+                {
+                    "resource": "module.network.google_compute_subnetwork.this",
+                    "check_ids": [
+                        "CKV_GCP_26"
+                    ]
+                }
+            ]
+        }
+    ]
+}

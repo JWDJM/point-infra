@@ -24,6 +24,7 @@ data "aws_lb" "gateway" {
 
 # 주소 → ALB. ALB 가 다시 만들어지면(DNS 이름이 바뀜) 이 root 를 다시 apply 해야 갱신된다
 resource "aws_route53_record" "site" {
+  #checkov:skip=CKV2_AWS_23:LBC 가 만든 Gateway ALB(data.aws_lb)를 가리키는 alias — Checkov 는 Terraform 밖 리소스를 모른다
   for_each = data.aws_lb.gateway
   zone_id  = aws_route53_zone.main.zone_id
   name     = local.sites[each.key].hostname

@@ -1,0 +1,22 @@
+# Checkov 설정 (#275) — terraform-plan.yml 의 checkov 단계가 읽는다
+# 여기에는 "팀이 의도적으로 따르지 않기로 한 정책"만 둔다. 각 항목에 이유를 적는다 (이유 없는 skip 금지).
+#   리소스 하나에만 해당하면 여기 말고 그 리소스 블록에 인라인: #checkov:skip=<ID>:<이유>
+#   고칠 빈틈은 skip 하지 않고 infra/terraform/.checkov.baseline 에 둔다 (새 위반만 PR 을 막는다)
+# 규칙 문서: docs/04-infrastructure/terraform-guide.md "Checkov"
+skip-check:
+  # 암호화 키 — AWS·Google 관리형 키로 암호화한다. 고객 관리형 키(CMK·CSEK)는 키 관리·비용 부담 대비 이득이 작다
+  - CKV_AWS_149   # Secrets Manager CMK
+  - CKV_AWS_191   # ElastiCache 저장 암호화 CMK
+  - CKV_AWS_158   # CloudWatch 로그 그룹 KMS
+  - CKV_AWS_145   # S3 기본 암호화 KMS (SSE-S3 사용)
+  - CKV_GCP_84    # Artifact Registry CSEK
+  # 보존·복제 — 비용 기준으로 로그 그룹마다 보존 기간을 정한다. DR 은 GCP(ADR-0003)이고 데이터는 DB 논리 복제(ADR-0020)
+  - CKV_AWS_338   # CloudWatch 로그 1년 보존
+  - CKV_AWS_144   # S3 교차 리전 복제
+  # 운영 방식
+  - CKV_TF_1      # 모듈 커밋 해시 고정 — 레지스트리 모듈은 버전 범위로 고정한다
+  - CKV2_AWS_62   # S3 이벤트 알림 — 쓰지 않는다
+  - CKV2_AWS_57   # Secrets Manager 자동 교체 — DB 계정은 scripts/db/app-roles.sql 로 만들어 자동 교체 Lambda 와 맞지 않는다. 필요할 때 사람이 교체
+  - CKV_AWS_126   # EC2 상세 모니터링(1분) — 작업 서버라 기본 5분으로 충분
+  - CKV_AWS_135   # EBS 최적화 — 현세대 인스턴스는 기본값이라 설정이 없어도 켜져 있다
+  - CKV_GCP_65    # GKE RBAC 를 Google Groups 로 — Google Workspace 를 쓰지 않는다
