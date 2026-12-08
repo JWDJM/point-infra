@@ -72,7 +72,7 @@ fields @message
 ```
 
 ```
-# 거부된 연결 (#254 NetworkPolicy 적용 전후 비교용)
+# 거부된 연결 — 보안그룹·NACL 이 막은 것만 (NetworkPolicy 가 막은 연결은 여기 안 나온다)
 ... (parse 동일)
 | filter action = "REJECT"
 | stats count(*) as n by pkt_src, pkt_dst, dstport
@@ -81,4 +81,5 @@ fields @message
 ```
 
 - 위 쿼리는 처음 쓸 때 실제 로그로 한 번 확인한다 (필드 순서는 `log_format` 과 같아야 한다 — `modules/aws/vpc/flow_logs.tf`)
+- NetworkPolicy(#254)가 막은 연결은 파드 쪽에서 막혀 Flow Logs 에 보이지 않는다 — 노드 에이전트 로그로 본다 (terraform-guide "VPC CNI NetworkPolicy")
 - NAT Gateway 를 지난 트래픽은 NAT ENI 의 `srcaddr` 가 NAT IP 로 보인다. 어느 파드가 보냈는지는 `pkt-srcaddr` 로 본다
