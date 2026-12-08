@@ -66,6 +66,21 @@ module "eks" {
       addon_version        = var.addon_versions["metrics-server"]
       configuration_values = jsonencode({ nodeSelector = { workload = "system" } })
     }
+    # EBS CSI 드라이버 (#269) — Prometheus·Alertmanager PVC(gp3). 권한은 Pod Identity (pod-identity.tf)
+    #   컨트롤러는 system 노드에 고정, 노드 DaemonSet 은 기본값(tolerateAllTaints)으로 monitoring 등 모든 노드에 뜬다
+    aws-ebs-csi-driver = {
+      addon_version = var.addon_versions["aws-ebs-csi-driver"]
+      pod_identity_association = [{
+        role_arn        = aws_iam_role.ebs_csi.arn
+        service_account = "ebs-csi-controller-sa" # 애드온이 만드는 컨트롤러 SA
+      }]
+      configuration_values = jsonencode({
+        controller = {
+          nodeSelector = { workload = "system" }
+          tolerations  = [{ key = "CriticalAddonsOnly", operator = "Exists" }]
+        }
+      })
+    }
   }
 
   eks_managed_node_groups = {

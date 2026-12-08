@@ -12,7 +12,7 @@ infra/terraform/
 ├── modules/
 │   ├── aws/
 │   │   ├── vpc/          # 3-tier subnet, NAT, S3 Gateway Endpoint (Interface Endpoint 는 필요 시)
-│   │   ├── eks/          # 클러스터, system Managed NodeGroup(AL2023, taint CriticalAddonsOnly — ADR-0022), 애드온, Access Entry, Pod Identity(LBC·ESO), sg-alb
+│   │   ├── eks/          # 클러스터, system Managed NodeGroup(AL2023, taint CriticalAddonsOnly — ADR-0022), 애드온, Access Entry, Pod Identity(LBC·ESO·EBS CSI), sg-alb
 │   │   ├── karpenter/    # IAM(Pod Identity), 노드 역할, SQS(Interruption)·EventBridge — Helm 은 ArgoCD
 │   │   ├── rds/          # PostgreSQL 16 Multi-AZ, 파라미터 그룹(logical replication, force_ssl, pg_cron, max_slot_wal_keep_size), KMS, sg-rds
 │   │   ├── elasticache/  # Valkey replication group, sg-redis(규칙 없음)
@@ -142,6 +142,7 @@ terraform plan -out=tfplan \
 |---|---|
 | EKS 애드온 순서 | `vpc-cni`(Prefix Delegation), `eks-pod-identity-agent` 는 `before_compute = true` — 노드 그룹보다 먼저 설치돼야 첫 노드부터 설정이 적용된다. 늦게 붙으면 기존 노드는 IP 한도가 그대로이고 Pod Identity 자격 증명을 못 받는다 |
 | VPC CNI NetworkPolicy | `vpc-cni` 애드온에 `enableNetworkPolicy = "true"` (#254). 노드 에이전트가 NetworkPolicy 를 집행한다. 애드온 설정이 바뀌면 `aws-node` DaemonSet 이 롤링 재시작된다 — 이벤트 시간을 피해 적용. NetworkPolicy 매니페스트가 없으면 동작은 그대로다. 막힌 연결은 `nodeAgent.enablePolicyEventLogs` 로 노드 에이전트 로그에 남는다 (로그 위치는 공식 문서 확인 필요, `nodeAgent.networkPolicyAgentLogFileLocation` 으로 바꿀 수 있다) — VPC Flow Logs 에는 보이지 않는다 |
+| EBS CSI 드라이버 | `aws-ebs-csi-driver` 애드온 + Pod Identity(`ebs-csi-controller-sa`, `AmazonEBSCSIDriverPolicy`) (#269). 연결은 애드온의 `pod_identity_association` 으로 만든다. PVC 를 쓰는 매니페스트(StorageClass·Prometheus storageSpec)는 이 애드온을 dev·prod 30-cluster 에 apply 한 **뒤** 머지한다 — 먼저 머지하면 PVC 가 Pending 이라 파드가 뜨지 않는다 |
 | EKS 애드온 버전 | 버전은 `modules/aws/eks` 의 `addon_versions` 기본값으로 고정한다 (#231). 비워 두면 모듈이 최신 빌드를 골라 30-cluster apply 마다 예상 못 한 롤링 업데이트가 섞인다. 올릴 때: `aws eks describe-addon-versions --addon-name <이름> --kubernetes-version <버전>` 으로 후보 확인 → PR 로 기본값 변경 → dev 서버에서 apply → prod |
 | Karpenter 노드 AMI 버전 | EC2NodeClass `amiSelectorTerms` 는 `al2023@v<날짜>` 로 고정한다 (#272) — `@latest` 는 새 AMI 가 나올 때마다 드리프트로 노드가 일괄 교체된다(이벤트 시간 포함). 버전은 `k8s/platform/karpenter/overlays/aws-<env>` 에 환경별로 둔다. 올릴 때: `aws ssm get-parameters-by-path --path /aws/service/eks/optimized-ami/<k8s 버전>/amazon-linux-2023/x86_64/standard/` 로 후보 확인 → dev overlay PR → ArgoCD sync 후 노드 교체·파드 상태 확인 → prod overlay PR(이벤트 시간 피함). system 관리형 노드그룹은 새 AMI 로 자동 교체되지 않고 클러스터 버전을 올릴 때 바뀐다 — 그때 Karpenter 버전도 같은 날짜로 맞춘다 |
 | 노드 루트 볼륨 암호화 | system 관리형 노드그룹은 `block_device_mappings` 로 `encrypted = true`(aws/ebs) 를 명시한다 (#231) — 계정 EBS 기본 암호화가 꺼져 있고 공용 계정이라 계정 설정은 바꾸지 않는다. Karpenter 노드는 EC2NodeClass 기본값으로 암호화된다 |
