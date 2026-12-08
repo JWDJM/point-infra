@@ -37,9 +37,9 @@ module "vpc" {
 
 # RDS → Cloud SQL 응답 경로 (논리 복제, ADR-0020). VPC 모듈에 database 전파 옵션이 없어 직접 추가 (#264)
 resource "aws_vpn_gateway_route_propagation" "data" {
-  count          = var.enable_vpn_gateway ? 1 : 0
+  count          = var.enable_vpn_gateway ? length(module.vpc.database_route_table_ids) : 0
   vpn_gateway_id = module.vpc.vgw_id
-  route_table_id = module.vpc.database_route_table_ids[0]
+  route_table_id = module.vpc.database_route_table_ids[count.index]
 }
 
 # S3 Gateway 엔드포인트 (무료): 노드 → S3(ECR 이미지 레이어 등) 트래픽이 NAT 를 거치지 않는다
