@@ -8,6 +8,8 @@ patches:
     patch: |-
       - { op: replace, path: /spec/data/0/remoteRef/key, value: point-dev/point-command }
       - { op: replace, path: /spec/data/1/remoteRef/key, value: point-dev/point-command }
+      # rediss:// = TLS 접속 (#197, ElastiCache 전송 암호화). prod 는 TLS 를 켤 때 같은 patch
+      - { op: replace, path: /spec/target/template/data/REDIS_ADDR, value: "rediss://{{ .REDIS_HOST }}:{{ .REDIS_PORT }}" }
   - target: { kind: ExternalSecret, name: grafana-admin }
     patch: |-
       - { op: replace, path: /spec/data/0/remoteRef/key, value: point-dev/grafana }
