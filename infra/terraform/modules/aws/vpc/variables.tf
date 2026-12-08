@@ -49,6 +49,12 @@ variable "tags" {
   default     = {}
 }
 
+variable "flow_log_retention_days" {
+  description = "VPC Flow Logs CloudWatch 로그 그룹 보존 기간(일) — dev 14, prod 30 (#252)"
+  type        = number
+  default     = 14
+}
+
 variable "enable_vpn_gateway" {
   description = "GCP DR HA VPN을 받을 VGW 생성 + App, Data 라우트 전파(prod 만, #264)"
   type        = bool
