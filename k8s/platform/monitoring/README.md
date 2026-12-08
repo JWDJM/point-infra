@@ -80,12 +80,12 @@ kubectl -n monitoring port-forward ds/alloy 12345:12345
 - **응답 코드별 request** 로 4xx 를 본다 (로그인 안 함·잘못된 값·이벤트 종료 등). 5xx 비율은 알람(`PointServiceErrorRateHigh`·`PointServiceErrorBurst`)이 판단한다.
 - **주요 알람 개수·알람 목록** 은 Prometheus 의 `ALERTS` 지표라 Alertmanager 가 없는 dev 에서도 나온다. 타일은 등급별 개수, 옆의 표는 이름·대상·시작 시각
   - 등급은 알람 규칙의 `severity` 라벨: critical = **P1 긴급**(서비스 다운·5xx 급증·5xx 1% 초과, 즉시 대응), warning = **P2 주의**(응답 지연·보상 적체·Pending·OOM), info = **P3 참고**(DLQ 유입)
-  - 표의 설명 칸은 `rules.yaml` 알람 9개와 자주 울리는 차트 기본 알람만 한글이다 (패널의 값 매핑). **알람을 추가·이름 변경하면 매핑도 같이 고친다.** 나머지는 Alerting → Alert rules 에서 본다
+  - 표의 설명 칸은 `rules.yaml` 알람 10개와 자주 울리는 차트 기본 알람만 한글이다 (패널의 값 매핑). **알람을 추가·이름 변경하면 매핑도 같이 고친다.** 나머지는 Alerting → Alert rules 에서 본다
   - 시작 칸은 `ALERTS_FOR_STATE`(조건이 처음 맞은 시각). `for` 가 없는 알람은 `-`
   - 서비스 다운·재시작·OOM 은 타일을 따로 두지 않는다 — 알람(`PointServiceUnavailable`·`PointContainerOOMKilled`·기본 알람)이 목록에 뜬다
 - **응답 시간** 은 p95(기록 규칙 `job:http_server_requests:p95_5m`, SLO 기준 5분). 지연 알람은 더 빨리 잡으려고 2분 기준(`p95_2m`)을 쓴다 — 아래 알람 규칙. p99 는 점선. 주황 선 300ms · 빨강 선 500ms. 히스토그램이 든 앱 이미지(point-backend#63) 이전 시간대는 비어 있다.
 - **파드 수** 는 HPA·KEDA 가 있는 서비스가 나온다.
-- **보상 지급 대기** 의 "대기" 는 redis-exporter 의 `redis_stream_group_lag` 다 (아직 꺼내지 않은 건수). 알람 `PointRewardPendingHigh` 는 아직 pending 10만 기준 그대로다 — 기준 조정은 별도 이슈.
+- **보상 지급 대기** 의 "대기" 는 redis-exporter 의 `redis_stream_group_lag` 다 (아직 꺼내지 않은 건수). 알람도 같은 값(대기 + 처리 중, 기록 규칙 `point:reward_backlog`)과 같은 기준(1천 · 1만)을 쓴다 (#342).
 - **Redis 최대치 선** 은 exporter 가 `maxmemory` 를 읽을 수 있을 때만 그려진다 (ElastiCache 는 `CONFIG` 명령 제한).
 - 파드 CPU·노드 수·Pending 파드는 메인에서 뺐다 → `Point / 서비스 개요` 와 Kubernetes 기본 대시보드에서 본다.
 
@@ -107,7 +107,8 @@ kubectl -n monitoring port-forward ds/alloy 12345:12345
 | P1 | PointServiceUnavailable | UP 파드 0개 또는 수집 대상 없음 | 1분 | 1.5~2분 |
 | P2 | PointServiceLatencyHigh | 2분 p95 > 300ms (point-query·user-service) | 2분 | 3~4분 |
 | P2 | PointEventLatencyHigh | 2분 p95 > 500ms (event-service) | 1분 | 2~3분 |
-| P2 | PointRewardPendingHigh | 보상 Stream pending > 10만 | 2분 | 2.5~3분 |
+| P2 | PointRewardBacklogNotDraining | 보상 지급 대기(lag + pending) > 1천 이고 2분 동안 줄지 않음 | 2분 | 4~5분 |
+| P2 | PointRewardBacklogHigh | 보상 지급 대기(lag + pending) > 1만 | 2분 | 2.5~3분 |
 | P2 | PointContainerOOMKilled | point 컨테이너 OOMKilled 재시작 | 즉시 | 1분 안팎 |
 | P2 | PointPodPendingLong | point 파드 Pending | 2분 | 2.5~3분 |
 | P3 | PointRewardDlqNotEmpty | DLQ ≥ 1 | 즉시 | 1분 안팎 |
@@ -116,3 +117,4 @@ kubectl -n monitoring port-forward ds/alloy 12345:12345
 - 2분인 이유: 수집이 30초라 1분 범위에는 데이터가 2개뿐 → 수집이 한 번만 빠져도 값이 비고 for 타이머가 처음부터 다시 시작된다
 - 대시보드·SLO 는 5분 기준(`_5m`) 그대로 — 화면이 덜 출렁인다
 - 5xx 급증 기준(20건/2분)·최소 요청 수(0.2 rps)는 prod 트래픽을 보고 조정한다
+- 보상 적체는 pending 만이 아니라 **지급 대기 전체**(아직 꺼내지 않은 lag + 처리 중 pending, `point:reward_backlog`)로 본다 (#342). point-command 는 한 번에 100건씩 꺼내서 pending 은 파드당 100건 안팎에 머문다 — 느릴 때 쌓이는 곳은 lag 다. 1만 건은 임시값: 부하 테스트(#17)에서 초당 처리량을 재고 "60초 안에 비울 수 있는 양"으로 조정한다

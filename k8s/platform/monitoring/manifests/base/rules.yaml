@@ -51,6 +51,14 @@ spec:
             /
             sum by (job) (rate(http_server_requests_seconds_count{namespace="point", uri!~"/actuator.*"}[2m]))
 
+        # 보상 지급 대기 전체 (#342) = 아직 꺼내지 않은 건수(lag) + 꺼냈지만 완료 표시 전(pending). consumer group point-ledger (point-command)
+        #   pending 만 보면 point-command 가 느릴 때를 놓친다 — 한 번에 100건씩 꺼내므로 pending 은 파드당 100건 안팎에 머문다
+        #   lag 지표가 없으면 0 으로 채워 pending 만으로 계산한다 (or vector(0))
+        - record: point:reward_backlog
+          expr: |
+            (sum(redis_stream_group_lag{group="point-ledger"}) or vector(0))
+            + (sum(redis_stream_group_messages_pending{group="point-ledger"}) or vector(0))
+
     # ---------- 2. 알람 ----------
     # 감지 방식 (#325): 1건이 곧 문제인 것은 즉시(for 없음), 가끔 나올 수 있는 것은 2분 기준 + 짧은 for
     #   비율·p95 알람은 "2분 요청이 초당 0.2건 이상"일 때만 판단한다 — 요청이 적으면 1건 실패·느린 요청 1개로 기준을 넘는다
@@ -116,14 +124,26 @@ spec:
           annotations:
             summary: "event-service p95 지연이 SLO(500ms)를 1분 넘게 초과: {{ $value | humanizeDuration }}"
 
-        - alert: PointRewardPendingHigh
-          # observability.md 4장: 보상 Stream pending > 10만 건 P2. consumer group point-ledger (point-command)
-          # for 2m: 피크 때 잠깐 쌓였다 빠지는 건 정상
-          expr: sum(redis_stream_group_messages_pending{group="point-ledger"}) > 100000
+        - alert: PointRewardBacklogNotDraining
+          # observability.md 4장: 보상 지급 대기(lag + pending)가 줄지 않는다 P2 (#342, 전: pending > 10만)
+          # 규모와 무관하게 "줄고 있으면 정상, 그대로거나 늘면 문제". 1천 건 = 평소 출렁임을 거르는 바닥
+          # 2분 범위 + for 2m: 피크 1~2분 동안 쌓였다 빠지는 건 정상
+          expr: |
+            point:reward_backlog > 1000
+            and delta(point:reward_backlog[2m]) >= 0
           for: 2m
           labels: { severity: warning }
           annotations:
-            summary: "보상 Stream 미처리(pending) {{ $value }}건 — point-command consumer·KEDA 확장 확인"
+            summary: "보상 지급 대기 {{ $value }}건이 2분 넘게 줄지 않음 — point-command consumer·KEDA 확장·DB 확인"
+
+        - alert: PointRewardBacklogHigh
+          # observability.md 4장: 보상 지급 대기(lag + pending) > 1만 건 P2 (#342). 줄고 있어도 너무 많으면 알린다
+          # 1만은 임시값 — 부하 테스트(#17)에서 point-command 초당 처리량을 재고 "60초 안에 비울 수 있는 양"으로 조정
+          expr: point:reward_backlog > 10000
+          for: 2m
+          labels: { severity: warning }
+          annotations:
+            summary: "보상 지급 대기 {{ $value }}건 — point-command consumer·KEDA 확장 확인"
 
         - alert: PointContainerOOMKilled
           # 즉시 알람: 메모리 limit 초과로 죽은 것은 한 번이라도 원인 확인이 필요하다. 재시작 후 2분 지나면 꺼진다

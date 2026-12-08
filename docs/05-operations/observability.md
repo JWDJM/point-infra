@@ -49,7 +49,8 @@ Grafana 대시보드는 `manifests/base/dashboards.yaml` 이 원본이다 (화�
 | 5xx 급증 | user-service·point-command·point-query 5xx > 1% (5분) | P1 | ✅ `PointServiceErrorRateHigh` | [incident-response](runbooks/incident-response.md) |
 | 지연 초과 | point-query·user-service p95 > 300ms (5분) | P2 | ✅ `PointServiceLatencyHigh` | 확장 상태(HPA·KEDA)·DB 커넥션 확인 |
 | 이벤트 지연 초과 | event-service p95 > 500ms (5분) | P2 | ✅ `PointEventLatencyHigh` | KEDA 확장·Redis 확인 |
-| 보상 Stream pending | > 10만 건 (5분) | P2 | ✅ `PointRewardPendingHigh` | point-command 확장(KEDA, #270) 확인 |
+| 보상 지급 대기가 줄지 않음 | 대기(lag) + 처리 중(pending) > 1천 건이고 2분 동안 줄지 않음 (2분) | P2 | ✅ `PointRewardBacklogNotDraining` (#342) | point-command 확장(KEDA, #270)·DB 확인 |
+| 보상 지급 대기 많음 | 대기(lag) + 처리 중(pending) > 1만 건 (2분) — 임시값, 부하 테스트 뒤 조정 | P2 | ✅ `PointRewardBacklogHigh` (#342) | point-command 확장(KEDA, #270) 확인 |
 | DLQ(`reward:dlq`) 유입 | > 0 (1분) | P3 | ✅ `PointRewardDlqNotEmpty` | 원인 분석 후 재처리 |
 | Pending 파드 | point 파드 2분 이상 Pending | P2 | ✅ `PointPodPendingLong` | Karpenter 용량(Spot)·서브넷 IP 확인 |
 | Route 53 Health Check 실패 | 3회 연속 | P1 | ❌ | DR 판단 절차 진입 |
