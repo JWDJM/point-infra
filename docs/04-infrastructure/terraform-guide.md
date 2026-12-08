@@ -61,7 +61,7 @@ infra/terraform/
 
 | 계층 | 담는 것 | 바뀌는 빈도 / 지우는 주기 |
 |---|---|---|
-| `10-network` | VPC, 서브넷, NAT, S3 엔드포인트, Flow Logs | 거의 없음 / 환경 전체 정리 때 |
+| `10-network` | VPC, 서브넷, NAT, VPC 엔드포인트(S3 Gateway·Interface 5개, 정책 포함), Flow Logs | 거의 없음 / 환경 전체 정리 때 |
 | `20-data` | RDS, ElastiCache, Secrets Manager 칸 (SG 는 규칙 없이) | 드묾 / 환경 전체 정리 때 (prod 는 삭제 보호) |
 | `30-cluster` | EKS, 노드그룹, Karpenter AWS 쪽, Pod Identity, sg-alb, **노드 SG → RDS·Redis 규칙**, ArgoCD + root Application (helm provider) | 자주 / dev 는 작업 후 destroy 가능 (ALB·Karpenter 노드 먼저 정리) |
 
