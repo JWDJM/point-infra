@@ -74,10 +74,10 @@ kubectl -n monitoring port-forward ds/alloy 12345:12345
 | ④ 오류 로그 | `Connection is not available`, `reward apply failed`, `reward stream read failed`, `moved to DLQ` 1분당 건수 (Loki 문자열 검색) |
 
 - **발생 중 알람** 은 Prometheus 의 `ALERTS` 지표라 Alertmanager 가 없는 dev 에서도 나온다. 타일은 개수, 바로 아래 표는 이름·대상·시작 시각
-  - 등급은 알람 규칙의 `severity` 라벨: critical = **P1 긴급**(서비스 다운·5xx 1% 초과, 즉시 대응), warning = **P2 주의**(응답 지연·보상 적체·Pending), info = **P3 참고**(DLQ 유입)
-  - 표의 설명 칸은 `rules.yaml` 알람 7개와 자주 울리는 차트 기본 알람만 한글이다 (패널의 값 매핑). **알람을 추가·이름 변경하면 매핑도 같이 고친다.** 나머지는 Alerting → Alert rules 에서 본다
+  - 등급은 알람 규칙의 `severity` 라벨: critical = **P1 긴급**(서비스 다운·5xx 급증·5xx 1% 초과, 즉시 대응), warning = **P2 주의**(응답 지연·보상 적체·Pending·OOM), info = **P3 참고**(DLQ 유입)
+  - 표의 설명 칸은 `rules.yaml` 알람 9개와 자주 울리는 차트 기본 알람만 한글이다 (패널의 값 매핑). **알람을 추가·이름 변경하면 매핑도 같이 고친다.** 나머지는 Alerting → Alert rules 에서 본다
   - 시작 칸은 `ALERTS_FOR_STATE`(조건이 처음 맞은 시각). `for` 가 없는 알람은 `-`
-- **응답시간** 은 p95(기록 규칙 `job:http_server_requests:p95_5m`, 지연 알람과 같은 값). 추세 패널에는 p99 를 점선으로 함께 그린다. 히스토그램이 든 앱 이미지(point-backend#63) 이전 시간대는 비어 있다.
+- **응답시간** 은 p95(기록 규칙 `job:http_server_requests:p95_5m`, SLO 기준 5분). 지연 알람은 더 빨리 잡으려고 2분 기준(`p95_2m`)을 쓴다 — 아래 알람 규칙. 추세 패널에는 p99 를 점선으로 함께 그린다. 히스토그램이 든 앱 이미지(point-backend#63) 이전 시간대는 비어 있다.
 - **확장 여유** 는 HPA·KEDA 가 있는 point-query·event-service 만 나온다.
 - **Redis 최대치 선** 은 exporter 가 `maxmemory` 를 읽을 수 있을 때만 그려진다 (ElastiCache 는 `CONFIG` 명령 제한).
 
@@ -87,3 +87,24 @@ kubectl -n monitoring port-forward ds/alloy 12345:12345
 
 - 5분 단위 지표라 몇 분 늦게 보인다. 실시간 확인은 앱 지표(HikariCP)로 한다.
 - dev·prod 가 같은 AWS 계정이라 두 환경의 RDS 가 모두 조회된다 → 위쪽 **RDS** 변수로 볼 DB(`point-<env>-pg`)를 고른다. 기본값은 전체.
+
+## 알람 규칙 (`manifests/base/rules.yaml`, #325)
+
+수집·평가는 30초. 1건이 곧 문제인 것은 **즉시**(for 없음), 가끔 나올 수 있는 것은 **2분 기준 + 짧은 for** 로 확인한다. 등급은 `runbooks/incident-response.md` 1장 — P1 critical 즉시 대응 / P2 warning 확인 필요 / P3 info 원인 분석 후 처리.
+
+| 등급 | 알람 | 조건 | for | 문제 시작 → 울림 (대략) |
+|---|---|---|---|---|
+| P1 | PointServiceErrorBurst | 서비스별 2분간 5xx ≥ 20건 | 즉시 | 1~1.5분 |
+| P1 | PointServiceErrorRateHigh | 2분 5xx 비율 > 1% (user-service·point-command·point-query) | 1분 | 2~3분 |
+| P1 | PointServiceUnavailable | UP 파드 0개 또는 수집 대상 없음 | 1분 | 1.5~2분 |
+| P2 | PointServiceLatencyHigh | 2분 p95 > 300ms (point-query·user-service) | 2분 | 3~4분 |
+| P2 | PointEventLatencyHigh | 2분 p95 > 500ms (event-service) | 1분 | 2~3분 |
+| P2 | PointRewardPendingHigh | 보상 Stream pending > 10만 | 2분 | 2.5~3분 |
+| P2 | PointContainerOOMKilled | point 컨테이너 OOMKilled 재시작 | 즉시 | 1분 안팎 |
+| P2 | PointPodPendingLong | point 파드 Pending | 2분 | 2.5~3분 |
+| P3 | PointRewardDlqNotEmpty | DLQ ≥ 1 | 즉시 | 1분 안팎 |
+
+- 비율·p95 알람은 2분 요청이 **초당 0.2건 이상**일 때만 판단한다 (`job:http_server_requests:rate_2m`) — 요청이 적으면 1건 실패·느린 요청 1개로 기준을 넘는다
+- 2분인 이유: 수집이 30초라 1분 범위에는 데이터가 2개뿐 → 수집이 한 번만 빠져도 값이 비고 for 타이머가 처음부터 다시 시작된다
+- 대시보드·SLO 는 5분 기준(`_5m`) 그대로 — 화면이 덜 출렁인다
+- 5xx 급증 기준(20건/2분)·최소 요청 수(0.2 rps)는 prod 트래픽을 보고 조정한다
