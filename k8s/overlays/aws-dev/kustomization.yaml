@@ -12,6 +12,7 @@ resources:
   - ../../base/event-service
   - ../../base/web             # 프론트엔드 SPA (ADR-0015)
   - external-secrets.yaml      # point-dev/<서비스> → *-db, event-secrets
+  - network-policy.yaml       # Public·Data 서브넷 CIDR 이 필요한 허용 (#254)
 components:
   - ../../components/aws
 patches:

@@ -1,0 +1,64 @@
+# 환경별 CIDR 이 필요한 NetworkPolicy — aws-prod (#254). 환경 공통 정책(기본 차단·DNS·Prometheus)은 components/aws/network-policy.yaml
+# Public 서브넷 = ALB(targetType ip → 파드로 직접 전달), Data 서브넷 = RDS·Redis (network-design §1, modules/aws/vpc 입력과 같은 값)
+# 앱 파드는 AWS API 를 직접 부르지 않는다 (ServiceAccount 에 Pod Identity·IRSA 없음 — 시크릿은 ESO 가 가져온다) → 443 egress 는 열지 않는다
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-alb-ingress
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+spec:
+  podSelector:
+    matchExpressions:
+      - { key: app, operator: In, values: [user-service, event-service, point-command, point-query, web] }
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - ipBlock: { cidr: 10.10.0.0/24 }
+        - ipBlock: { cidr: 10.10.1.0/24 }
+        - ipBlock: { cidr: 10.10.2.0/24 }
+      ports:   # 파드마다 자기 포트 하나만 열려 있다 (user-service·web 8080, event-service 8081, point-command 8082, point-query 8083)
+        - { protocol: TCP, port: 8080 }
+        - { protocol: TCP, port: 8081 }
+        - { protocol: TCP, port: 8082 }
+        - { protocol: TCP, port: 8083 }
+---
+# DB 를 쓰는 서비스 → RDS 5432. event-service 는 DB 를 쓰지 않는다 (Secret event-secrets 에 DB 값 없음)
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-db-egress
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+spec:
+  podSelector:
+    matchExpressions:
+      - { key: app, operator: In, values: [user-service, point-command, point-query, db-migration] }
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - ipBlock: { cidr: 10.10.128.0/24 }
+        - ipBlock: { cidr: 10.10.129.0/24 }
+        - ipBlock: { cidr: 10.10.130.0/24 }
+      ports:
+        - { protocol: TCP, port: 5432 }
+---
+# Redis 를 쓰는 서비스 → ElastiCache 6379. point-command(보상 Stream consumer), event-service(Lua 판정) 만
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-redis-egress
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+spec:
+  podSelector:
+    matchExpressions:
+      - { key: app, operator: In, values: [point-command, event-service] }
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - ipBlock: { cidr: 10.10.128.0/24 }
+        - ipBlock: { cidr: 10.10.129.0/24 }
+        - ipBlock: { cidr: 10.10.130.0/24 }
+      ports:
+        - { protocol: TCP, port: 6379 }
