@@ -4,7 +4,7 @@
 #  - Global Static IP (Route 53 Secondary 레코드에 사전 등록)
 #  - Artifact Registry (CI 이중 푸시), Secret Manager
 #  - GitHub Actions WIF + AR push SA (github-wif.tf)
-#  - HA VPN + Cloud Router
+#  - Cloud Router (HA VPN 은 envs/shared-vpn)
 
 locals {
   apis = [
@@ -56,7 +56,7 @@ module "cloudsql" {
   labels                = local.labels
   depends_on            = [google_project_service.this]
 }
-# TODO: module "vpn"      { source = "../../modules/shared/vpn"   ... }
+# HA VPN 은 envs/shared-vpn 에서 만든다 (#265) — standby 는 VPN 에 의존하지 않는다 (ADR-0010)
 
 resource "google_artifact_registry_repository" "apps" {
   location      = var.region

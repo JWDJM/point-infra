@@ -35,14 +35,18 @@ prod 기준. **dev 는 두 번째 자리만 11** (Public `10.11.0~2.0/24`, Priva
 |---|---|---|
 | Private → 인터넷 | NAT Gateway | 데모: 1개 (비용), 운영 권장: AZ별 1개 |
 | Private → AWS 서비스 | VPC Endpoint (S3 GW, ECR api/dkr, STS, Secrets Manager, CloudWatch Logs) | NAT 데이터 처리 비용 절감 + 망분리 |
-| AWS ↔ GCP | AWS Site-to-Site VPN ↔ GCP HA VPN (터널 2개 이상, BGP) | DR 복제 트래픽 전용 (Cloud SQL → RDS 5432 접속, ADR-0020) |
+| AWS ↔ GCP | AWS Site-to-Site VPN(VGW) ↔ GCP HA VPN (터널 4개, BGP) — root `envs/shared-vpn` (#265) | DR 복제 트래픽 전용 (Cloud SQL → RDS 5432 접속, ADR-0020) |
 
 ### HA VPN 구성
 ```
-AWS VGW / TGW ──(Tunnel 1, 2)──┐
-                               ├── GCP HA VPN Gateway (interface 0, 1) ── Cloud Router (BGP ASN 64514)
-AWS Customer GW x2 ──(Tunnel 3, 4)┘
+AWS prod VPC ── VGW (ASN 64512)
+   ├─ VPN 연결 1 (CGW 1 = GCP interface 0) ──(Tunnel 1, 2)──┐
+   └─ VPN 연결 2 (CGW 2 = GCP interface 1) ──(Tunnel 3, 4)──┴── GCP HA VPN Gateway ── Cloud Router `point-dr-router` (ASN 64514)
 ```
+- TGW 없이 VGW 를 prod VPC 에 직접 붙인다 (연결할 VPC 가 prod 하나뿐, #264). VGW 경로는 App·Data 라우팅 테이블로 전파된다.
+- GCP 쪽은 External VPN Gateway `FOUR_IPS_REDUNDANCY` (AWS 터널 외부 IP 4개) — HA VPN 99.99% SLA 구성.
+- 터널 inside CIDR: `169.254.10.0/30`·`169.254.10.4/30`·`169.254.11.0/30`·`169.254.11.4/30` (AWS 예약 `169.254.0.0/30`~`169.254.5.0/30`·`169.254.169.252/30` 회피).
+- PSK 는 AWS 가 생성한 값을 state 안에서만 GCP 터널로 넘긴다. 레포·tfvars·output 에 두지 않는다.
 - GCP는 Cloud SQL Private IP 대역(`10.30.0.0/20`)을 Cloud Router 커스텀 광고로 AWS에 전달해야 한다. (Private Service Access 피어링 대역은 기본 광고되지 않음 → 커스텀 경로 광고 + 피어링 export 설정 필요)
 - 반대로 Cloud SQL 이 RDS(Private-Data `10.10.128.0/22` 대역)에 접속하므로, VPN 으로 받은 AWS 경로가 PSA 피어링을 통해 Cloud SQL 쪽에 보여야 한다 (피어링 custom route export). 구독자가 원천에 접속하는 방향이다 (ADR-0020).
 
@@ -63,7 +67,8 @@ AWS Customer GW x2 ──(Tunnel 3, 4)┘
 | Subnet `point-dr-subnet` | 10.20.0.0/20 (+ secondary `point-dr-pods`/`point-dr-services`) | 상시 (비용 없음) |
 | Private Service Access | 10.30.0.0/20 | 상시 |
 | Cloud SQL `point-dr-pg` | PSA 대역 안 사설 IP (공인 IP 없음) | 상시 (논리 복제 구독자, #174) |
-| HA VPN + Cloud Router `point-dr-router` | - | 상시 |
+| Cloud Router `point-dr-router` | ASN 64514 | 상시 |
+| HA VPN 게이트웨이·터널 4개 | `envs/shared-vpn` 에서 생성 (#265) | 상시 (복제 경로) |
 | Global Static IP `dr-ingress-ip` | - | 상시 (DNS 사전 등록용) |
 | Cloud NAT | - | 장애 시 생성 |
 | GKE 컨트롤 플레인 (private, `master_ipv4_cidr`) | 10.20.16.0/28 | 장애 시 생성 (서브넷·보조 대역과 겹치지 않는 곳, #173) |
