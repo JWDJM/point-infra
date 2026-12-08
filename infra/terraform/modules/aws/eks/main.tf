@@ -51,9 +51,10 @@ module "eks" {
     kube-proxy = { addon_version = var.addon_versions["kube-proxy"] }
     # before_compute: 노드 그룹보다 먼저 설치 → 첫 노드부터 Prefix Delegation·Pod Identity 적용
     vpc-cni = {
-      addon_version        = var.addon_versions["vpc-cni"]
-      before_compute       = true
-      configuration_values = jsonencode({ env = { ENABLE_PREFIX_DELEGATION = "true" } })
+      addon_version  = var.addon_versions["vpc-cni"]
+      before_compute = true
+      # enableNetworkPolicy: 노드 에이전트가 K8s NetworkPolicy 를 집행한다 (#254). 켜도 NetworkPolicy 가 없으면 동작은 그대로
+      configuration_values = jsonencode({ enableNetworkPolicy = "true", env = { ENABLE_PREFIX_DELEGATION = "true" } })
     }
     eks-pod-identity-agent = { before_compute = true, addon_version = var.addon_versions["eks-pod-identity-agent"] }
     metrics-server = { # HPA(point-query)·KEDA CPU 트리거, kubectl top
