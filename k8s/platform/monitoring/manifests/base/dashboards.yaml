@@ -317,7 +317,8 @@ data:
                     "PointServiceErrorRateHigh": { "text": "5xx 비율 1% 초과 (2분 기준, 1분 지속)", "index": 2 },
                     "PointServiceLatencyHigh": { "text": "p95 응답 300ms 초과 (2분 기준, 2분 지속) — point-query·user-service", "index": 3 },
                     "PointEventLatencyHigh": { "text": "event-service p95 응답 500ms 초과 (2분 기준, 1분 지속)", "index": 4 },
-                    "PointRewardPendingHigh": { "text": "보상 Stream 미처리 10만 건 초과 (2분) — point-command·KEDA 확인", "index": 5 },
+                    "PointRewardBacklogNotDraining": { "text": "보상 지급 대기 1천 건 초과 + 2분 동안 줄지 않음 (2분 지속) — point-command·KEDA·DB 확인", "index": 5 },
+                    "PointRewardBacklogHigh": { "text": "보상 지급 대기 1만 건 초과 (2분) — point-command·KEDA 확인", "index": 22 },
                     "PointPodPendingLong": { "text": "파드가 2분 넘게 Pending — 노드 자리·Spot 용량·서브넷 IP 확인", "index": 6 },
                     "PointContainerOOMKilled": { "text": "컨테이너가 메모리 limit 초과로 재시작 (OOMKilled, 즉시)", "index": 7 },
                     "PointRewardDlqNotEmpty": { "text": "보상 DLQ 에 실패 건 있음 — 원인 분석 후 재처리", "index": 8 },
@@ -501,7 +502,7 @@ data:
         { "id": 105, "type": "row", "title": "⑤ 보상 지급", "collapsed": false, "panels": [], "gridPos": { "h": 1, "w": 24, "x": 0, "y": 31 } },
         {
           "id": 6, "type": "stat", "title": "보상 지급 대기",
-          "description": "아직 원장에 반영되지 않은 보상. 대기 = Stream 에 쌓였지만 point-command 가 아직 꺼내지 않은 건수(lag), 처리 중 = 꺼냈지만 완료 표시를 못 한 건수(pending). 둘의 합이 밀린 전체. 1천 주황 · 1만 빨강 (부하 테스트 뒤 조정, #339)",
+          "description": "아직 원장에 반영되지 않은 보상. 대기 = Stream 에 쌓였지만 point-command 가 아직 꺼내지 않은 건수(lag), 처리 중 = 꺼냈지만 완료 표시를 못 한 건수(pending). 둘의 합이 밀린 전체. 1천 주황 · 1만 빨강 — 알람 PointRewardBacklogNotDraining · PointRewardBacklogHigh 와 같은 기준 (부하 테스트 뒤 조정, #342)",
           "gridPos": { "h": 4, "w": 12, "x": 0, "y": 32 },
           "datasource": { "type": "prometheus", "uid": "prometheus" },
           "fieldConfig": { "defaults": { "unit": "short", "decimals": 0,
