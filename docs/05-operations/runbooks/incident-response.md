@@ -49,3 +49,36 @@ aws backup list-recovery-points-by-backup-vault --backup-vault-name point-prod-b
 - 복원은 **항상 새 인스턴스**로 만든다 (기존 인스턴스를 덮어쓰지 않는다). 새 인스턴스는 Terraform 밖 리소스라 AGENTS §4.1 표에 없는 작업(④)이다 — 장애 대응으로 복원할 때는 incident 이슈에 사전 기록 후 진행하고, 정기 복원 테스트 절차는 별도로 정한다 (#236)
 - 포인트 원장은 append-only 다 — 복원 인스턴스에서 필요한 행만 확인·비교하고, 운영 DB 에 직접 덮어쓰지 않는다 (AGENTS §4)
 
+
+## 네트워크 흐름 조회 — VPC Flow Logs (#252)
+
+| 환경 | 로그 그룹 | 보존 |
+|---|---|---|
+| dev | `/aws/vpc/point-dev/flow-logs` | 14일 |
+| prod | `/aws/vpc/point-prod/flow-logs` | 30일 |
+
+ACCEPT·REJECT 모두 기록한다. 필드는 기본 + `pkt-srcaddr`·`pkt-dstaddr`(NAT 뒤 실제 파드 IP) + `flow-direction`. 집계 간격 10분이라 시각은 ±10분 오차가 있다.
+
+CloudWatch Logs Insights 에서 위 로그 그룹을 선택하고 실행한다 (읽기).
+
+```
+# 외부로 나간 상위 목적지 (파드 IP 기준, 최근 1시간 범위로 조회)
+fields @message
+| parse @message "* * * * * * * * * * * * * * * * *" as version, account, eni, srcaddr, dstaddr, srcport, dstport, protocol, packets, bytes, start, end, action, status, pkt_src, pkt_dst, direction
+| filter action = "ACCEPT" and direction = "egress" and not isIpv4InSubnet(pkt_dst, "10.0.0.0/8")
+| stats sum(bytes) as total_bytes by pkt_src, pkt_dst
+| sort total_bytes desc
+| limit 20
+```
+
+```
+# 거부된 연결 (#254 NetworkPolicy 적용 전후 비교용)
+... (parse 동일)
+| filter action = "REJECT"
+| stats count(*) as n by pkt_src, pkt_dst, dstport
+| sort n desc
+| limit 20
+```
+
+- 위 쿼리는 처음 쓸 때 실제 로그로 한 번 확인한다 (필드 순서는 `log_format` 과 같아야 한다 — `modules/aws/vpc/flow_logs.tf`)
+- NAT Gateway 를 지난 트래픽은 NAT ENI 의 `srcaddr` 가 NAT IP 로 보인다. 어느 파드가 보냈는지는 `pkt-srcaddr` 로 본다

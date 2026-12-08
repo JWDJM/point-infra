@@ -13,7 +13,9 @@ module "vpc" {
 
   single_nat_gateway = false # AZ별 NAT
   enable_vpn_gateway = true  # GCP DR HA VPN을 받을 VGW 생성 + App, Data 라우트 전파
-  tags               = local.tags
+
+  flow_log_retention_days = 30 # VPC Flow Logs (#252)
+  tags                    = local.tags
 }
 
 # 팀 공용 Terraform 작업 서버 (#232) — 30-cluster plan·apply 를 SSM 으로 접속해 이 서버에서 한다
