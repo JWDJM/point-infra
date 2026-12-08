@@ -30,12 +30,18 @@ patches:
       - { op: replace, path: /spec/minReplicaCount, value: 1 }
       - { op: replace, path: /spec/maxReplicaCount, value: 2 }
       - { op: replace, path: /spec/triggers/0/metadata/desiredReplicas, value: "1" }
+  # point-command: 최소 1, 수요일 cron 사전 확장 없음, CPU 반응형 상한 2 (#270)
+  - target: { kind: ScaledObject, name: point-command }
+    patch: |-
+      - { op: replace, path: /spec/minReplicaCount, value: 1 }
+      - { op: replace, path: /spec/maxReplicaCount, value: 2 }
+      - { op: replace, path: /spec/triggers/0/metadata/desiredReplicas, value: "1" }
   - target: { kind: HorizontalPodAutoscaler, name: point-query }
     patch: |-
       - { op: replace, path: /spec/minReplicas, value: 1 }
       - { op: replace, path: /spec/maxReplicas, value: 2 }
-  # 레플리카 1 (point-query 는 HPA 가, event-service 는 KEDA 가 관리)
-  - target: { kind: Deployment, name: "user-service|point-command|web" }
+  # 레플리카 1 (point-query 는 HPA 가, event-service·point-command 는 KEDA 가 관리)
+  - target: { kind: Deployment, name: "user-service|web" }
     patch: |-
       - { op: replace, path: /spec/replicas, value: 1 }
   # PDB: 레플리카 1 에 minAvailable 1 이면 노드 drain·Karpenter 통합이 막힌다 → maxUnavailable 1 (PDB 는 유지)

@@ -1,0 +1,32 @@
+# KEDA: 예약형(Cron) 사전 확장 + 반응형(CPU) — 보상 Stream consumer 확장 (#270, ADR-0002·0019)
+# redis-streams 트리거는 쓰지 않는다: 보상 Stream 이름이 이벤트·날짜마다 바뀌어(event:{id}:rewards, attendance:{yyyyMMdd}:rewards)
+#   고정 이름 1개만 보는 트리거로는 적체를 셀 수 없다. 적체 기준 확장은 부하 테스트(#17)에서 지연이 보이면 후속 이슈로
+# 상한(max)은 DB 커넥션으로 정한다 — 파드마다 Hikari 기본 풀 10개
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: point-command
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"   # 대상 Deployment(wave 1)와 같이 (#103)
+spec:
+  scaleTargetRef:
+    name: point-command
+  minReplicaCount: 2   # PDB minAvailable 1 + 롤링 업데이트 중에도 consumer 1개 이상
+  maxReplicaCount: 10  # 10 × 풀 10 = 커넥션 최대 100
+  advanced:
+    horizontalPodAutoscalerConfig:
+      behavior:
+        scaleUp:   { stabilizationWindowSeconds: 0 }
+        scaleDown: { stabilizationWindowSeconds: 300 }
+  triggers:
+    # event-service 와 같은 이벤트 창 (수요일 09:55 ~ 10:30) — 당첨 보상이 Stream 에 몰리는 구간
+    - type: cron
+      metadata:
+        timezone: Asia/Seoul
+        start: "55 9 * * 3"
+        end: "30 10 * * 3"
+        desiredReplicas: "4"
+    - type: cpu
+      metricType: Utilization
+      metadata:
+        value: "70"
