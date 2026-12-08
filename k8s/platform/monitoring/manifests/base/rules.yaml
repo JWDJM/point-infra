@@ -33,6 +33,7 @@ spec:
             sum by (job) (rate(http_server_requests_seconds_count{namespace="point", uri!~"/actuator.*"}[5m]))
 
     # ---------- 2. 알람 ----------
+    # 알람을 추가·이름 변경하면 메인 대시보드 "발생 중 알람" 표의 설명 매핑도 고친다 (dashboards.yaml dashboard-point-main, #316)
     - name: point.alerts
       rules:
         - alert: PointServiceUnavailable

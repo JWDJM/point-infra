@@ -258,17 +258,17 @@ data:
         },
         {
           "id": 2, "type": "stat", "title": "발생 중 알람",
-          "description": "Prometheus 가 계산한 firing 알람 수 (Alertmanager 없이 dev 에서도 나온다). Watchdog·InfoInhibitor 는 항상 울리는 기본 알람이라 뺀다. 목록: Alerting > Alert rules",
+          "description": "지금 울리는 알람 수 — 이름·대상은 바로 아래 \"발생 중 알람\" 표. P1 긴급: 서비스 다운·5xx 1% 초과 → 즉시 대응. P2 주의: 응답 지연(p95)·보상 적체·Pending 파드 → 확인 필요. P3 참고: 보상 DLQ 유입 → 원인 분석 후 재처리. Prometheus 가 계산하므로 Alertmanager 없는 dev 에서도 나온다. 항상 울리는 기본 알람(Watchdog·InfoInhibitor)은 뺀다",
           "gridPos": { "h": 5, "w": 3, "x": 6, "y": 1 },
           "datasource": { "type": "prometheus", "uid": "prometheus" },
           "fieldConfig": { "defaults": { "unit": "short", "decimals": 0,
             "thresholds": { "mode": "absolute", "steps": [ { "color": "green", "value": null }, { "color": "orange", "value": 1 } ] } },
-            "overrides": [ { "matcher": { "id": "byName", "options": "P1 critical" },
+            "overrides": [ { "matcher": { "id": "byName", "options": "P1 긴급" },
               "properties": [ { "id": "thresholds", "value": { "mode": "absolute", "steps": [ { "color": "green", "value": null }, { "color": "red", "value": 1 } ] } } ] } ] },
           "options": { "reduceOptions": { "calcs": ["lastNotNull"] }, "textMode": "value_and_name", "colorMode": "background", "graphMode": "none", "orientation": "horizontal" },
           "targets": [
-            { "refId": "A", "legendFormat": "P1 critical", "expr": "count(ALERTS{alertstate=\"firing\", severity=\"critical\"}) or vector(0)" },
-            { "refId": "B", "legendFormat": "P2·P3", "expr": "count(ALERTS{alertstate=\"firing\", severity=~\"warning|info\", alertname!~\"Watchdog|InfoInhibitor\"}) or vector(0)" }
+            { "refId": "A", "legendFormat": "P1 긴급", "expr": "count(ALERTS{alertstate=\"firing\", severity=\"critical\"}) or vector(0)" },
+            { "refId": "B", "legendFormat": "P2·P3 주의", "expr": "count(ALERTS{alertstate=\"firing\", severity=~\"warning|info\", alertname!~\"Watchdog|InfoInhibitor\"}) or vector(0)" }
           ]
         },
         {
@@ -328,10 +328,62 @@ data:
           ]
         },
 
-        { "id": 101, "type": "row", "title": "② 언제부터 · 어느 서비스", "collapsed": false, "panels": [], "gridPos": { "h": 1, "w": 24, "x": 0, "y": 6 } },
+        {
+          "id": 18, "type": "table", "title": "발생 중 알람 — 무엇이 · 어디서 · 언제부터",
+          "description": "지금 울리는 알람 목록 (ALERTS 지표). 등급: P1 긴급(즉시 대응) · P2 주의(확인 필요) · P3 참고. 설명은 우리 알람(rules.yaml)과 자주 울리는 기본 알람만 한글, 나머지는 Alerting > Alert rules 에서. 시작 칸은 조건이 처음 맞은 시각 (for 가 없는 알람은 -)",
+          "gridPos": { "h": 5, "w": 24, "x": 0, "y": 6 },
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "fieldConfig": {
+            "defaults": { "noValue": "발생 중 알람 없음", "custom": { "align": "left", "cellOptions": { "type": "auto" } } },
+            "overrides": [
+              { "matcher": { "id": "byName", "options": "등급" },
+                "properties": [ { "id": "custom.width", "value": 90 }, { "id": "custom.cellOptions", "value": { "type": "color-background", "mode": "basic" } },
+                  { "id": "mappings", "value": [ { "type": "value", "options": {
+                    "critical": { "text": "P1 긴급", "color": "red", "index": 0 },
+                    "warning": { "text": "P2 주의", "color": "orange", "index": 1 },
+                    "info": { "text": "P3 참고", "color": "#808080", "index": 2 } } } ] } ] },
+              { "matcher": { "id": "byName", "options": "알람" }, "properties": [ { "id": "custom.width", "value": 260 } ] },
+              { "matcher": { "id": "byName", "options": "설명" },
+                "properties": [ { "id": "mappings", "value": [
+                  { "type": "value", "options": {
+                    "PointServiceUnavailable": { "text": "서비스 다운 — UP 파드 0개 또는 수집 대상 없음 (2분)", "index": 0 },
+                    "PointServiceErrorRateHigh": { "text": "5xx 비율 1% 초과 (5분)", "index": 1 },
+                    "PointServiceLatencyHigh": { "text": "p95 응답 300ms 초과 (5분) — point-query·user-service", "index": 2 },
+                    "PointEventLatencyHigh": { "text": "event-service p95 응답 500ms 초과 (5분)", "index": 3 },
+                    "PointRewardPendingHigh": { "text": "보상 Stream 미처리 10만 건 초과 (5분) — point-command·KEDA 확인", "index": 4 },
+                    "PointPodPendingLong": { "text": "파드가 2분 넘게 Pending — 노드 자리·Spot 용량·서브넷 IP 확인", "index": 5 },
+                    "PointRewardDlqNotEmpty": { "text": "보상 DLQ 에 실패 건 있음 — 원인 분석 후 재처리", "index": 6 },
+                    "KubePodCrashLooping": { "text": "(기본) 컨테이너가 계속 재시작 — 로그 확인", "index": 7 },
+                    "KubePodNotReady": { "text": "(기본) 파드가 15분 넘게 Ready 아님", "index": 8 },
+                    "KubeDeploymentReplicasMismatch": { "text": "(기본) Deployment 레플리카가 목표만큼 안 뜸", "index": 9 },
+                    "KubeHpaMaxedOut": { "text": "(기본) HPA 가 최대 레플리카에 붙어 있음 — 더 못 늘어남", "index": 10 },
+                    "KubeContainerWaiting": { "text": "(기본) 컨테이너가 1시간 넘게 Waiting (이미지·설정 문제)", "index": 11 },
+                    "KubeJobFailed": { "text": "(기본) Job 실패", "index": 12 },
+                    "CPUThrottlingHigh": { "text": "(기본) CPU limit 에 걸려 25% 넘게 멈춤", "index": 13 },
+                    "KubeCPUOvercommit": { "text": "(기본) 노드 1대가 빠지면 CPU requests 를 다 못 받음", "index": 14 },
+                    "KubeMemoryOvercommit": { "text": "(기본) 노드 1대가 빠지면 메모리 requests 를 다 못 받음", "index": 15 },
+                    "TargetDown": { "text": "(기본) 지표 수집 대상이 응답 없음", "index": 16 },
+                    "NodeFilesystemSpaceFillingUp": { "text": "(기본) 노드 디스크가 곧 가득 참", "index": 17 },
+                    "PrometheusNotConnectedToAlertmanagers": { "text": "(기본) Prometheus 가 Alertmanager 를 못 찾음 — dev 는 Alertmanager 가 없어 항상 울림", "index": 18 } } },
+                  { "type": "regex", "options": { "pattern": ".*", "result": { "text": "(기본 알람) Alerting > Alert rules 에서 설명 확인", "index": 19 } } } ] } ] },
+              { "matcher": { "id": "byName", "options": "시작" },
+                "properties": [ { "id": "unit", "value": "dateTimeFromNow" }, { "id": "custom.width", "value": 120 },
+                  { "id": "mappings", "value": [ { "type": "value", "options": { "0": { "text": "-", "index": 0 } } } ] } ] }
+            ]
+          },
+          "options": { "showHeader": true, "cellHeight": "sm", "footer": { "show": false }, "sortBy": [ { "displayName": "등급", "desc": false } ] },
+          "transformations": [ { "id": "organize", "options": {
+            "includeByName": { "severity": true, "alertname": true, "desc": true, "namespace": true, "job": true, "pod": true, "Value": true },
+            "indexByName": { "severity": 0, "alertname": 1, "desc": 2, "namespace": 3, "job": 4, "pod": 5, "Value": 6 },
+            "renameByName": { "severity": "등급", "alertname": "알람", "desc": "설명", "namespace": "네임스페이스", "job": "서비스", "pod": "파드", "Value": "시작" } } } ],
+          "targets": [ { "refId": "A", "instant": true, "format": "table",
+            "expr": "label_replace((label_replace(ALERTS_FOR_STATE{alertname!~\"Watchdog|InfoInhibitor\"}, \"alertstate\", \"firing\", \"alertname\", \".*\") * 1000 and ALERTS{alertstate=\"firing\"}) or (ALERTS{alertstate=\"firing\", alertname!~\"Watchdog|InfoInhibitor\"} * 0), \"desc\", \"$1\", \"alertname\", \"(.*)\")" } ]
+        },
+
+        { "id": 101, "type": "row", "title": "② 언제부터 · 어느 서비스", "collapsed": false, "panels": [], "gridPos": { "h": 1, "w": 24, "x": 0, "y": 11 } },
         {
           "id": 8, "type": "timeseries", "title": "서비스별 요청 (초당)",
-          "gridPos": { "h": 7, "w": 8, "x": 0, "y": 7 },
+          "gridPos": { "h": 7, "w": 8, "x": 0, "y": 12 },
           "datasource": { "type": "prometheus", "uid": "prometheus" },
           "fieldConfig": { "defaults": { "unit": "reqps", "min": 0 }, "overrides": [] },
           "options": { "legend": { "displayMode": "list", "placement": "bottom" }, "tooltip": { "mode": "multi", "sort": "desc" } },
@@ -340,7 +392,7 @@ data:
         },
         {
           "id": 9, "type": "timeseries", "title": "서비스별 5xx 비율 (5분, 빨간 선 = 알람 1%)",
-          "gridPos": { "h": 7, "w": 8, "x": 8, "y": 7 },
+          "gridPos": { "h": 7, "w": 8, "x": 8, "y": 12 },
           "datasource": { "type": "prometheus", "uid": "prometheus" },
           "fieldConfig": { "defaults": { "unit": "percentunit", "min": 0,
             "thresholds": { "mode": "absolute", "steps": [ { "color": "transparent", "value": null }, { "color": "red", "value": 0.01 } ] },
@@ -351,7 +403,7 @@ data:
         {
           "id": 10, "type": "timeseries", "title": "서비스별 p95 · p99 응답시간 (주황 300ms · 빨강 500ms)",
           "description": "실선 p95(SLO·알람 기준, 기록 규칙), 점선 p99(가장 느린 1% — 부하 때 꼬리 지연 확인용)",
-          "gridPos": { "h": 7, "w": 8, "x": 16, "y": 7 },
+          "gridPos": { "h": 7, "w": 8, "x": 16, "y": 12 },
           "datasource": { "type": "prometheus", "uid": "prometheus" },
           "fieldConfig": { "defaults": { "unit": "s", "min": 0,
             "thresholds": { "mode": "absolute", "steps": [ { "color": "transparent", "value": null }, { "color": "orange", "value": 0.3 }, { "color": "red", "value": 0.5 } ] },
@@ -366,11 +418,11 @@ data:
           ]
         },
 
-        { "id": 102, "type": "row", "title": "③ 자원이 버티나 (포화도)", "collapsed": false, "panels": [], "gridPos": { "h": 1, "w": 24, "x": 0, "y": 14 } },
+        { "id": 102, "type": "row", "title": "③ 자원이 버티나 (포화도)", "collapsed": false, "panels": [], "gridPos": { "h": 1, "w": 24, "x": 0, "y": 19 } },
         {
           "id": 11, "type": "bargauge", "title": "확장 여유 (현재 / 최대 레플리카)",
           "description": "HPA·KEDA 가 있는 서비스만 (point-query, event-service). 100% 면 더 늘어날 수 없다 — 80% 주황",
-          "gridPos": { "h": 7, "w": 4, "x": 0, "y": 15 },
+          "gridPos": { "h": 7, "w": 4, "x": 0, "y": 20 },
           "datasource": { "type": "prometheus", "uid": "prometheus" },
           "fieldConfig": { "defaults": { "unit": "percentunit", "min": 0, "max": 1,
             "thresholds": { "mode": "absolute", "steps": [ { "color": "green", "value": null }, { "color": "orange", "value": 0.8 }, { "color": "red", "value": 1 } ] } }, "overrides": [] },
@@ -381,7 +433,7 @@ data:
         {
           "id": 12, "type": "timeseries", "title": "파드 CPU (requests 대비)",
           "description": "서비스별 CPU 사용량 ÷ CPU requests 합. HPA 기준(point-query 70%, event-service 60%)과 같은 눈금",
-          "gridPos": { "h": 7, "w": 4, "x": 4, "y": 15 },
+          "gridPos": { "h": 7, "w": 4, "x": 4, "y": 20 },
           "datasource": { "type": "prometheus", "uid": "prometheus" },
           "fieldConfig": { "defaults": { "unit": "percentunit", "min": 0 }, "overrides": [] },
           "options": { "legend": { "displayMode": "list", "placement": "bottom" }, "tooltip": { "mode": "multi", "sort": "desc" } },
@@ -391,7 +443,7 @@ data:
         {
           "id": 13, "type": "timeseries", "title": "노드 수 · Pending 파드",
           "description": "노드 풀별 노드 수와 클러스터 전체 Pending 파드 수(빨강). Pending 이 오래가면 Spot 용량·서브넷 IP 부족 의심",
-          "gridPos": { "h": 7, "w": 4, "x": 8, "y": 15 },
+          "gridPos": { "h": 7, "w": 4, "x": 8, "y": 20 },
           "datasource": { "type": "prometheus", "uid": "prometheus" },
           "fieldConfig": { "defaults": { "unit": "short", "decimals": 0, "min": 0 },
             "overrides": [ { "matcher": { "id": "byName", "options": "Pending 파드" },
@@ -406,7 +458,7 @@ data:
         {
           "id": 14, "type": "timeseries", "title": "DB 커넥션 풀 (Hikari)",
           "description": "사용 중 커넥션과 대기(빨강). 대기가 0 보다 크면 풀이 모자라다 → RDS 보다 먼저 보이는 DB 병목. event-service 는 DB 없음",
-          "gridPos": { "h": 7, "w": 4, "x": 12, "y": 15 },
+          "gridPos": { "h": 7, "w": 4, "x": 12, "y": 20 },
           "datasource": { "type": "prometheus", "uid": "prometheus" },
           "fieldConfig": { "defaults": { "unit": "short", "decimals": 0, "min": 0 },
             "overrides": [ { "matcher": { "id": "byRegexp", "options": ".*대기$" },
@@ -420,7 +472,7 @@ data:
         {
           "id": 15, "type": "timeseries", "title": "Redis(Valkey) 메모리",
           "description": "가득 차면 이벤트 판정과 보상 기록이 모두 멈춘다. 최대치 선은 exporter 가 maxmemory 를 읽을 수 있을 때만 나온다 (ElastiCache 는 CONFIG 제한)",
-          "gridPos": { "h": 7, "w": 4, "x": 16, "y": 15 },
+          "gridPos": { "h": 7, "w": 4, "x": 16, "y": 20 },
           "datasource": { "type": "prometheus", "uid": "prometheus" },
           "fieldConfig": { "defaults": { "unit": "bytes", "min": 0 },
             "overrides": [ { "matcher": { "id": "byName", "options": "최대" },
@@ -434,7 +486,7 @@ data:
         {
           "id": 16, "type": "timeseries", "title": "RDS CPU (CloudWatch, 몇 분 늦음)",
           "description": "위쪽 RDS 변수로 DB 선택. 실시간 DB 병목은 옆의 Hikari 대기로 본다",
-          "gridPos": { "h": 7, "w": 4, "x": 20, "y": 15 },
+          "gridPos": { "h": 7, "w": 4, "x": 20, "y": 20 },
           "datasource": { "type": "cloudwatch", "uid": "cloudwatch" },
           "fieldConfig": { "defaults": { "unit": "percent", "min": 0, "max": 100,
             "thresholds": { "mode": "absolute", "steps": [ { "color": "transparent", "value": null }, { "color": "red", "value": 80 } ] },
@@ -446,11 +498,11 @@ data:
             "label": "${PROP('Dim.DBInstanceIdentifier')}" } ]
         },
 
-        { "id": 103, "type": "row", "title": "④ 오류 로그 (Loki, 1분당 건수)", "collapsed": false, "panels": [], "gridPos": { "h": 1, "w": 24, "x": 0, "y": 22 } },
+        { "id": 103, "type": "row", "title": "④ 오류 로그 (Loki, 1분당 건수)", "collapsed": false, "panels": [], "gridPos": { "h": 1, "w": 24, "x": 0, "y": 27 } },
         {
           "id": 17, "type": "timeseries", "title": "핵심 오류 로그 건수 — 원문은 Explore 에서",
           "description": "로그 본문 문자열 검색이라 JSON 로그가 아니어도 동작한다. Connection is not available = DB 커넥션 풀 고갈(HikariCP), 나머지 3개 = point-command 보상 처리(RewardStreamConsumer)",
-          "gridPos": { "h": 6, "w": 24, "x": 0, "y": 23 },
+          "gridPos": { "h": 6, "w": 24, "x": 0, "y": 28 },
           "datasource": { "type": "loki", "uid": "loki" },
           "fieldConfig": { "defaults": { "unit": "short", "decimals": 0, "min": 0, "custom": { "drawStyle": "bars", "fillOpacity": 70, "stacking": { "mode": "normal" } } }, "overrides": [] },
           "options": { "legend": { "displayMode": "table", "placement": "right", "calcs": ["sum"] }, "tooltip": { "mode": "multi", "sort": "desc" } },
