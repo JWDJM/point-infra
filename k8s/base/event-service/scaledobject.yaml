@@ -6,7 +6,7 @@ metadata:
 spec:
   scaleTargetRef:
     name: event-service
-  minReplicaCount: 1
+  minReplicaCount: 2   # 이벤트 시간 외에도 2개 — 파드·Spot 노드 1개 장애로 이벤트 API 가 끊기지 않게, Deployment 의 zone topologySpread 로 AZ 분산 (#271)
   maxReplicaCount: 100
   advanced:
     horizontalPodAutoscalerConfig:
