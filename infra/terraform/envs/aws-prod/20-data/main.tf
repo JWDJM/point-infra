@@ -28,8 +28,13 @@ module "redis" {
   num_cache_clusters      = 2
   multi_az                = true
   snapshot_retention_days = 1
-  apply_immediately       = false
-  tags                    = local.tags
+  # TLS 전환(#197) 동안만 true — 유지 관리 기간을 기다리지 않고 지켜보는 시간에 적용한다. required 확인 후 false 로 되돌린다
+  apply_immediately = true
+  tags              = local.tags
+
+  # TLS 전환 1단계 (#197): 평문·TLS 둘 다 받는다. 앱이 TLS 로 옮긴 뒤 "required"
+  transit_encryption_enabled = true
+  transit_encryption_mode    = "preferred"
 }
 
 # 키 구성은 k8s/platform/external-secrets/README.md
