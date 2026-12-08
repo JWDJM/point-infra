@@ -67,12 +67,16 @@ kubectl -n monitoring port-forward ds/alloy 12345:12345
 
 | 줄 | 패널 |
 |---|---|
-| ① 상태 타일 | 서비스 상태(UP 파드 수), 발생 중 알람(P1 / P2·P3), 전체 요청, 5xx 비율, p95 응답시간, 보상 pending·DLQ, 재시작(1h)·OOM |
+| ① 상태 타일 | 서비스 상태(UP 파드 수), 발생 중 알람(P1 긴급 / P2·P3 주의), 전체 요청, 5xx 비율, p95 응답시간, 보상 pending·DLQ, 재시작(1h)·OOM |
+| ① 알람 목록 | 발생 중 알람 표 — 등급 · 알람 · 설명 · 네임스페이스 · 서비스 · 파드 · 시작 (#316) |
 | ② 추세 | 서비스별 요청·5xx 비율·p95·p99 응답시간 |
 | ③ 포화도 | 확장 여유(HPA 현재/최대), 파드 CPU(requests 대비), 노드 수·Pending 파드, Hikari 커넥션 풀, Redis 메모리, RDS CPU |
 | ④ 오류 로그 | `Connection is not available`, `reward apply failed`, `reward stream read failed`, `moved to DLQ` 1분당 건수 (Loki 문자열 검색) |
 
-- **발생 중 알람** 은 Prometheus 의 `ALERTS` 지표라 Alertmanager 가 없는 dev 에서도 나온다. 목록은 Alerting → Alert rules.
+- **발생 중 알람** 은 Prometheus 의 `ALERTS` 지표라 Alertmanager 가 없는 dev 에서도 나온다. 타일은 개수, 바로 아래 표는 이름·대상·시작 시각
+  - 등급은 알람 규칙의 `severity` 라벨: critical = **P1 긴급**(서비스 다운·5xx 1% 초과, 즉시 대응), warning = **P2 주의**(응답 지연·보상 적체·Pending), info = **P3 참고**(DLQ 유입)
+  - 표의 설명 칸은 `rules.yaml` 알람 7개와 자주 울리는 차트 기본 알람만 한글이다 (패널의 값 매핑). **알람을 추가·이름 변경하면 매핑도 같이 고친다.** 나머지는 Alerting → Alert rules 에서 본다
+  - 시작 칸은 `ALERTS_FOR_STATE`(조건이 처음 맞은 시각). `for` 가 없는 알람은 `-`
 - **응답시간** 은 p95(기록 규칙 `job:http_server_requests:p95_5m`, 지연 알람과 같은 값). 추세 패널에는 p99 를 점선으로 함께 그린다. 히스토그램이 든 앱 이미지(point-backend#63) 이전 시간대는 비어 있다.
 - **확장 여유** 는 HPA·KEDA 가 있는 point-query·event-service 만 나온다.
 - **Redis 최대치 선** 은 exporter 가 `maxmemory` 를 읽을 수 있을 때만 그려진다 (ElastiCache 는 `CONFIG` 명령 제한).
