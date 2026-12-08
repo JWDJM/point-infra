@@ -1,0 +1,3 @@
+gcp_project_id   = "CHANGE_ME"
+state_bucket     = "point-platform-tfstate-CHANGE_ME"
+gcp_state_bucket = "point-platform-tfstate-dr-CHANGE_ME"

@@ -50,10 +50,12 @@ infra/terraform/
 | `aws-dev/*`, `aws-prod/*`, `global/aws/{ecr,github-oidc,dns,waf}` | S3 (`use_lockfile = true`, Terraform 1.10+ 네이티브 락), key `aws/<env>/<계층>/terraform.tfstate` (global 은 `aws/global/<root>/terraform.tfstate`) | 표준. 환경 × 계층마다 state 분리 (ADR-0023) |
 | `gcp-dr-standby` | GCS | AWS 장애와 무관하게 접근 |
 | `gcp-dr-compute` | GCS | **DR 실행 시 AWS 접근 불가 상황에서 apply 해야 함** |
+| `shared-vpn` | S3, key `shared/vpn/terraform.tfstate` | AWS·GCP 양쪽 리소스. AWS 가 살아 있을 때만 의미가 있는 복제 경로 (#265) |
 
 - 환경 간 값 참조는 `terraform_remote_state` 대신 **명시적 변수/출력 파일**로 전달 → DR 시 AWS state 조회 실패로 막히는 상황 방지.
   - 예: `gcp-dr-compute`는 `gcp-dr-standby`(GCS)의 출력만 참조한다.
 - **예외: 같은 AWS 환경 안의 계층 사이**(`20-data` → `10-network`, `30-cluster` → `10-network`·`20-data`)는 `terraform_remote_state` 를 쓴다 (ADR-0023). 다른 환경(dev ↔ prod)이나 GCP 는 읽지 않는다.
+- **예외: `shared-vpn`** 은 `aws-prod/10-network`(S3, `vgw_id`)와 `gcp-dr-standby`(GCS, `network_name`·`router_name`)를 `terraform_remote_state` 로 읽는다. 읽는 방향은 shared-vpn → 양쪽 한 방향뿐이고, standby·compute 는 shared-vpn 을 참조하지 않는다 (ADR-0010).
 
 ### AWS 계층 (ADR-0023)
 
@@ -112,7 +114,7 @@ for l in 10-network 20-data 30-cluster; do (cd infra/terraform/envs/aws-dev/$l &
 #    30-cluster apply 가 ArgoCD 까지 설치한다 → root-aws-<env> 가 k8s/argocd/aws-<env> 를 sync (Karpenter → NodePool·LBC·ESO·KEDA)
 #    앱 Application apps-aws-<env> 도 30-cluster 가 만든다 — overlay 의 ACCOUNT_ID 자리표시자를 aws_caller_identity 로 만든 ECR 주소로 덮어쓴다 (#100)
 #    destroy 는 역순 (30 → 20 → 10). 30 을 지우기 전에 클러스터 안의 Gateway(ALB)·NodePool(Karpenter 노드)을 먼저 지운다 — 절차는 아래 "30-cluster 재생성"
-# 4. DR Standby (VPN은 양쪽 출력 필요 → 변수로 AWS VPN 정보 전달)
+# 4. DR Standby (VPN 은 4-1 에서 따로 만든다)
 #    CI 인증 부트스트랩 (#147, AGENTS §4.1 ⑤(1)) — 관리자가 Cloud Shell 에서 1회. CI 자격 증명 리소스만 -target 으로 만든다
 #    terraform.tfvars: project_id, github_org_id, github_repository_ids(point-backend·point-frontend·point-infra), gcp_state_bucket
 cd infra/terraform/envs/gcp-dr-standby && terraform init -backend-config="bucket=<GCS state 버킷>"
@@ -127,6 +129,10 @@ terraform plan -out=tfplan \
 #    → 생성만·destroy 0 확인 후 apply, 결과를 #147 에 기록 → output gcp_tf_* 를 point-infra Variables 에 등록, GCP_TF_ENABLED=true
 #    나머지(예: app-secrets.tf)는 terraform-apply.yml 수동 실행(root envs/gcp-dr-standby)으로 CI 가 apply 한다
 #    CI apply SA 에는 projectIamAdmin 이 없다 → CI SA 의 프로젝트 역할(terraform-ci.tf)을 바꾸는 변경은 사람이 같은 절차로
+# 4-1. shared-vpn — aws-prod/10-network(VGW, #264)와 gcp-dr-standby(Cloud Router)가 apply 된 뒤 (#265)
+#    AWS·GCP provider 를 함께 쓴다. terraform.tfvars: gcp_project_id, state_bucket, gcp_state_bucket
+#    CI 인증(AWS OIDC + GCP WIF 를 한 잡에서) 방식은 #265 에서 논의 중
+#    destroy 해도 prod·standby 리소스에는 영향 없음 (복제만 끊긴다)
 # 5. DR Compute — 평시 실행하지 않음. DR 훈련 시 dr-failover 워크플로가 실행.
 ```
 
