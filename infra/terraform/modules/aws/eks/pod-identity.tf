@@ -2,6 +2,7 @@
 # Pod Identity: 컨트롤러 ServiceAccount = IAM 역할 (ArgoCD 가 설치하는 차트의 SA 이름과 같아야 한다)
 #   - kube-system/aws-load-balancer-controller : ALB·대상 그룹 (공식 정책, LBC v3.6.3)
 #   - external-secrets/external-secrets        : Secrets Manager 의 정해진 ARN 만 읽기
+#   - kube-system/ebs-csi-controller-sa        : EBS 볼륨 생성·연결 (AWS 관리형 정책, 애드온 pod_identity_association 으로 연결)
 # Karpenter 는 modules/aws/karpenter
 # ---------------------------------------------------------------
 data "aws_iam_policy_document" "pod_identity_trust" {
@@ -73,4 +74,18 @@ resource "aws_eks_pod_identity_association" "eso" {
   service_account = "external-secrets" # Helm 차트 기본 SA
   role_arn        = aws_iam_role.eso.arn
   tags            = var.tags
+}
+
+# --- EBS CSI 드라이버 (#269) ---
+# 연결(association)은 main.tf 의 aws-ebs-csi-driver 애드온 pod_identity_association 이 만든다 (별도 리소스를 두면 중복)
+# 볼륨 암호화는 StorageClass(encrypted, AWS 관리형 키 aws/ebs)로 — 관리형 키라 KMS 권한 추가가 필요 없다
+resource "aws_iam_role" "ebs_csi" {
+  name               = "${var.name}-ebs-csi"
+  assume_role_policy = data.aws_iam_policy_document.pod_identity_trust.json
+  tags               = var.tags
+}
+
+resource "aws_iam_role_policy_attachment" "ebs_csi" {
+  role       = aws_iam_role.ebs_csi.name
+  policy_arn = "arn:aws:iam::aws:policy/service-role/AmazonEBSCSIDriverPolicy"
 }

@@ -111,5 +111,6 @@ variable "addon_versions" {
     "kube-proxy"             = "v1.37.0-eksbuild.45"
     "eks-pod-identity-agent" = "v1.5.0-eksbuild.3"
     "metrics-server"         = "v0.9.1-eksbuild.2"
+    "aws-ebs-csi-driver"     = "v1.69.0-eksbuild.1" # #269
   }
 }
