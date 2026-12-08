@@ -3,6 +3,7 @@ apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
   - ../../base
+  - dashboard-env.yaml
 patches:
   - target: { kind: ExternalSecret, name: redis-exporter-addr }
     patch: |-
@@ -12,3 +13,13 @@ patches:
     patch: |-
       - { op: replace, path: /spec/data/0/remoteRef/key, value: point-dev/grafana }
       - { op: replace, path: /spec/data/1/remoteRef/key, value: point-dev/grafana }
+# 메인 대시보드 제목만 환경별로 바꾼다 (#339) — 대시보드 정의는 base 하나, uid 는 point-main 그대로
+#   대시보드 JSON 은 ConfigMap 안의 문자열이라 patch 로 한 항목만 바꿀 수 없다
+#   → JSON 을 큰따옴표(")로 자른 8번째 조각(index 7)이 title 값이다: { "uid": "point-main", "title": "<여기>"
+#   base 의 point-main.json 은 uid → title 순서로 시작해야 한다 (순서를 바꾸면 이 index 도 고친다)
+replacements:
+  - source: { kind: ConfigMap, name: dashboard-env, fieldPath: data.mainTitle }
+    targets:
+      - select: { kind: ConfigMap, name: dashboard-point-main }
+        fieldPaths: [ data.point-main\.json ]
+        options: { delimiter: '"', index: 7 }

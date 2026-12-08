@@ -1,0 +1,10 @@
+# 메인 대시보드 제목에 넣을 환경 이름 (#339). kustomization.yaml 의 replacements 가 읽는다
+# local-config: kustomize 가 값만 읽고 클러스터에는 만들지 않는다
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: dashboard-env
+  annotations:
+    config.kubernetes.io/local-config: "true"
+data:
+  mainTitle: Point / PROD Main
