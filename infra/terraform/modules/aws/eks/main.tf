@@ -54,7 +54,12 @@ module "eks" {
       addon_version  = var.addon_versions["vpc-cni"]
       before_compute = true
       # enableNetworkPolicy: 노드 에이전트가 K8s NetworkPolicy 를 집행한다 (#254). 켜도 NetworkPolicy 가 없으면 동작은 그대로
-      configuration_values = jsonencode({ enableNetworkPolicy = "true", env = { ENABLE_PREFIX_DELEGATION = "true" } })
+      # nodeAgent.enablePolicyEventLogs: 정책이 막은 연결을 노드 에이전트 로그에 남긴다 — 파드 쪽에서 막혀 VPC Flow Logs 에는 보이지 않는다
+      configuration_values = jsonencode({
+        enableNetworkPolicy = "true"
+        nodeAgent           = { enablePolicyEventLogs = "true" }
+        env                 = { ENABLE_PREFIX_DELEGATION = "true" }
+      })
     }
     eks-pod-identity-agent = { before_compute = true, addon_version = var.addon_versions["eks-pod-identity-agent"] }
     metrics-server = { # HPA(point-query)·KEDA CPU 트리거, kubectl top
