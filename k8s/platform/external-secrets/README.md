@@ -23,6 +23,7 @@
 
 - `DB_URL` = `jdbc:postgresql://<envs/aws-<env>/20-data output rds_endpoint>:5432/point?sslmode=require` (`rds.force_ssl=1`)
 - `REDIS_HOST` 는 ConfigMap 이 아니라 Secret 에 둔다 — ElastiCache 엔드포인트가 환경·재생성마다 달라 Git 에 쓰지 않는다
+- `REDIS_HOST` 값은 **TLS primary 엔드포인트 `master.<복제 그룹 ID>.<…>.cache.amazonaws.com`** (전송 암호화를 켠 뒤 AWS 가 알려 주는 이름). 앱은 `REDIS_SSL_ENABLED=true`(components/aws ConfigMap)로 TLS 접속하고 인증서 이름을 검사한다 — 예전 형식(`<id>.<…>.ng.0001.…`)은 쓰지 않는다 (#197)
 - `JWT_PRIVATE_KEY`(PKCS#8 PEM) / `JWT_PUBLIC_KEY`(X.509 PEM) 는 같은 키 쌍. 양쪽 클라우드에 **같은 값** — Failover 후에도 기존 토큰이 유효
 - `ADMIN_API_TOKEN`: 이벤트 생성 API(`POST /api/events/admin/{id}`)의 `X-Admin-Token`. 없으면 생성 API 가 항상 403 (기동은 된다)
 - 적용 순서: `scripts/db/app-roles.sql` 실행(계정) → 칸에 값 입력 → db-migration Job 이 권한(afterMigrate)을 건다 → 서비스 기동

@@ -12,11 +12,12 @@ configMapGenerator:
   - name: db-migration-config   # aws 프로필 = db/migration 만 적용 (데모 시드 제외)
     literals: [SPRING_PROFILES_ACTIVE=aws]
   - name: point-command-config   # REWARD_STREAM_ENABLED=true = 보상 Stream consumer 활성 (ADR-0019). REDIS_HOST·PORT 는 Secret point-command-db
-    literals: [SPRING_PROFILES_ACTIVE=aws, REWARD_STREAM_ENABLED=true, DR_MODE=false]
+    # REDIS_SSL_ENABLED=true = ElastiCache 전송 암호화(TLS) 접속 (#197). REDIS_HOST 는 TLS 엔드포인트(master.<id>) — 인증서 이름과 맞아야 한다
+    literals: [SPRING_PROFILES_ACTIVE=aws, REWARD_STREAM_ENABLED=true, DR_MODE=false, REDIS_SSL_ENABLED=true]
   - name: point-query-config
     literals: [SPRING_PROFILES_ACTIVE=aws, DR_MODE=false]
-  - name: event-config   # REDIS_HOST·PORT, JWT_PUBLIC_KEY, ADMIN_API_TOKEN 은 Secret event-secrets
-    literals: [SPRING_PROFILES_ACTIVE=aws]
+  - name: event-config   # REDIS_HOST·PORT, JWT_PUBLIC_KEY, ADMIN_API_TOKEN 은 Secret event-secrets. REDIS_SSL_ENABLED 는 위와 같음 (#197)
+    literals: [SPRING_PROFILES_ACTIVE=aws, REDIS_SSL_ENABLED=true]
 # ExternalSecret 을 앱보다 먼저 (#166). ArgoCD 는 ExternalSecret 이 Ready(Secret 생성 완료)여야 Healthy 로 보고 다음 wave 로 넘어간다
 #   → wave 0 의 db-migration Job·event-service ScaledObject 가 Secret 이 생긴 뒤에 만들어진다
 #   새 클러스터 첫 sync 에서 ESO 가 아직 준비되지 않았으면 여기서 sync 가 실패하고 Application retry 가 다시 시도한다

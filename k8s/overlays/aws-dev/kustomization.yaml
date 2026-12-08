@@ -60,12 +60,6 @@ patches:
     patch: |-
       - { op: remove, path: /spec/template/spec/nodeSelector }
       - { op: remove, path: /spec/template/spec/tolerations }
-  # Redis TLS 전환 2단계 (#197): ElastiCache 가 preferred(평문·TLS 둘 다) 인 상태에서 앱을 TLS 로. 다음은 required (평문 차단)
-  #   ConfigMap 은 Component 의 generator 가 만든다 → overlay generator merge 는 순서상 대상을 못 찾아 patch 로 넣는다
-  #   ConfigMap 이름 해시가 바뀌어 point-command·event-service 가 자동으로 재시작된다
-  - target: { kind: ConfigMap, name: "point-command-config|event-config" }
-    patch: |-
-      - { op: add, path: /data/REDIS_SSL_ENABLED, value: "true" }
   # CPU requests 축소 (메모리는 JVM 힙과 맞물려 그대로, limits 는 메모리만이라 영향 없음)
   - target: { kind: Deployment, name: "user-service|event-service" }
     patch: |-
