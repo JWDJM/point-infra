@@ -9,7 +9,7 @@ data "aws_caller_identity" "current" {}
 locals {
   account_id = data.aws_caller_identity.current.account_id
 
-  # 유출 위험이 큰 경로만 (#256 범위). logs·monitoring·elasticloadbalancing·ec2·sqs·ssm 계열은 NAT 유지 (#289)
+  # 유출 위험이 큰 경로만 (#256 범위). logs·monitoring·elasticloadbalancing·ec2·sqs·ssm 계열은 NAT 유지 (#300)
   interface_endpoints = var.enable_private_endpoints ? toset(["sts", "eks-auth", "secretsmanager", "ecr.api", "ecr.dkr"]) : toset([])
 
   # 엔드포인트 ENI 를 둘 App 서브넷 — dev 는 1개(비용), prod 는 AZ 마다. 1개여도 VPC 전체가 쓴다 (다른 AZ 에서는 AZ 간 트래픽)
