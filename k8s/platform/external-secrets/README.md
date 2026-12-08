@@ -19,6 +19,7 @@
 | `event-secrets` | `point-<env>/event-service` | — (DB 없음) | `JWT_PUBLIC_KEY`, `ADMIN_API_TOKEN`, `REDIS_HOST`, `REDIS_PORT` |
 | `grafana-admin` (monitoring ns) | `point-<env>/grafana` | — | `admin-user`, `admin-password` (Grafana 로그인, #210) |
 | `alertmanager-slack` (monitoring ns) | `point-prod/alertmanager` (**prod 만**) | — | `slack-webhook-url` (Slack `#point-alert` Incoming Webhook, #200) |
+| — (K8s Secret 없음, 운영자 전용) | `point-prod/dr-replicator` (**prod 만**) | `dr_replicator` | `password` — `cdc/publication.sql` 실행·Cloud SQL 구독 접속 정보에 쓴다 (#321, #297) |
 
 - `DB_URL` = `jdbc:postgresql://<envs/aws-<env>/20-data output rds_endpoint>:5432/point?sslmode=require` (`rds.force_ssl=1`)
 - `REDIS_HOST` 는 ConfigMap 이 아니라 Secret 에 둔다 — ElastiCache 엔드포인트가 환경·재생성마다 달라 Git 에 쓰지 않는다
