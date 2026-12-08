@@ -24,9 +24,10 @@ patches:
     patch: |-
       - { op: replace, path: /spec/listeners/1/hostname, value: dev.alliwant.store }
   # ── dev 최소 사양 (#152) ── dev 는 앱 통합 테스트용: 부하·스케일링·가용성 검증은 prod 에서 한다
-  # event-service: 수요일 cron 사전 확장을 하지 않는다 (desiredReplicas 1 = 평소와 같음), CPU 반응형 상한 2
+  # event-service: 최소 1, 수요일 cron 사전 확장을 하지 않는다 (desiredReplicas 1 = 평소와 같음), CPU 반응형 상한 2
   - target: { kind: ScaledObject, name: event-service }
     patch: |-
+      - { op: replace, path: /spec/minReplicaCount, value: 1 }
       - { op: replace, path: /spec/maxReplicaCount, value: 2 }
       - { op: replace, path: /spec/triggers/0/metadata/desiredReplicas, value: "1" }
   - target: { kind: HorizontalPodAutoscaler, name: point-query }
