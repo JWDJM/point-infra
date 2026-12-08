@@ -31,9 +31,9 @@ module "redis" {
   apply_immediately       = true
   tags                    = local.tags
 
-  # TLS 전환 1단계 (#197): 평문·TLS 둘 다 받는다. 앱이 TLS 로 옮긴 뒤 "required"
+  # TLS 전환 완료 (#197): 앱·redis-exporter 가 TLS 로 옮긴 뒤(#334) 평문 차단
   transit_encryption_enabled = true
-  transit_encryption_mode    = "preferred"
+  transit_encryption_mode    = "required"
 }
 
 # 키 구성은 k8s/platform/external-secrets/README.md
