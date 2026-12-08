@@ -38,8 +38,11 @@ resource "aws_elasticache_replication_group" "this" {
   security_group_ids = [aws_security_group.this.id]
 
   at_rest_encryption_enabled = true
-  # 전송 암호화(TLS): 앱(point-command·event-service)에 Redis TLS 설정이 생긴 뒤 켠다 (terraform-guide §5 는 운영 필수)
+  # 전송 암호화(TLS, #197): 무중단 전환 순서 — ① enabled + mode preferred(평문·TLS 둘 다) apply
+  #   ② 앱 REDIS_SSL_ENABLED=true·redis-exporter rediss:// (ArgoCD) ③ mode required apply (평문 차단)
+  #   Valkey 7.2+ 는 교체 없이 바뀐다 (provider 문서: engine_version < 7.0.5 일 때만 replacement)
   transit_encryption_enabled = var.transit_encryption_enabled
+  transit_encryption_mode    = var.transit_encryption_enabled ? var.transit_encryption_mode : null
 
   snapshot_retention_limit = var.snapshot_retention_days
   apply_immediately        = var.apply_immediately

@@ -74,6 +74,7 @@ infra/terraform/
 | NAT | 1개 | AZ별 |
 | RDS | `db.t4g.micro`, 단일 AZ, 백업 1일, 삭제 보호 끔 | `db.t4g.medium`, Multi-AZ, 백업 7일(PITR), 삭제 보호 + 최종 스냅샷, **AWS Backup 일간 35일·월간 1년** (#236) |
 | ElastiCache | 1노드 | 2노드 Multi-AZ |
+| ElastiCache 전송 암호화(TLS) | 켬, `preferred` (전환 중, #197) | 끔 (dev 확인 후 같은 순서로, #197) |
 | Secrets Manager 복구 기간 | 0일 (즉시 재생성) | 7일 |
 | system 노드(컨트롤러 전용) / 로그 보관 | t3.medium 2~3 / 7일 | t3.medium 2~4 / 30일 |
 | Karpenter NodePool 상한 general / event / monitoring | 8 / 16 / 4 vCPU | 32 / 400 / 16 vCPU |
@@ -152,6 +153,7 @@ terraform plan -out=tfplan \
 | 노드 루트 볼륨 암호화 | system 관리형 노드그룹은 `block_device_mappings` 로 `encrypted = true`(aws/ebs) 를 명시한다 (#231) — 계정 EBS 기본 암호화가 꺼져 있고 공용 계정이라 계정 설정은 바꾸지 않는다. Karpenter 노드는 EC2NodeClass 기본값으로 암호화된다 |
 | DR 논리 복제 (ADR-0020) | RDS 파라미터 그룹에 `rds.logical_replication=1`, `shared_preload_libraries` 에 `pg_cron`, `max_slot_wal_keep_size` (모두 재부팅 필요할 수 있음 → 첫 apply 에 포함). sg-rds 에 GCP Cloud SQL 대역 `10.30.0.0/20` 5432 인바운드, GCP PSA 피어링 custom route export. 구독은 이 경로가 열린 뒤 `cdc/subscription.sql` 로 만든다 |
 | ElastiCache (ADR-0019) | 원장 반영 Stream 을 담으므로 **Multi-AZ + 자동 장애 조치** 필수, 전송 암호화. 보존 7일분 Stream 을 고려해 메모리 산정 |
+| ElastiCache 전송 암호화 전환 (#197) | 기존 리소스는 교체 없이 켠다(Valkey 7.2+). 한 번에 `required` 로 가면 평문으로 붙어 있는 앱이 끊긴다 → ① `transit_encryption_enabled = true` + `transit_encryption_mode = "preferred"` apply (평문·TLS 둘 다) ② 앱 ConfigMap `REDIS_SSL_ENABLED=true`, redis-exporter 주소 `rediss://` (ArgoCD) ③ `transit_encryption_mode = "required"` apply. 환경마다 dev → prod, prod 는 이벤트 시간을 피한다 |
 
 ### CI apply 가 실패했을 때 — re-run 하지 않는다 (#237)
 
