@@ -34,7 +34,7 @@ env:
   TF_VAR_github_repository_ids: ${{ vars.TF_GITHUB_REPOSITORY_IDS }}
   TF_VAR_project_id: ${{ vars.GCP_PROJECT_ID }}
   TF_VAR_gcp_state_bucket: ${{ vars.GCP_TF_STATE_BUCKET }}
-  # AWS 알림 Slack 연결 (aws-*/20-data, #TBD). 비어 있으면 SNS 토픽만 만든다 — 채널 ID 맵은 JSON (예: {"prod":"C..."})
+  # AWS 알림 Slack 연결 (aws-*/20-data, #355). 비어 있으면 SNS 토픽만 만든다 — 채널 ID 맵은 JSON (예: {"prod":"C..."})
   TF_VAR_slack_team_id: ${{ vars.SLACK_TEAM_ID }}
   TF_VAR_slack_channel_ids: ${{ vars.SLACK_ALERT_CHANNEL_IDS || '{}' }}
 

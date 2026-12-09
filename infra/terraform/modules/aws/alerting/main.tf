@@ -1,6 +1,6 @@
-# AWS 알림 → SNS → Slack (#TBD) — Amazon Q Developer in chat applications(구 AWS Chatbot)
+# AWS 알림 → SNS → Slack (#355) — Amazon Q Developer in chat applications(구 AWS Chatbot)
 #   AWS 가 직접 내는 알림(CloudWatch 알람, AWS Budgets, AWS Backup 등)을 이 토픽 하나로 모아 Slack 채널에 보낸다
-#   k8s 안의 Prometheus 알람은 Alertmanager → Slack 웹훅으로 따로 간다 (#200). Lambda 로 웹훅을 부르지 않는다 (ADR-0002)
+#   k8s 안의 Prometheus 알람은 Alertmanager → Slack 웹훅으로 따로 간다 (#200). Lambda 로 웹훅을 부르지 않는다 (AGENTS §2 Decision Lock, ADR-0002)
 #   알람 규칙 자체는 이 모듈 밖에서 만들고 alarm_actions 에 topic_arn 을 넣는다 (#140 RDS, #199 Budgets 등)
 
 data "aws_partition" "current" {}

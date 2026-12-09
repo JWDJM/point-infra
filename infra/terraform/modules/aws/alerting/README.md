@@ -1,6 +1,6 @@
 # alerting
 
-AWS 가 직접 내는 알림(CloudWatch 알람, AWS Budgets, AWS Backup, EventBridge)을 SNS 토픽 하나로 모아 Slack 채널로 보낸다 (#TBD).
+AWS 가 직접 내는 알림(CloudWatch 알람, AWS Budgets, AWS Backup, EventBridge)을 SNS 토픽 하나로 모아 Slack 채널로 보낸다 (#355).
 Slack 전달은 **Amazon Q Developer in chat applications**(구 AWS Chatbot)가 토픽을 구독해서 한다. k8s 안의 Prometheus 알람은 Alertmanager → Slack 웹훅으로 따로 간다 (#200).
 
 | 리소스 | 내용 |
@@ -12,7 +12,7 @@ Slack 전달은 **Amazon Q Developer in chat applications**(구 AWS Chatbot)가 
 
 - `slack_team_id`·`slack_channel_id` 가 비어 있으면 **토픽만** 만든다 (Slack 승인 전에도 plan·apply 가 된다)
 - 채널 설정 API 는 `us-east-2`·`us-west-2`·`ap-southeast-1`·`eu-west-1` 에만 있어 `chatbot_region`(기본 us-east-2)에 만든다. 토픽은 서울 리전이어도 된다
-- Lambda 로 Slack 웹훅을 부르는 방식은 쓰지 않는다 (ADR-0002)
+- Lambda 로 Slack 웹훅을 부르는 방식은 쓰지 않는다 (AGENTS §2 Decision Lock, ADR-0002)
 
 ## Slack 연결 절차 (사람, 1회)
 

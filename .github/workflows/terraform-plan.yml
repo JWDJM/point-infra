@@ -97,7 +97,7 @@ jobs:
           TF_VAR_state_bucket: ${{ secrets.TF_STATE_BUCKET }}
           TF_VAR_github_org_id: ${{ github.repository_owner_id }}
           TF_VAR_github_repository_ids: ${{ vars.TF_GITHUB_REPOSITORY_IDS }}
-          TF_VAR_slack_team_id: ${{ vars.SLACK_TEAM_ID }} # #TBD — 비어 있으면 SNS 토픽만
+          TF_VAR_slack_team_id: ${{ vars.SLACK_TEAM_ID }} # #355 — 비어 있으면 SNS 토픽만
           TF_VAR_slack_channel_ids: ${{ vars.SLACK_ALERT_CHANNEL_IDS || '{}' }}
         run: |
           terraform init -input=false -reconfigure -backend-config="bucket=$TF_VAR_state_bucket"

@@ -10,7 +10,7 @@
 | Logs | Grafana Alloy (노드마다 DaemonSet, 파드 stdout) | Loki → S3 (`modules/aws/loki-storage`), 보존 7일 | Grafana (LogQL) | `level`·`traceId` 는 앱 로그가 JSON 일 때만 |
 | 관리형 지표 | CloudWatch (RDS, ElastiCache, ALB) | CloudWatch | Grafana CloudWatch 데이터소스 (Pod Identity, 조회만) | RDS `OldestReplicationSlotLag`·`TransactionLogsDiskUsage` 포함. 5분 단위라 몇 분 늦다 |
 | 알람 | Prometheus 알람 규칙 | Alertmanager (prod 만, PVC 1Gi) | Alertmanager 화면 · Grafana `ALERTS` | 받는 곳(receiver) 없음 — Slack 등은 별도 이슈 |
-| AWS 알림 | CloudWatch 알람 · AWS Budgets · AWS Backup 등 (규칙은 각 이슈) | SNS 토픽 `point-<env>-alerts` (KMS 고객 관리형 키) | Slack — Amazon Q Developer in chat applications (`modules/aws/alerting`, #TBD) | Slack 워크스페이스 승인은 콘솔에서 사람이 1회. 리전 장애 때는 오지 않을 수 있다 → DR 판정은 GCP 경로 (#303) |
+| AWS 알림 | CloudWatch 알람 · AWS Budgets · AWS Backup 등 (규칙은 각 이슈) | SNS 토픽 `point-<env>-alerts` (KMS 고객 관리형 키) | Slack — Amazon Q Developer in chat applications (`modules/aws/alerting`, #355) | Slack 워크스페이스 승인은 콘솔에서 사람이 1회. 리전 장애 때는 오지 않을 수 있다 → DR 판정은 GCP 경로 (#303) |
 | Traces | — | — | — | 미구현 (선택: Tempo / X-Ray) |
 
 - 배치: 모니터링 스택은 monitoring 노드 풀(On-Demand, ADR-0022)에 뜬다. dev 는 general 노드 (ADR-0028)
