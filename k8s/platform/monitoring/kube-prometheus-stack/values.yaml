@@ -113,6 +113,9 @@ grafana:
   livenessProbe:
     httpGet:
       path: /grafana/healthz
+  # 같은 이유로 /metrics 도 301 → Prometheus 가 Grafana 자체 지표를 못 가져와 TargetDown 이 계속 울린다 (#346) → 수집 경로를 sub-path 로 맞춘다
+  serviceMonitor:
+    path: /grafana/metrics
   resources:
     requests: { cpu: 100m, memory: 256Mi }
     limits: { memory: 512Mi }
