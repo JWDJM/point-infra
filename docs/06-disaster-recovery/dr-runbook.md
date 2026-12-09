@@ -145,7 +145,7 @@ DR 앱이 쓸 시크릿을 **AWS 와 같은 값으로** GCP Secret Manager 에 �
 
 - **`DB_URL`**: Cloud SQL Private IP 로 바꾼다 — `jdbc:postgresql://<Cloud SQL Private IP>:5432/point?sslmode=require` (SSL 설정은 `modules/gcp/cloudsql` 구현 때 맞춘다)
 - **`REDIS_HOST`·`REDIS_PORT`**: 넣지 않는다 — DR 에는 Redis 가 없고 point-command 는 `REWARD_STREAM_ENABLED=false` (ADR-0004·0019)
-- **같은 값이어야 하는 것**: `JWT_PRIVATE_KEY`·`JWT_PUBLIC_KEY`(같은 키 쌍 — Failover 후에도 기존 토큰이 유효), `DB_USERNAME`·`DB_PASSWORD`(Cloud SQL 계정은 `scripts/db/app-roles.sql` 을 같은 비밀번호와 `-v login=NOLOGIN` 으로 만든다 — 승격 때 LOGIN)
+- **같은 값이어야 하는 것**: `JWT_PRIVATE_KEY`·`JWT_PUBLIC_KEY`(같은 키 쌍 — Failover 후에도 기존 토큰이 유효), `DB_USERNAME`·`DB_PASSWORD`(Cloud SQL 계정은 `scripts/db/app-roles.sql` 을 같은 비밀번호와 `-v migrator_login=LOGIN -v app_login=NOLOGIN` 으로 만든다 — 앱 계정은 승격 때 LOGIN, `point_migrator` 는 평시에도 LOGIN, ADR-0025)
 
 ```bash
 # 값은 변수·파일에 담지 않고 AWS → GCP 로 바로 넘긴다. <...> 는 실행할 때 채운다 (커밋·이슈에 쓰지 않는다)
