@@ -1,6 +1,6 @@
 # ADR-0025: 평시 Cloud SQL 마이그레이션을 EKS 의 db-migration Job 으로 HA VPN 경유 선적용
-- 상태: **Proposed**
-- 날짜: 2026-11-29 KST
+- 상태: **Accepted** (2026-12-09 KST, #313)
+- 날짜: 2026-11-29 KST (제안)
 - 대체: 없음 (ADR-0020 의 "Flyway 를 Cloud SQL 에도 적용" 을 실행 방법까지 정한다)
 - 관련: ADR-0003 (Pilot Light), ADR-0010 (DR 독립성), ADR-0020 (논리 복제), ADR-0024 (db-migration Job·서비스 계정)
 - 논의: #64
@@ -29,7 +29,7 @@
 5. **Cloud SQL 의 `point_migrator` 만 평시 LOGIN.** 앱 계정(user_service·point_command·point_query)은 그대로 평시 NOLOGIN. 마이그레이션 계정은 DDL·GRANT 만 하고 업무 데이터에 쓰지 않는다 (Flyway 이력 `public.flyway_schema_history` 는 복제 대상이 아님). "평시 쓰기는 구독 apply 만" 원칙의 **명시적 예외**다.
 6. **GRANT 도 해결된다.** `afterMigrate.sql` 이 Cloud SQL 에서도 매번 돌아 서비스 계정 권한이 양쪽에 맞춰진다 (계정 자체는 `scripts/db/app-roles.sql` 로 양쪽에 미리 생성).
 7. **ADR-0010 과 충돌하지 않는다.** 이 경로는 **평시** 경로다 (AWS 가 살아 있을 때만 필요). DR 경로(AWS 장애)는 지금처럼 GKE 의 `db-migration` Job 이 Cloud SQL 에 직접 적용하며 AWS 를 참조하지 않는다. `overlays/gcp-dr` 에는 `db-migration-cloudsql` 을 넣지 않는다.
-8. **VPN 장애 시 우회.** wave -1 이 계속 실패하면 배포 전체가 멈춘다. 긴급 배포가 필요하면 `overlays/aws` 에서 `db-migration-cloudsql` 을 빼는 PR 로 우회하되(GitOps), **그 배포에 DDL 이 있으면 Cloud SQL 복제가 멈춘다는 위험을 PR 에 기록**하고 VPN 복구 직후 다시 넣어 따라잡게 한다. DDL 없는 배포라면 영향 없음 (Flyway 는 적용할 V 파일이 없으면 검증만 한다).
+8. **VPN 장애 시 우회.** wave -1 이 계속 실패하면 배포 전체가 멈춘다. 긴급 배포가 필요하면 `overlays/aws-prod` 에서 `db-migration-cloudsql` 을 빼는 PR 로 우회하되(GitOps), **그 배포에 DDL 이 있으면 Cloud SQL 복제가 멈춘다는 위험을 PR 에 기록**하고 VPN 복구 직후 다시 넣어 따라잡게 한다. DDL 없는 배포라면 영향 없음 (Flyway 는 적용할 V 파일이 없으면 검증만 한다).
 
 ## 고려한 대안
 | 대안 | 장점 | 단점 | 기각 이유 |
@@ -48,9 +48,9 @@
 - (−) Cloud SQL 마이그레이션 계정이 평시에 LOGIN 상태다 → 계정 권한을 DDL 로 한정하고 접속은 AWS app 서브넷 → VPN 경로로만.
 - (−) 파괴형 DDL 은 자동 경로 밖이다 → 수동 절차가 남는다.
 
-## 후속 과제 (제안 승인 후 sub-issue)
-1. **k8s**: `base/db-migration` 을 Cloud SQL 대상으로도 쓸 수 있게 (Kustomize Component 또는 두 번째 Job), `overlays/aws` 에 `db-migration-cloudsql`(Sync hook, wave -1), ExternalSecret `db-migration-cloudsql-db`(sync-wave -2 — implementation-status §5 의 hook·Secret 순서 주의)
+## 후속 과제 (#313 sub-issue)
+1. **k8s**: `base/db-migration` 을 Cloud SQL 대상으로도 쓸 수 있게 (Kustomize Component 또는 두 번째 Job), `overlays/aws-prod` 에 `db-migration-cloudsql`(Sync hook, wave -1 — VPN·Cloud SQL 은 prod 만, ADR-0023), ExternalSecret `db-migration-cloudsql-db`(sync-wave -2 — implementation-status §5 의 hook·Secret 순서 주의)
 2. **DB 계정**: `scripts/db/app-roles.sql` 에 "Cloud SQL 은 point_migrator 만 LOGIN" 옵션 (지금은 `-v login=` 하나로 전체를 정함)
-3. **네트워크 (Terraform, gcp/vpn·network 모듈 — 현재 스텁)**: AWS app 서브넷(`10.10.32.0/19` 등) → Cloud SQL `10.30.0.0/20` 5432 경로 — Cloud Router 가 받은 AWS 경로를 PSA 피어링으로 export, AWS 라우팅 테이블에 `10.30.0.0/20` → VPN
+3. **네트워크** — ✅ 완료 (2026-12-08 KST, #264·#265·#310): AWS app 서브넷(`10.10.32.0/19` 등) → Cloud SQL `10.30.0.0/20` 5432 경로 — Cloud Router 가 받은 AWS 경로를 PSA 피어링으로 export, AWS 라우팅 테이블에 `10.30.0.0/20` → VPN
 4. **규칙·문서**: point-backend AGENTS.md 에 "V 파일은 추가형만, 파괴형은 Contract 절차", `cdc/README.md`·github-workflow "DB 테이블 추가" 행·dr-runbook 갱신
 5. **모니터링**: Cloud SQL 구독 apply 오류(`pg_stat_subscription_stats`)·복제 지연 알람, VPN 터널 상태 알람 (observability)
