@@ -58,6 +58,15 @@ resource "aws_route53_record" "cert_validation" {
   ttl      = 300
 }
 
+# GCP DR Certificate Manager DNS 인증(#282) 갱신 때도 확인하므로 지우지 않는다.
+resource "aws_route53_record" "gcp_dr_cert_validation" {
+  zone_id = aws_route53_zone.main.zone_id
+  name    = var.gcp_dr_cert_dns_auth.name
+  records = [var.gcp_dr_cert_dns_auth.data]
+  type    = "CNAME"
+  ttl     = 300
+}
+
 # 발급(ISSUED)까지 기다린다. NS 가 가비아에 위임된 뒤에만 끝난다
 resource "aws_acm_certificate_validation" "main" {
   certificate_arn         = aws_acm_certificate.main.arn
