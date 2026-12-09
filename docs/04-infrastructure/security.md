@@ -51,11 +51,12 @@
 | `app_rw` | RDS | **사용 중단** (옛 core-service 계정). 기존 스키마·테이블 소유권을 `point_migrator` 로 넘긴 뒤 제거 — 절차는 `scripts/db/app-roles.sql` 4번 주석 (#60) |
 | `dr_replicator` | RDS | `rds_replication`, 복제 대상 테이블 SELECT. Cloud SQL 구독이 이 계정으로 접속 (ADR-0020) |
 | 구독 소유 계정 | Cloud SQL | `dr_subscription` 을 만든 관리 계정. 평시 쓰기는 구독 apply 뿐. 필요한 권한(`cloudsqlsuperuser` / `pg_create_subscription`)은 공식 문서 확인 필요 |
-| `point_migrator`·`user_service`·`point_command`·`point_query` | Cloud SQL | **평시 NOLOGIN → Failover 시 LOGIN 전환** (`promote-cloudsql.sh`) |
+| `point_migrator` | Cloud SQL | **평시 LOGIN** — 평시 마이그레이션 Job `db-migration-cloudsql` 이 HA VPN 경유로 접속 (ADR-0025, #363) |
+| `user_service`·`point_command`·`point_query` | Cloud SQL | **평시 NOLOGIN → Failover 시 LOGIN 전환** (`promote-cloudsql.sh`) |
 
-- 계정·DB 수준 권한: `scripts/db/app-roles.sql` 을 RDS(`login=LOGIN`)·Cloud SQL(`login=NOLOGIN`)에서 각각 실행 — 논리 복제는 계정·GRANT 를 복제하지 않는다 (ADR-0020).
+- 계정·DB 수준 권한: `scripts/db/app-roles.sql` 을 RDS(`migrator_login=LOGIN` `app_login=LOGIN`)·Cloud SQL(`migrator_login=LOGIN` `app_login=NOLOGIN`)에서 각각 실행 — 논리 복제는 계정·GRANT 를 복제하지 않는다 (ADR-0020).
 - 스키마·테이블 권한: 스키마가 생긴 뒤에만 걸 수 있으므로 `db-migration` 의 Flyway `afterMigrate.sql` 이 마이그레이션마다 다시 건다 (point-backend#26). DR 에서는 승격 직후 Job 이 Cloud SQL 에 건다.
-- 평시 Cloud SQL 에 스크립트·마이그레이션을 적용할 실행 경로는 미정 (#64).
+- 평시 Cloud SQL 마이그레이션: EKS 의 `db-migration-cloudsql` Job 이 HA VPN 경유로 RDS 보다 먼저 적용한다 (ADR-0025, #363). `app-roles.sql` 실행은 ③ 절차(임시 psql 파드)로 사람이 한다
 
 ## 4. 보안 점검 체크리스트
 - [ ] 퍼블릭 S3 버킷 0개

@@ -1,11 +1,13 @@
 -- 서비스별 DB 계정 (ADR-0024, #57) — point DB 에서 관리 계정(RDS 마스터 / Cloud SQL 관리 계정)으로 실행
 --
 -- usage (RDS, 평시 사용):
---   psql -d point -v login=LOGIN \
+--   psql -d point -v migrator_login=LOGIN -v app_login=LOGIN \
 --        -v point_migrator_password="$(Secrets Manager 에서 조회)" \
 --        -v user_service_password="..." -v point_command_password="..." -v point_query_password="..." \
 --        -f scripts/db/app-roles.sql
--- usage (Cloud SQL, 평시 standby): 같은 명령에 -v login=NOLOGIN — 승격 때 promote-cloudsql.sh 가 LOGIN 으로 바꾼다
+-- usage (Cloud SQL, 평시 standby): 같은 명령에 -v migrator_login=LOGIN -v app_login=NOLOGIN
+--   point_migrator 는 평시에도 LOGIN — 평시 마이그레이션 Job(db-migration-cloudsql)이 접속한다 (ADR-0025, #363)
+--   앱 계정은 승격 때 promote-cloudsql.sh 가 LOGIN 으로 바꾼다
 --   비밀번호는 양쪽 같은 값 (Failover 후 같은 Secret 으로 접속). 파일·커밋·로그에 쓰지 않는다
 --
 -- 여러 번 실행해도 된다 (없으면 만들고, 있으면 비밀번호·LOGIN 만 다시 설정).
@@ -33,10 +35,10 @@ WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r)
 \gexec
 
 -- 2. 비밀번호·LOGIN (매번 다시 설정 — 비밀번호 교체도 이 스크립트로 한다)
-ALTER ROLE point_migrator WITH :login PASSWORD :'point_migrator_password';
-ALTER ROLE user_service   WITH :login PASSWORD :'user_service_password';
-ALTER ROLE point_command  WITH :login PASSWORD :'point_command_password';
-ALTER ROLE point_query    WITH :login PASSWORD :'point_query_password';
+ALTER ROLE point_migrator WITH :migrator_login PASSWORD :'point_migrator_password';
+ALTER ROLE user_service   WITH :app_login PASSWORD :'user_service_password';
+ALTER ROLE point_command  WITH :app_login PASSWORD :'point_command_password';
+ALTER ROLE point_query    WITH :app_login PASSWORD :'point_query_password';
 
 -- 3. DB 수준 권한
 GRANT CONNECT ON DATABASE point TO point_migrator, user_service, point_command, point_query;
