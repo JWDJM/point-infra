@@ -4,7 +4,7 @@ AWS Backup vault·plan·selection (#236). RDS 자체 자동 백업(PITR)과 별�
 
 | 리소스 | 내용 |
 |---|---|
-| `aws_kms_key` + alias `alias/<name>-backup` | vault 암호화 키 (자동 교체) |
+| `aws_kms_key` + alias `alias/<name>-backup` | vault 암호화 키 (자동 교체). 키 정책은 AWS 기본 정책과 같은 내용을 명시 (#329) |
 | `aws_backup_vault` `<name>-backup-vault` | 복구 지점 저장소 |
 | `aws_backup_plan` `<name>-backup-plan` | 일간: 매일 02:00 KST (`schedule`), `retention_days`(기본 35일) / 월간: 매월 1일 02:00 KST (`monthly_schedule`), `monthly_retention_days`(기본 365일) |
 | `aws_backup_selection` | `resource_arn_patterns`(기본 RDS DB) **AND** `selection_tags` 를 모두 가진 리소스 |

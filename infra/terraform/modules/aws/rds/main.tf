@@ -51,15 +51,67 @@ resource "aws_db_parameter_group" "this" {
   tags = var.tags
 }
 
+data "aws_partition" "current" {}
+data "aws_caller_identity" "current" {}
+
+# 키 정책 명시 (CKV2_AWS_64, #329). 내용은 AWS 기본 키 정책과 같다 — 계정(root)에 위임해 IAM 정책으로 권한을 준다
+#   RDS 는 IAM 권한 + kms:ViaService 로 키를 쓰므로 동작은 바뀌지 않는다 (명시만 해서 기본값 변경에 흔들리지 않게)
+# 키 정책의 Resource "*" 는 이 키 자신이다. aws_iam_policy_document 로 쓰면 Checkov 가 IAM 정책 규칙(CKV_AWS_109·111·356)으로
+#   오탐하므로 키 리소스 안에서 jsonencode 로 쓴다 (modules/aws/ecr 와 같은 방식)
+locals {
+  kms_policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Sid       = "EnableIAMPolicies"
+      Effect    = "Allow"
+      Principal = { AWS = "arn:${data.aws_partition.current.partition}:iam::${data.aws_caller_identity.current.account_id}:root" }
+      Action    = "kms:*"
+      Resource  = "*"
+    }]
+  })
+}
+
 resource "aws_kms_key" "this" {
   description         = "${var.name} rds encryption"
   enable_key_rotation = true
+  policy              = local.kms_policy
   tags                = var.tags
+}
+
+# Enhanced Monitoring (CKV_AWS_118, #329) — OS 지표(CPU 단계별·메모리·디스크 I/O·프로세스)를 CloudWatch Logs(RDSOSMetrics)로
+#   RDSOSMetrics 로그 그룹은 RDS 가 계정·리전 공용으로 만든다 (공용 계정이라 여기서 관리하지 않는다)
+data "aws_iam_policy_document" "monitoring_trust" {
+  statement {
+    actions = ["sts:AssumeRole"]
+    principals {
+      type        = "Service"
+      identifiers = ["monitoring.rds.amazonaws.com"]
+    }
+    # confused deputy 방지 — 이 계정의 RDS 만 역할을 쓸 수 있다
+    condition {
+      test     = "StringEquals"
+      variable = "aws:SourceAccount"
+      values   = [data.aws_caller_identity.current.account_id]
+    }
+  }
+}
+
+resource "aws_iam_role" "monitoring" {
+  name               = "${var.name}-rds-monitoring"
+  description        = "RDS Enhanced Monitoring (#329)"
+  assume_role_policy = data.aws_iam_policy_document.monitoring_trust.json
+  tags               = var.tags
+}
+
+resource "aws_iam_role_policy_attachment" "monitoring" {
+  role       = aws_iam_role.monitoring.name
+  policy_arn = "arn:${data.aws_partition.current.partition}:iam::aws:policy/service-role/AmazonRDSEnhancedMonitoringRole"
 }
 
 resource "aws_db_instance" "this" {
   #checkov:skip=CKV_AWS_157:dev 만 single-AZ (ADR-0028). prod 는 envs/aws-prod/20-data 에서 multi_az = true
   #checkov:skip=CKV_AWS_293:dev 만 삭제 보호 끔 (ADR-0028). prod 는 deletion_protection = true
+  #checkov:skip=CKV_AWS_161:IAM 인증 미사용 - 앱은 서비스별 비밀번호 계정(scripts/db/app-roles.sql). 토큰 발급에 AWS SDK 가 필요해 DR(GCP)에서 같은 이미지가 못 돈다(클라우드 중립), Cloud SQL 구독도 비밀번호 접속 (#329)
   identifier     = "${var.name}-pg"
   engine         = "postgres"
   engine_version = var.engine_version
@@ -92,7 +144,10 @@ resource "aws_db_instance" "this" {
 
   # postgresql 로그(에러·느린 쿼리·락 대기)를 CloudWatch Logs 로. 로그 그룹은 아래에서 먼저 만든다 (보관 기간 지정)
   enabled_cloudwatch_logs_exports = ["postgresql"]
-  depends_on                      = [aws_cloudwatch_log_group.postgresql]
+  depends_on                      = [aws_cloudwatch_log_group.postgresql, aws_iam_role_policy_attachment.monitoring]
+
+  monitoring_interval = var.monitoring_interval_seconds
+  monitoring_role_arn = aws_iam_role.monitoring.arn
 
   tags = var.tags
 }
