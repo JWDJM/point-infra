@@ -108,7 +108,7 @@ resource "aws_sns_topic_policy" "this" {
 #   Slack 워크스페이스 승인(OAuth)은 콘솔에서 사람이 1회 한다 → 그 뒤 slack_team_id·slack_channel_id 가 들어오면 만든다
 #   값이 비어 있으면 토픽만 만든다 (plan 이 깨지지 않게)
 
-# 채널이 쓰는 역할: 알림 카드에 알람 그래프·상세를 그릴 때 CloudWatch 읽기만
+# 채널이 쓰는 역할: 알림 카드에 알람 그래프·상세를 그릴 때 CloudWatch 읽기만 (없으면 알람 알림이 표시되지 않는다)
 resource "aws_iam_role" "chatbot" {
   count = local.slack_enabled ? 1 : 0
   name  = "${var.name}-alerts-chatbot"
@@ -118,7 +118,8 @@ resource "aws_iam_role" "chatbot" {
       Effect    = "Allow"
       Principal = { Service = "chatbot.amazonaws.com" }
       Action    = "sts:AssumeRole"
-      Condition = { StringEquals = { "aws:SourceAccount" = local.account_id } }
+      # aws:SourceAccount 조건을 두지 않는다 — 두었을 때 테스트 메시지는 오지만 CloudWatch 알람 알림은 Slack 에 표시되지 않았다 (#355, 2026-12-09)
+      #   알람 카드는 이 역할로 알람·지표를 읽어 그린다. 역할 권한은 CloudWatch 읽기만이라 위험이 작다
     }]
   })
   tags = var.tags
