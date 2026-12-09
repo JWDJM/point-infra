@@ -16,6 +16,11 @@ module "rds" {
   backup_retention_days    = 7 # PITR. 장기 보관은 아래 AWS Backup (#236)
   deletion_protection      = true
   tags                     = merge(local.tags, { Backup = "daily" }) # AWS Backup 대상 (#236)
+
+  # CloudWatch 알람 → SNS → Slack (#140, #355). 나머지 기준값은 모듈 기본값 (디스크 5GB, CPU 80%, slot WAL 50%)
+  alarm_topic_arn = module.alerting.topic_arn
+  # db.t4g.medium 기본 max_connections = LEAST(DBInstanceClassMemory/9531392, 5000) ≈ 400 대 → 약 80%. 실제 값은 SHOW max_connections 로 확인 후 조정
+  alarm_connections = 330
 }
 
 module "redis" {

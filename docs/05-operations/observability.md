@@ -56,10 +56,13 @@ Grafana 대시보드는 `manifests/base/dashboards.yaml` 이 원본이다 (화�
 | Pending 파드 | point 파드 2분 이상 Pending | P2 | ✅ `PointPodPendingLong` | Karpenter 용량(Spot)·서브넷 IP 확인 |
 | Route 53 Health Check 실패 | 3회 연속 | P1 | ❌ | DR 판단 절차 진입 |
 | 복제 Lag 초과 | > 30초 (5분) | P1 | ❌ | RPO 위반 위험 → 구독 상태(`pg_stat_subscription`)·VPN 점검 |
-| Replication Slot 비대 | > 10GB (`max_slot_wal_keep_size` 보다 낮게) | P2 | ❌ | 구독 정지 여부 확인. 상한을 넘으면 slot 이 무효화돼 재동기화 필요 |
+| Replication Slot 비대 | > 10GB (`max_slot_wal_keep_size` 의 50%, 5분) | P2 | ✅ CloudWatch `point-prod-rds-replication-slot-lag` (#140) | 구독 정지 여부 확인. 상한을 넘으면 slot 이 무효화돼 재동기화 필요 |
+| RDS 디스크 부족 | 남은 디스크 < 5GB (5분) | P1 | ✅ CloudWatch `point-prod-rds-free-storage-low` (#140) | 자동 확장 상한(`max_allocated_storage`)·slot 비대·로그 확인 |
+| RDS CPU | > 80% (10분) | P2 | ✅ CloudWatch `point-prod-rds-cpu-high` (#140) | 느린 쿼리 로그(#194)·이벤트 부하 확인 |
+| RDS 접속 수 | > max_connections 의 약 80% (10분) | P2 | ✅ CloudWatch `point-prod-rds-connections-high` (#140) | 파드 수 × Hikari 풀 크기 확인 |
 | VPN 터널 Down | 1개 Down | P3 / 전부 Down P1 | ❌ | |
 | ElastiCache 메모리 | > 75% | P2 | ❌ | Stream 보존(`XTRIM MINID`) 동작·이벤트 규모 확인. 가득 차면 판정·기록이 모두 막힌다 |
 | 예산 | 월 예산 80% | P3 | ❌ | FinOps 점검 |
 
-- ❌ 는 아직 규칙이 없다 — 대부분 CloudWatch 지표라 Grafana CloudWatch 알람 또는 CloudWatch Alarm 으로 만들어야 한다 (방식 미정)
+- ❌ 는 아직 규칙이 없다. CloudWatch 지표 알람은 CloudWatch Alarm(Terraform) → SNS `point-<env>-alerts` → Slack 으로 만든다 (#140·#355). prod 만, dev 는 끔
 - dev 는 Alertmanager 가 없어 알림 상태 관리가 없다. 발생 중 알람은 Grafana `ALERTS` 지표로 dev 에서도 보인다

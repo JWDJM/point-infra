@@ -17,3 +17,8 @@ output "security_group_id" {
   description = "sg-rds"
   value       = aws_security_group.this.id
 }
+
+output "identifier" {
+  description = "DB 인스턴스 식별자 (CloudWatch 지표 차원 DBInstanceIdentifier)"
+  value       = aws_db_instance.this.identifier
+}
