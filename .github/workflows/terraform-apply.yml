@@ -60,6 +60,9 @@ env:
   TF_VAR_state_bucket: ${{ secrets.TF_STATE_BUCKET }}
   TF_VAR_github_org_id: ${{ github.repository_owner_id }}
   TF_VAR_github_repository_ids: ${{ vars.TF_GITHUB_REPOSITORY_IDS }}
+  # AWS 알림 Slack 연결 (aws-*/20-data, #355). 비어 있으면 SNS 토픽만 만든다 — 채널 ID 맵은 JSON (예: {"prod":"C..."})
+  TF_VAR_slack_team_id: ${{ vars.SLACK_TEAM_ID }}
+  TF_VAR_slack_channel_ids: ${{ vars.SLACK_ALERT_CHANNEL_IDS || '{}' }}
 
 jobs:
   # 바뀐 root 를 apply 순서대로 고른다 (terraform-plan.yml 의 detect 와 같은 규칙)
