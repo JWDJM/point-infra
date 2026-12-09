@@ -5,6 +5,8 @@ apiVersion: gateway.networking.k8s.io/v1
 kind: Gateway
 metadata:
   name: point
+  annotations:
+    networking.gke.io/certmap: point-dr-certmap   # #348 인증서 맵 (#282)
 spec:
   gatewayClassName: gke-l7-global-external-managed
   addresses:
@@ -14,7 +16,9 @@ spec:
     - name: http
       protocol: HTTP
       port: 80
-      # 도메인 확보 후 HTTPS 443 (Certificate Manager)
+    - name: https
+      protocol: HTTPS
+      port: 443
 ---
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
@@ -27,7 +31,7 @@ metadata:
 spec:
   parentRefs:
     - name: point
-      sectionName: http
+      sectionName: https
   rules:
     - matches: [{ path: { type: PathPrefix, value: /api/events } }]
       backendRefs: [{ name: maintenance, port: 80 }]   # 503 + EVENT_MAINTENANCE (ADR-0004)
@@ -107,3 +111,31 @@ spec:
       type: HTTP
       httpHealthCheck: { requestPath: /healthz, port: 8080 }
   targetRef: { group: "", kind: Service, name: web }
+---
+# 80 → 443 리다이렉트 (#282, AWS components/aws/gateway.yaml 과 같은 방식). 경로·호스트·쿼리는 그대로, 301
+# 80 에 다른 HTTPRoute 를 붙이면 그 경로는 리다이렉트되지 않는다 (긴 경로 우선) → 경로 규칙은 https 에만 붙인다
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: point-https-redirect
+spec:
+  parentRefs:
+    - name: point
+      sectionName: http
+  rules:
+    - filters:
+        - type: RequestRedirect
+          requestRedirect: { scheme: https, statusCode: 301 }
+---
+# Gateway(LB) SSL 정책 — TLS 1.2 이상 (#282)
+apiVersion: networking.gke.io/v1
+kind: GCPGatewayPolicy
+metadata:
+  name: point
+spec:
+  default:
+    sslPolicy: point-dr-ssl        # #348 (TLS 1.2 이상, MODERN)
+  targetRef:
+    group: gateway.networking.k8s.io
+    kind: Gateway
+    name: point
