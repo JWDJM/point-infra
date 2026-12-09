@@ -62,3 +62,20 @@ spec:
         - ipBlock: { cidr: 10.10.130.0/24 }
       ports:
         - { protocol: TCP, port: 6379 }
+---
+# db-migration-cloudsql → Cloud SQL (PSA 10.30.0.0/20) 5432, HA VPN 경유 (ADR-0025, #363)
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-cloudsql-egress
+  annotations:
+    argocd.argoproj.io/sync-wave: "-2"
+spec:
+  podSelector:
+    matchLabels: { app: db-migration-cloudsql }
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - ipBlock: { cidr: 10.30.0.0/20 }
+      ports:
+        - { protocol: TCP, port: 5432 }

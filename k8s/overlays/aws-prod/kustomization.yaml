@@ -6,6 +6,7 @@ kind: Kustomization
 namespace: point
 resources:
   - ../../base/db-migration   # Flyway Job (ArgoCD Sync hook, wave 0)
+  - db-migration-cloudsql
   - ../../base/user-service    # 회원·인증 (ADR-0024)
   - ../../base/point-command   # 포인트 쓰기 — 사용 + 보상 Stream 적립 (ADR-0024)
   - ../../base/point-query     # 포인트 조회 (ADR-0024)
@@ -23,6 +24,9 @@ patches:
   - target: { kind: Gateway, name: point }   # HTTPS listener 도메인 (#150)
     patch: |-
       - { op: replace, path: /spec/listeners/1/hostname, value: alliwant.store }
+  - target: { kind: ExternalSecret, name: db-migration-cloudsql-db }
+    patch: |-
+      - { op: replace, path: "/metadata/annotations/argocd.argoproj.io~1sync-wave", value: "-2" }
 images:   # CI 가 태그를 자동 커밋 (옛 overlays/aws 의 값을 그대로 옮겼다 — 사람·AI 가 newTag 를 수정하지 않는다, bump 경로 변경은 #84)
   - name: db-migration   # newTag 는 backend CI 봇이 추가한다 (직접 수정 금지)
     newName: ACCOUNT_ID.dkr.ecr.ap-northeast-2.amazonaws.com/db-migration
