@@ -68,15 +68,17 @@ kubectl -n monitoring port-forward ds/alloy 12345:12345
 | 줄 | 타일 | 출처 |
 |---|---|---|
 | ① 알람 | 주요 알람 개수(P1 긴급 / P2 주의 / P3 참고), 알람 목록(등급 · 알람 · 설명 · 네임스페이스 · 서비스 · 파드 · 시작, #316) | Prometheus `ALERTS` |
-| ② 입구 (WAF · ALB) | 차단된 request(WAF) — 규칙별 차단 · COUNT 통과, ALB request · 5xx — 들어온 request · ALB 가 만든 5xx · 앱이 만든 5xx | CloudWatch (1분 합계, 몇 분 늦음) |
+| ② 입구 (WAF · ALB) | 차단된 request(WAF) — 규칙별 차단 · COUNT 통과, ALB request · 5xx — 들어온 request · ALB 가 만든 5xx · 앱이 만든 5xx (request·앱 5xx 는 앱 대상만, #357) | CloudWatch (1분 합계, 몇 분 늦음) |
 | ③ 서비스 | 서비스별 request(쌓아 그림 — 맨 위 선 = 전체), 응답 코드별 request(2xx · 4xx · 5xx), 서비스별 응답 시간(p95 · p99) | 앱 지표 |
-| ④ 용량 | 파드 수(현재 / 최대), DB 커넥션 풀(Hikari), RDS CPU, Redis 메모리 | kube-state-metrics, 앱 지표, CloudWatch, redis-exporter |
+| ④ 용량 | 파드 수(현재 / 최대), 노드 수(노드 풀별) · 대기 파드(#357), DB 커넥션 풀(Hikari), RDS CPU, Redis 메모리 | kube-state-metrics, 앱 지표, CloudWatch, redis-exporter |
 | ⑤ 보상 지급 | 보상 지급 대기(대기 = lag, 처리 중 = pending — 1천 주황 · 1만 빨강), 보상 지급 실패(DLQ) | redis-exporter |
 | ⑥ 오류 로그 | `Connection is not available`, `reward apply failed`, `reward stream read failed`, `moved to DLQ` 1분당 건수 — 세부 대시보드(#307)가 머지되면 그쪽으로 옮긴다 | Loki 문자열 검색 |
 
 - **제목** 은 환경마다 다르다. 대시보드 정의는 `manifests/base/dashboards.yaml` 하나이고, `manifests/overlays/aws-<env>` 의 `replacements` 가 제목만 바꾼다 (`dashboard-env.yaml` 의 `mainTitle`). uid 는 `point-main` 그대로라 링크는 같다. base 의 `point-main.json` 은 `uid` → `title` 순서로 시작해야 한다.
-- **위쪽 변수**: `서비스`(응답 코드별 request), `WAF`·`ALB`·`RDS`(CloudWatch 타일). dev·prod 가 같은 AWS 계정이라 WAF·ALB·RDS 는 두 환경 것이 모두 보인다 → 볼 것을 고른다.
+- **위쪽 변수**: `서비스`(응답 코드별 request), `WAF`·`ALB`·`RDS`(CloudWatch 타일 — `ALB` 는 ALB 5xx 에만 적용). dev·prod 가 같은 AWS 계정이라 WAF·ALB·RDS 는 두 환경 것이 모두 보인다 → 볼 것을 고른다.
 - **입구 줄** 은 앱에 닿기 전에 막힌 request 를 본다. WAF 차단(403)과 ALB 가 만든 5xx(502·503·504)는 앱 지표에 찍히지 않는다. ALB request 는 많은데 서비스별 request 가 적으면 그 사이에서 빠진 것이다.
+- **ALB 타일의 들어온 request·앱 5xx 는 앱 대상만 센다** (#357). 같은 ALB 뒤에 Grafana(`/grafana`)·ArgoCD(`/argocd`)도 있어서, ALB 전체로 세면 대시보드를 보는 것만으로 request 가 분당 수백 개 늘고 Grafana 자체 501(`/apis/*`)이 "앱 5xx" 로 잡혔다. 대상 그룹 이름은 LBC 가 `k8s-<HTTPRoute 네임스페이스 8자>-<HTTPRoute 이름 8자>-<해시>` 로 만든다 → CloudWatch `SEARCH` 의 `TargetGroup=point` 로 point 네임스페이스 대상만 고른다 (Grafana 는 `k8s-monitori-…`, ArgoCD 는 `k8s-argocd-…`). 앱 HTTPRoute 를 다른 네임스페이스로 옮기면 이 조건도 바꾼다
+- **노드 수 · 대기 파드**: 대기 파드(`kube_pod_status_unschedulable`) = 들어갈 노드가 없어 스케줄되지 못한 파드. Karpenter 는 이 파드가 생길 때만 노드를 늘린다. 이미지 받는 중(ContainerCreating)인 Pending 은 포함하지 않는다
 - **응답 코드별 request** 로 4xx 를 본다 (로그인 안 함·잘못된 값·이벤트 종료 등). 5xx 비율은 알람(`PointServiceErrorRateHigh`·`PointServiceErrorBurst`)이 판단한다.
 - **주요 알람 개수·알람 목록** 은 Prometheus 의 `ALERTS` 지표라 Alertmanager 가 없는 dev 에서도 나온다. 타일은 등급별 개수, 옆의 표는 이름·대상·시작 시각
   - 등급은 알람 규칙의 `severity` 라벨: critical = **P1 긴급**(서비스 다운·5xx 급증·5xx 1% 초과, 즉시 대응), warning = **P2 주의**(응답 지연·보상 적체·Pending·OOM), info = **P3 참고**(DLQ 유입)
