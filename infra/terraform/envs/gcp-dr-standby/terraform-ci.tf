@@ -33,6 +33,7 @@ locals {
     "roles/compute.securityAdmin",           # 방화벽 allow_internal (#172), 이후 Cloud Armor (#230)
     "roles/servicenetworking.networksAdmin", # PSA 연결 google_service_networking_connection (#172)
     "roles/cloudsql.admin",                  # Cloud SQL point-dr-pg (#174)
+    "roles/certificatemanager.editor",       # gcp-dr HTTPS 인증서·인증서 맵 (#282)
   ])
 }
 
