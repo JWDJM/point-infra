@@ -27,6 +27,10 @@ patches:
   - target: { kind: ExternalSecret, name: db-migration-cloudsql-db }
     patch: |-
       - { op: replace, path: "/metadata/annotations/argocd.argoproj.io~1sync-wave", value: "-2" }
+  # db-migration-cloudsql Job(-1) 이 쓰는 ConfigMap 도 먼저 (기본 wave 0 — 클러스터 재생성 때 Job 이 ConfigMap 을 못 찾는다, #363)
+  - target: { kind: ConfigMap, name: db-migration-config }
+    patch: |-
+      - { op: add, path: /metadata/annotations, value: { argocd.argoproj.io/sync-wave: "-2" } }
 images:   # CI 가 태그를 자동 커밋 (옛 overlays/aws 의 값을 그대로 옮겼다 — 사람·AI 가 newTag 를 수정하지 않는다, bump 경로 변경은 #84)
   - name: db-migration   # newTag 는 backend CI 봇이 추가한다 (직접 수정 금지)
     newName: ACCOUNT_ID.dkr.ecr.ap-northeast-2.amazonaws.com/db-migration
