@@ -20,6 +20,9 @@ locals {
 
 # ── 암호화 키 ───────────────────────────────────────────────────────────────
 data "aws_iam_policy_document" "kms" {
+  #checkov:skip=CKV_AWS_109:키 정책의 Resource "*" 는 이 키 자신이다. AccountAdmin 은 AWS 기본 키 정책 문장 (계정 IAM 으로 관리 위임)
+  #checkov:skip=CKV_AWS_111:위와 같음 — 서비스 문장은 aws:SourceAccount 로 같은 계정만 허용
+  #checkov:skip=CKV_AWS_356:키 정책에서는 Resource 가 "*" 만 가능하다 (붙어 있는 키 하나를 뜻함)
   # 계정 관리자(IAM 정책)가 키를 관리할 수 있게 하는 기본 문장
   statement {
     sid       = "AccountAdmin"
