@@ -451,7 +451,7 @@ data:
         { "id": 102, "type": "row", "title": "④ 용량", "collapsed": false, "panels": [], "gridPos": { "h": 1, "w": 24, "x": 0, "y": 23 } },
         {
           "id": 11, "type": "bargauge", "title": "파드 수 (현재 / 최대)",
-          "description": "HPA·KEDA 가 있는 서비스만 (point-query, event-service). 100% 면 더 늘어날 수 없다 — 80% 주황",
+          "description": "자동 확장(HPA·KEDA)이 있는 서비스의 현재 파드 수 ÷ 최대 파드 수. 100% 면 더 늘어날 수 없다 — 80% 주황, 100% 빨강",
           "gridPos": { "h": 7, "w": 6, "x": 0, "y": 24 },
           "datasource": { "type": "prometheus", "uid": "prometheus" },
           "fieldConfig": { "defaults": { "unit": "percentunit", "min": 0, "max": 1,
