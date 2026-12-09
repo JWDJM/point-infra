@@ -26,3 +26,9 @@ variable "tags" {
   type        = map(string)
   default     = {}
 }
+
+variable "chatbot_logging_level" {
+  description = "Amazon Q 채널 설정 로그 수준 (ERROR, INFO, NONE). 로그는 CloudWatch Logs 로 간다"
+  type        = string
+  default     = "ERROR"
+}

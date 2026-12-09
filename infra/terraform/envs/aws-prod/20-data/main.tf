@@ -83,5 +83,7 @@ module "alerting" {
   name             = local.name
   slack_team_id    = var.slack_team_id
   slack_channel_id = lookup(var.slack_channel_ids, local.env, "")
-  tags             = local.tags
+  # 알람 알림이 Slack 에 안 보이는 원인 조사 중 (#355) — 원인을 찾으면 ERROR 로 되돌린다
+  chatbot_logging_level = "INFO"
+  tags                  = local.tags
 }
