@@ -9,3 +9,12 @@ variable "domain_name" {
   type        = string
   default     = "alliwant.store"
 }
+
+variable "gcp_dr_cert_dns_auth" {
+  description = "GCP DR 인증서 DNS 인증 CNAME. 값은 gcp-dr-standby 의 output dr_cert_dns_auth_record 에서 가져옴 (#282)"
+  type        = object({ name = string, data = string })
+  default = {
+    name = "_acme-challenge.alliwant.store."
+    data = "f5758a29-4c3c-4d25-9344-31fe98c3ddbd.7.authorize.certificatemanager.goog."
+  }
+}
