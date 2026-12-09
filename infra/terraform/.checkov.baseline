@@ -54,17 +54,6 @@
             ]
         },
         {
-            "file": "/modules/aws/backup/main.tf",
-            "findings": [
-                {
-                    "resource": "module.backup.aws_kms_key.this",
-                    "check_ids": [
-                        "CKV2_AWS_64"
-                    ]
-                }
-            ]
-        },
-        {
             "file": "/modules/aws/elasticache/main.tf",
             "findings": [
                 {
@@ -100,15 +89,7 @@
                 {
                     "resource": "module.rds.aws_db_instance.this",
                     "check_ids": [
-                        "CKV_AWS_118",
-                        "CKV_AWS_161",
                         "CKV_AWS_353"
-                    ]
-                },
-                {
-                    "resource": "module.rds.aws_kms_key.this",
-                    "check_ids": [
-                        "CKV2_AWS_64"
                     ]
                 }
             ]

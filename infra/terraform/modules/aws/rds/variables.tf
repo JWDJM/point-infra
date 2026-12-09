@@ -78,6 +78,17 @@ variable "log_retention_days" {
   default     = 7
 }
 
+variable "monitoring_interval_seconds" {
+  description = "Enhanced Monitoring 수집 간격 (초, 1·5·10·15·30·60). 짧을수록 RDSOSMetrics 로그 비용이 늘어난다 (#329)"
+  type        = number
+  default     = 60
+
+  validation {
+    condition     = contains([1, 5, 10, 15, 30, 60], var.monitoring_interval_seconds)
+    error_message = "monitoring_interval_seconds 는 1, 5, 10, 15, 30, 60 중 하나 (0 으로 끄지 않는다 — CKV_AWS_118)."
+  }
+}
+
 variable "deletion_protection" {
   description = "삭제 보호. 켜면 destroy 전 최종 스냅샷도 남긴다"
   type        = bool
