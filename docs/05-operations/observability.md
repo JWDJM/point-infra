@@ -33,7 +33,7 @@ Grafana 대시보드는 `manifests/base/dashboards.yaml` 이 원본이다 (화�
 
 | 대시보드 | 상태 | 내용 |
 |---|---|---|
-| `Point / DEV Main` · `Point / PROD Main` (`point-main`, #241 · #339) | ✅ | 장애·이벤트 피크 때 먼저 여는 한 화면 — request 가 지나가는 순서로: 알람(등급별 개수·목록), 입구(WAF 차단·ALB request·5xx), 서비스(request·응답 코드·p95/p99), 용량(파드 수·Hikari·RDS·Redis), 보상 지급(대기·실패), 오류 로그 건수(Loki). 패널 구성은 monitoring README |
+| `Point / DEV Main` · `Point / PROD Main` (`point-main`, #241 · #339) | ✅ | 장애·이벤트 피크 때 먼저 여는 한 화면 — request 가 지나가는 순서로: 알람(등급별 개수·목록), 입구(WAF 차단·ALB request·5xx), 서비스(request·응답 코드·p95/p99), 용량(파드 수·노드 수·대기 파드·Hikari·RDS·Redis), 보상 지급(대기·실패), 오류 로그 건수(Loki). 패널 구성은 monitoring README |
 | `Point / 서비스 개요` (`point-overview`) | ✅ | 서비스별 요청·5xx·p95, 보상 Stream pending·DLQ, 노드·파드 수, RDS(CloudWatch) |
 | Kubernetes 기본 대시보드 | ✅ | kube-prometheus-stack 차트 기본 (노드·파드·네임스페이스 자원) |
 | Business — 이벤트 참여 RPS, 당첨/낙첨/중복 비율 | ❌ | 앱 지표 필요 |
