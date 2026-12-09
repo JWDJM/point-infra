@@ -142,7 +142,7 @@ resource "aws_chatbot_slack_channel_configuration" "this" {
   slack_team_id      = var.slack_team_id
   slack_channel_id   = var.slack_channel_id
   sns_topic_arns     = [aws_sns_topic.this.arn]
-  logging_level      = "ERROR"
+  logging_level      = var.chatbot_logging_level # 기본 ERROR. 알림이 안 올 때 INFO 로 올려 받은 이벤트를 본다 (#355)
 
   # 지정하지 않으면 AdministratorAccess 가 기본 가드레일 → Slack 에서 관리자 권한 명령이 가능해진다. 읽기 전용으로 막는다
   guardrail_policy_arns       = ["arn:${data.aws_partition.current.partition}:iam::aws:policy/CloudWatchReadOnlyAccess"]
