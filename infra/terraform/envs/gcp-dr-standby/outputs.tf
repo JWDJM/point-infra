@@ -62,3 +62,8 @@ output "cloudsql_private_ip" {
   description = "Cloud SQL 사설 IP (PSA 대역 10.30.0.0/20 — 앱 DB URL·cdc/subscription.sql 에 쓴다)"
   value       = module.cloudsql.private_ip
 }
+
+output "dr_cert_dns_auth_record" {
+  description = "Route 53 에 넣을 DNS 인증 CNAME (global/aws/dns, #282)"
+  value       = google_certificate_manager_dns_authorization.dr.dns_resource_record[0]
+}

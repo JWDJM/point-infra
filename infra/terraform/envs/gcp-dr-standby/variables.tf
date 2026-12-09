@@ -40,3 +40,9 @@ variable "gcp_state_bucket" {
   description = "GCP Terraform state 버킷 이름 (bootstrap/gcp 가 만든 것, -backend-config 의 bucket 과 같은 값). Terraform CI SA 에 state 권한을 줄 때 쓴다 (#147)"
   type        = string
 }
+
+variable "dr_domain" {
+  description = "DR 이 받을 도메인 = prod 주소 (ADR-0016 DNS 전환과 같은 이름)"
+  type        = string
+  default     = "alliwant.store"
+}

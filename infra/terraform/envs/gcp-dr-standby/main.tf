@@ -10,7 +10,8 @@ locals {
   apis = [
     "compute.googleapis.com",
     "servicenetworking.googleapis.com", # Private Service Access
-    "sqladmin.googleapis.com"           # Cloud SQL
+    "sqladmin.googleapis.com",          # Cloud SQL
+    "certificatemanager.googleapis.com" # Certificate Manager (#282)
   ]
   labels = {
     project     = "point-platform"
