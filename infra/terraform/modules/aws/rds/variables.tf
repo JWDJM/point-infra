@@ -45,7 +45,7 @@ variable "multi_az" {
 variable "allocated_storage_gb" {
   description = "초기 스토리지 (GB, gp3)"
   type        = number
-  default     = 50
+  default     = 50 # observability.md §4 "Replication Slot 비대 > 10GB" (기본 상한 20GB 의 50%)
 }
 
 variable "max_allocated_storage_gb" {
@@ -99,4 +99,35 @@ variable "tags" {
   description = "공통 태그 (project, env, managed-by, cost-center)"
   type        = map(string)
   default     = {}
+}
+
+# ── CloudWatch 알람 (#140) ──────────────────────────────────────────────────
+variable "alarm_topic_arn" {
+  description = "알람을 보낼 SNS 토픽 ARN (modules/aws/alerting). null 이면 알람을 만들지 않는다"
+  type        = string
+  default     = null
+}
+
+variable "alarm_free_storage_gb" {
+  description = "남은 디스크(FreeStorageSpace)가 이 값(GB) 아래면 알람"
+  type        = number
+  default     = 5
+}
+
+variable "alarm_cpu_percent" {
+  description = "CPU 사용률(%)이 10분 동안 이 값을 넘으면 알람"
+  type        = number
+  default     = 80
+}
+
+variable "alarm_connections" {
+  description = "접속 수(DatabaseConnections)가 10분 동안 이 값을 넘으면 알람. max_connections(인스턴스 메모리로 정해짐)의 약 80% 로 넣는다"
+  type        = number
+  default     = 100
+}
+
+variable "alarm_slot_lag_percent" {
+  description = "복제 slot 이 붙잡은 WAL(OldestReplicationSlotLag)이 max_slot_wal_keep_size 의 이 비율(%)을 넘으면 알람"
+  type        = number
+  default     = 50 # observability.md §4 "Replication Slot 비대 > 10GB" (기본 상한 20GB 의 50%)
 }

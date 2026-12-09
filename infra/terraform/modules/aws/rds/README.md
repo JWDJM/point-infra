@@ -5,6 +5,14 @@ RDS for PostgreSQL 16 (ADR-0013): 파라미터 그룹(논리 복제·force_ssl·
 - KMS 키 정책은 AWS 기본 정책(계정 root 위임)과 같은 내용을 코드에 명시한다 (CKV2_AWS_64, #329)
 - Enhanced Monitoring: `monitoring_interval_seconds` 기본 60초, 역할 `<name>-rds-monitoring`(`AmazonRDSEnhancedMonitoringRole`). 지표는 계정 공용 로그 그룹 `RDSOSMetrics` 로 간다 (#329)
 - IAM DB 인증은 쓰지 않는다 — 앱은 서비스별 비밀번호 계정(`scripts/db/app-roles.sql`), 토큰 발급에 AWS SDK 가 필요해 DR(GCP)에서 같은 이미지가 돌지 못한다 (CKV_AWS_161 인라인 skip, #329)
+- CloudWatch 알람 (`alarms.tf`, #140): `alarm_topic_arn` 을 주면 만든다 (null 이면 없음, dev 는 끔). 알림은 SNS → Slack (`modules/aws/alerting`, #355)
+  | 알람 | 지표 | 기준 (변수, 기본값) |
+  |---|---|---|
+  | `<name>-rds-free-storage-low` P1 | FreeStorageSpace 최소 | `alarm_free_storage_gb` 5GB 미만, 5분 |
+  | `<name>-rds-replication-slot-lag` P2 | OldestReplicationSlotLag 최대 | `max_slot_wal_keep_size` 의 `alarm_slot_lag_percent` 50%(기본 10GB) 초과, 5분 (slot 없으면 정상 처리) |
+  | `<name>-rds-cpu-high` P2 | CPUUtilization 평균 | `alarm_cpu_percent` 80% 초과, 10분 |
+  | `<name>-rds-connections-high` P2 | DatabaseConnections 최대 | `alarm_connections` 초과, 10분 — max_connections 의 약 80% 로 env 에서 지정 |
+  - 수신 테스트: `aws cloudwatch set-alarm-state --alarm-name <알람> --state-value ALARM --state-reason test` (다음 평가 때 원래 상태로 돌아온다)
 - Performance Insights 는 아직 끈 상태 — 부하 테스트(#17) 뒤 결정 (Checkov baseline `CKV_AWS_353`)
 
 입력·출력: `variables.tf`, `outputs.tf`. provider·backend 는 `envs/*` 에서만 선언한다.
