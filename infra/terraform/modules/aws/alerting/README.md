@@ -22,6 +22,9 @@ Slack 전달은 **Amazon Q Developer in chat applications**(구 AWS Chatbot)가 
    - `SLACK_TEAM_ID` = `T...`
    - `SLACK_ALERT_CHANNEL_IDS` = `{"prod":"C...","dev":"C..."}` (받을 환경만)
 4. `terraform-apply` 를 dispatch (aws-dev/20-data, aws-prod/20-data) → 채널 설정 생성
+5. Slack 채널에서 `@Amazon Q preferences` → **Display notification updates in threads and main channel** 선택
+   - 기본값(threads)이면 같은 알람의 다음 알림(ALARM↔OK)이 첫 메시지의 **스레드 댓글로만** 달려서 채널에 새 알림이 안 뜬다 (#355, 2026-12-09 KST 확인)
+   - Slack 앱 알림을 받으려면 채널 알림 설정을 "모든 새 메시지"로 둔다
 
 ## 수신 확인
 
@@ -31,6 +34,8 @@ Slack 전달은 **Amazon Q Developer in chat applications**(구 AWS Chatbot)가 
 #    sns publish 로 아무 텍스트나 보내면 Q Developer 가 모르는 형식이라 Slack 에 표시되지 않을 수 있다
 aws cloudwatch set-alarm-state --alarm-name <알람> --state-value ALARM --state-reason "Slack 수신 테스트"
 ```
+
+Slack 에 안 보이면: env 의 `chatbot_logging_level = "INFO"` 로 apply 한 뒤 `aws logs tail /aws/chatbot/<name>-alerts --region us-east-1` 로 Amazon Q 가 받은 이벤트와 보낸 채널·스레드를 확인한다 (로그는 us-east-1 에만 쌓인다). 확인 후 ERROR 로 되돌린다.
 
 ## 쓰는 법
 
