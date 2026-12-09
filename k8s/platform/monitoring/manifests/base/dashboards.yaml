@@ -372,7 +372,7 @@ data:
         },
         {
           "id": 20, "type": "timeseries", "title": "ALB request · 5xx",
-          "description": "ALB 기준 1분 합계 (CloudWatch, 몇 분 늦음). 들어온 request = ALB 에 도착한 수 (왼쪽 축). ALB 5xx = 파드에 못 보냈거나 응답을 못 받아 ALB 가 만든 502·503·504 — 앱 지표에는 안 찍힌다. 앱 5xx = 앱이 응답한 5xx. 5xx 는 오른쪽 축. 위쪽 ALB 변수로 ALB 선택",
+          "description": "ALB 기준 1분 합계 (CloudWatch, 몇 분 늦음). 들어온 request = ALB 에 도착한 수 (왼쪽 축). ALB 5xx = 파드에 못 보냈거나 응답을 못 받아 ALB 가 만든 502·503·504 — 앱 지표에는 안 찍힌다. 앱 5xx = 앱이 응답한 5xx. 5xx 는 오른쪽 축. 색: prod 는 따뜻한 색(request 노랑 · ALB 5xx 빨강 · 앱 5xx 주황), dev 는 차가운 색(request 초록 · ALB 5xx 진한 파랑 · 앱 5xx 파랑). 위쪽 ALB 변수로 ALB 선택",
           "gridPos": { "h": 7, "w": 12, "x": 12, "y": 8 },
           "datasource": { "type": "cloudwatch", "uid": "cloudwatch" },
           "fieldConfig": { "defaults": { "unit": "short", "decimals": 0, "min": 0 },
@@ -380,7 +380,11 @@ data:
               { "matcher": { "id": "byRegexp", "options": "^ALB 5xx.*" },
                 "properties": [ { "id": "color", "value": { "mode": "fixed", "fixedColor": "red" } }, { "id": "custom.axisPlacement", "value": "right" }, { "id": "custom.drawStyle", "value": "bars" }, { "id": "custom.fillOpacity", "value": 60 } ] },
               { "matcher": { "id": "byRegexp", "options": "^앱 5xx.*" },
-                "properties": [ { "id": "color", "value": { "mode": "fixed", "fixedColor": "orange" } }, { "id": "custom.axisPlacement", "value": "right" }, { "id": "custom.drawStyle", "value": "bars" }, { "id": "custom.fillOpacity", "value": 60 } ] } ] },
+                "properties": [ { "id": "color", "value": { "mode": "fixed", "fixedColor": "orange" } }, { "id": "custom.axisPlacement", "value": "right" }, { "id": "custom.drawStyle", "value": "bars" }, { "id": "custom.fillOpacity", "value": 60 } ] },
+              { "matcher": { "id": "byRegexp", "options": "^ALB 5xx.*point-dev-.*" }, "properties": [ { "id": "color", "value": { "mode": "fixed", "fixedColor": "dark-blue" } } ] },
+              { "matcher": { "id": "byRegexp", "options": "^앱 5xx.*point-dev-.*" }, "properties": [ { "id": "color", "value": { "mode": "fixed", "fixedColor": "blue" } } ] },
+              { "matcher": { "id": "byRegexp", "options": "^들어온 request.*point-prod-.*" }, "properties": [ { "id": "color", "value": { "mode": "fixed", "fixedColor": "yellow" } } ] },
+              { "matcher": { "id": "byRegexp", "options": "^들어온 request.*point-dev-.*" }, "properties": [ { "id": "color", "value": { "mode": "fixed", "fixedColor": "green" } } ] } ] },
           "options": { "legend": { "displayMode": "list", "placement": "bottom" }, "tooltip": { "mode": "multi" } },
           "targets": [
             { "refId": "A", "datasource": { "type": "cloudwatch", "uid": "cloudwatch" }, "queryMode": "Metrics", "region": "default",
