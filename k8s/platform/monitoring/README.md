@@ -91,6 +91,21 @@ kubectl -n monitoring port-forward ds/alloy 12345:12345
 - **Redis 최대치 선** 은 exporter 가 `maxmemory` 를 읽을 수 있을 때만 그려진다 (ElastiCache 는 `CONFIG` 명령 제한).
 - 파드 CPU·노드 수·Pending 파드는 메인에서 뺐다 → `Point / 서비스 개요` 와 Kubernetes 기본 대시보드에서 본다.
 
+## DB 세부 대시보드 (`Point / DB`, #359)
+
+메인의 **DB 커넥션 풀 · RDS CPU** 가 이상할 때 연다 (메인 위쪽 **Point 상세** 링크). 위에서부터 읽으면 원인이 좁혀진다.
+
+| 줄 | 패널 | 데이터 | 이렇게 읽는다 |
+|---|---|---|---|
+| ① 앱 → DB 연결 | 커넥션 사용 중·유휴(풀 최대 선), 대기 요청, 획득 시간, 사용 시간, 획득 timeout | 앱 지표 `hikaricp_*` (30초) | 대기 > 0 = 풀 부족. 사용 시간 ↑ = 쿼리·트랜잭션이 길다. timeout = 사용자가 오류를 받음 |
+| ② RDS 부하 | CPU(80% 선), **CPU 크레딧**, DB 커넥션 수, 여유 메모리, 스왑 | CloudWatch `AWS/RDS` (1분 단위, 몇 분 늦음) | t4g 는 크레딧이 0 이면 CPU 가 기본 성능으로 묶인다 |
+| ③ RDS 디스크 | 읽기·쓰기 IOPS, 지연, 디스크 대기열(1 선), 처리량, 여유 스토리지 | 같음 | 대기열이 계속 1 이상 = 디스크 병목 |
+| ④ RDS 로그 | 종류별 건수(느린 쿼리·락 대기·데드락·FATAL·ERROR), 느린 쿼리·락·데드락 목록, FATAL·ERROR 목록 | CloudWatch Logs `/aws/rds/instance/<DB>/postgresql` (#194) | 데드락은 0 이어야 한다. 바인드 값은 남지 않는다 (쿼리 모양만) |
+| ⑤ 앱 로그 | DB 오류 종류별 건수(커넥션 획득 실패·락/쿼리 timeout·중복 키·그 밖의 PSQLException), 원문, db-migration Job 로그 | Loki 문자열 검색 | 중복 키는 멱등 처리로 막힌 것 — 소량은 정상 |
+
+- 위쪽 변수: `서비스`(①⑤, DB 를 쓰는 서비스만), `RDS`(②③, 여러 개), `RDS 로그`(④, 하나만). dev·prod 가 같은 AWS 계정이라 RDS 는 두 환경 것이 모두 보인다 → `point-<env>-pg` 를 고른다
+- 넣지 않은 것: DR 복제(slot lag · WAL, 논리 복제 연결 후), Top SQL(Performance Insights 필요), 테이블·인덱스 통계(postgres_exporter 필요), EBS 버스트 잔량(`EBSIOBalance%` · `EBSByteBalance%`, 수집 확인 후)
+
 ## RDS 패널
 
 `Point / 서비스 개요` 아래쪽 RDS 행은 CloudWatch(`AWS/RDS`)를 조회한다 — CPU·CPU 크레딧·커넥션·여유 메모리·여유 스토리지·읽기·쓰기 지연.
