@@ -70,3 +70,13 @@ module "backup" {
   selection_tags = { Backup = "daily", project = local.tags.project }
   tags           = local.tags
 }
+
+# AWS 알림 SNS 토픽 → Slack (#TBD). Slack ID 가 없으면 토픽만 만든다 (콘솔에서 워크스페이스 승인 후 Variables 에 넣는다)
+#   알람 규칙은 각 이슈에서 module.alerting.topic_arn 을 쓴다 (#140 RDS, #199 Budgets)
+module "alerting" {
+  source           = "../../../modules/aws/alerting"
+  name             = local.name
+  slack_team_id    = var.slack_team_id
+  slack_channel_id = lookup(var.slack_channel_ids, local.env, "")
+  tags             = local.tags
+}

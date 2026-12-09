@@ -44,3 +44,8 @@ output "loki_bucket_arn" {
   description = "Loki 버킷 ARN (30-cluster 의 Loki Pod Identity 정책)"
   value       = module.loki_storage.bucket_arn
 }
+
+output "alerts_topic_arn" {
+  description = "AWS 알림 SNS 토픽 ARN (CloudWatch 알람·Budgets·Backup 알림 대상)"
+  value       = module.alerting.topic_arn
+}
