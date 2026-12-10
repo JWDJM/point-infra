@@ -68,7 +68,9 @@ jobs:
 
       - name: "[10] 스모크 테스트"
         env:
-          DR_BASE_URL: ${{ vars.DR_BASE_URL }}   # 미설정이면 스크립트가 즉시 실패한다 (잘못된 주소로 "통과" 방지)
+          DR_BASE_URL: ${{ vars.DR_BASE_URL }}       # 미설정이면 스크립트가 즉시 실패한다 (잘못된 주소로 "통과" 방지)
+          SMOKE_EMAIL: ${{ secrets.DR_SMOKE_EMAIL }}  # 복제된 DB 에 존재하는 테스트 계정 (로그인 스모크용)
+          SMOKE_PASSWORD: ${{ secrets.DR_SMOKE_PASSWORD }}
         run: ./scripts/dr/smoke-test.sh
 
       - name: RTO 기록

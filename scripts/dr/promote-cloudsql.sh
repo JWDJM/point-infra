@@ -1,43 +1,101 @@
 #!/usr/bin/env bash
-# Cloud SQL 을 DR Primary 로 승격
+# Cloud SQL 을 DR Primary 로 승격 — point-infra#279
 # usage: promote-cloudsql.sh prepare | promote
-#  - DRILL=true  : 클론 인스턴스를 만들어 그것을 승격 (실제 복제는 유지)
-#  - DRILL=false : 실제 인스턴스 승격 (구독 해제 → 앱 계정 활성화 → 시퀀스·잔액 보정)
+#   DRILL=true  : prepare 가 클론을 만들어 그 인스턴스를 쓴다 (실 복제 유지). 단 드릴은 앱이 클론 IP 를 못 받는
+#                 한계가 있다 (dr-drill-plan.md) → 앱 로그인 검증은 전체 훈련(DRILL=false)에서 한다.
+#   DRILL=false : 실제 standby 인스턴스를 제자리 승격. 복제가 끊기므로 이후 Failback 필수 (dr-runbook §5).
 #
-# Cloud SQL 은 Private IP 전용 → GitHub runner 에서 psql 불가.
-#  prepare : runner 에서 gcloud API 만 사용 (GKE 생성 전)
-#  promote : GKE 생성 후 클러스터 내부 일회성 Pod/Job 에서 Private IP 로 psql 실행
+# 설계 C (point-infra#279): 승격 SQL 은 상시 superuser 가 아니라 평시에도 LOGIN 인 point_migrator 로 실행한다.
+#   migrator 의 최소 권한은 scripts/dr/promote-prep.sql 로 미리 1회 부여한다 (Cloud SQL 전용, 운영자 ③).
+#
+# Cloud SQL 은 Private IP(10.30.0.0/20) 전용 → GitHub runner 에서 psql 불가 (ADR-0020, dr-runbook §2).
+#   prepare : runner 에서 gcloud API 만 사용 (GKE 생성 전)
+#   promote : GKE 생성 후, 클러스터 안 일회성 Job(postgres 클라이언트)에서 Private IP 로 psql 실행
 set -euo pipefail
+
 PHASE="${1:?prepare | promote}"
-INSTANCE="${CLOUDSQL_INSTANCE:-point-dr}"
+INSTANCE="${CLOUDSQL_INSTANCE:-point-dr-pg}"   # 평시 standby 인스턴스 (terraform-ci.tf: point-dr-pg)
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+. "${SCRIPT_DIR}/_dr-lib.sh"                    # NS·MIGRATOR_SECRET·PG_IMAGE·dr_wait_job
 
 case "$PHASE" in
+  # ── prepare: runner 에서 gcloud API 만 (GKE 생성 전) ────────────────────────
   prepare)
     if [[ "${DRILL:-true}" == "true" ]]; then
-      INSTANCE="${INSTANCE}-drill-$(date +%Y%m%d%H%M)"
-      echo "[drill] clone → ${INSTANCE}"
-      # TODO: gcloud sql instances clone point-dr "${INSTANCE}"
-      # TODO: 이후 단계가 같은 인스턴스를 쓰도록 echo "CLOUDSQL_INSTANCE=${INSTANCE}" >> "$GITHUB_ENV"
+      CLONE="${INSTANCE}-drill-$(date +%Y%m%d%H%M)"
+      echo "[drill] clone ${INSTANCE} → ${CLONE} (실 복제는 원본에서 유지)"
+      gcloud sql instances clone "${INSTANCE}" "${CLONE}"
+      [[ -n "${GITHUB_ENV:-}" ]] && echo "CLOUDSQL_INSTANCE=${CLONE}" >> "$GITHUB_ENV"
+      INSTANCE="${CLONE}"
     fi
-    echo "TODO: prepare ${INSTANCE}"
+    echo "[prepare] ${INSTANCE} 상태 확인"
+    state="$(gcloud sql instances describe "${INSTANCE}" --format='value(state)')"
+    echo "state=${state}"
+    [[ "${state}" == "RUNNABLE" ]] || { echo "인스턴스가 RUNNABLE 이 아니다: ${state}" >&2; exit 1; }
     ;;
+
+  # ── promote: 클러스터 안 일회성 Job 에서 Private IP 로 psql (GKE 생성 후) ────
   promote)
-    echo "[promote] ${INSTANCE}"
-    # TODO: kubectl run/Job (postgres 클라이언트 이미지, Secret 은 External Secrets) 에서 Private IP 로 실행
-    #   -- 구독 해제 (ADR-0020). 바로 DROP 하면 RDS 의 slot 을 지우려고 접속을 시도한다:
-    #   --   실제 장애: AWS 가 응답하지 않아 멈춘다 / 드릴(클론): 원본 구독이 쓰는 slot 을 지워 평시 복제가 끊긴다
-    #   -- → slot 과의 연결을 먼저 끊고(slot_name = NONE) DROP 한다. RDS 의 slot 은 AWS 복구 후 따로 정리 (dr-runbook)
-    #   ALTER SUBSCRIPTION dr_subscription DISABLE;
-    #   ALTER SUBSCRIPTION dr_subscription SET (slot_name = NONE);
-    #   DROP SUBSCRIPTION dr_subscription;
-    #   -- 앱 계정 LOGIN (평시 NOLOGIN, scripts/db/app-roles.sql). 비밀번호는 RDS 와 같은 값이 이미 들어 있다
-    #   ALTER ROLE point_migrator LOGIN;    -- db-migration Job — 이후 Job 재시도가 성공해 서비스(wave 1)가 배포된다
-    #   ALTER ROLE user_service LOGIN;
-    #   ALTER ROLE point_command LOGIN;
-    #   ALTER ROLE point_query LOGIN;
-    #   \i scripts/dr/fix-sequences.sql
-    #   \i scripts/dr/reconcile-wallet.sql
-    echo "TODO: promote ${INSTANCE}"
+    echo "[promote] point_migrator 로 승격 SQL 실행 (클러스터 내부, ns=${NS})"
+    dr_get_credentials
+    work="$(mktemp -d)"; trap 'rm -rf "$work"' EXIT
+
+    # (A) 구독 해제 — tolerant. migrator 가 소유자가 아니면(promote-prep.sql 폴백) 실패해도 넘어가고,
+    #     운영자가 cloudsqlsuperuser 로 수동 teardown 한다 (Failback 1단계에서 어차피 RDS slot 정리).
+    #     slot 연결을 먼저 끊고 DROP → RDS 미응답(실장애)/원본 slot 삭제(드릴) 방지 (ADR-0020).
+    cat > "${work}/teardown.sql" <<'PSQL'
+ALTER SUBSCRIPTION dr_subscription DISABLE;
+ALTER SUBSCRIPTION dr_subscription SET (slot_name = NONE);
+DROP SUBSCRIPTION dr_subscription;
+PSQL
+
+    # (B) 승격 본 작업 — strict. 앱 계정 LOGIN(평시 NOLOGIN) → 시퀀스 → 지갑 보정.
+    #     point_migrator 는 평시에도 LOGIN(ADR-0025)이라 대상 아님. fix/reconcile 은 migrator 가 소유자라 수행 가능.
+    {
+      echo "ALTER ROLE user_service  LOGIN;"
+      echo "ALTER ROLE point_command LOGIN;"
+      echo "ALTER ROLE point_query   LOGIN;"
+      cat "${SCRIPT_DIR}/fix-sequences.sql"
+      cat "${SCRIPT_DIR}/reconcile-wallet.sql"
+    } > "${work}/promote.sql"
+
+    # SQL 을 ConfigMap 으로 올려 Pod 의 /sql 에 마운트
+    kubectl -n "${NS}" create configmap dr-promote-sql \
+      --from-file="${work}/teardown.sql" --from-file="${work}/promote.sql" \
+      --dry-run=client -o yaml | kubectl -n "${NS}" apply -f -
+
+    kubectl -n "${NS}" delete job dr-promote --ignore-not-found
+    kubectl -n "${NS}" apply -f - <<YAML
+apiVersion: batch/v1
+kind: Job
+metadata: { name: dr-promote, namespace: ${NS} }
+spec:
+  backoffLimit: 0
+  ttlSecondsAfterFinished: 300
+  template:
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: psql
+          image: ${PG_IMAGE}
+          envFrom: [{ secretRef: { name: ${MIGRATOR_SECRET} } }]
+          command: ["sh","-ec"]
+          args:
+            - |
+              HOST=\$(printf %s "\$DB_URL" | sed -E 's#.*//([^:/?]+).*#\1#')
+              export PGPASSWORD="\$DB_PASSWORD" PGSSLMODE=require
+              echo "[teardown] 구독 해제 (소유자 아니면 건너뜀)"
+              psql -h "\$HOST" -U "\$DB_USERNAME" -d point -f /sql/teardown.sql || echo "WARN: 구독 해제 실패 — 운영자 수동 teardown 필요"
+              echo "[promote] 계정 LOGIN · 시퀀스 · 지갑 보정"
+              psql -h "\$HOST" -U "\$DB_USERNAME" -d point -v ON_ERROR_STOP=1 -f /sql/promote.sql
+          volumeMounts: [{ name: sql, mountPath: /sql }]
+      volumes: [{ name: sql, configMap: { name: dr-promote-sql } }]
+YAML
+
+    dr_wait_job dr-promote
+    kubectl -n "${NS}" delete configmap dr-promote-sql --ignore-not-found
+    echo "[promote] 완료"
     ;;
-  *) echo "unknown phase: $PHASE" >&2; exit 2 ;;
+
+  *) echo "unknown phase: $PHASE (prepare | promote)" >&2; exit 2 ;;
 esac
