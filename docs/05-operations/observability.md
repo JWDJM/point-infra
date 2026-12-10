@@ -8,7 +8,7 @@
 |---|---|---|---|---|
 | Metrics | Prometheus (kube-prometheus-stack) — PodMonitor 로 앱 `/actuator/prometheus`(Micrometer), node-exporter, kube-state-metrics, redis-exporter(보상 Stream) | Prometheus TSDB — prod PVC 20Gi·보존 7일 (#269), dev emptyDir 12시간 (ADR-0028) | Grafana | 기록 규칙으로 p95·5xx 비율을 미리 계산 (`manifests/base/rules.yaml`) |
 | Logs | Grafana Alloy (노드마다 DaemonSet, 파드 stdout) | Loki → S3 (`modules/aws/loki-storage`), 보존 7일 | Grafana (LogQL) | `level`·`traceId` 는 앱 로그가 JSON 일 때만 |
-| 관리형 지표 | CloudWatch (RDS, ElastiCache, ALB) | CloudWatch | Grafana CloudWatch 데이터소스 (Pod Identity, 조회만) | RDS `OldestReplicationSlotLag`·`TransactionLogsDiskUsage` 포함. 5분 단위라 몇 분 늦다 |
+| 관리형 지표 | CloudWatch (RDS, ElastiCache, ALB) | CloudWatch | Grafana CloudWatch 데이터소스 (Pod Identity, 조회만) | RDS `OldestReplicationSlotLag`·`TransactionLogsDiskUsage` 포함. 1분 단위, 몇 분 늦게 보인다 |
 | 알람 | Prometheus 알람 규칙 | Alertmanager (prod 만, PVC 1Gi) | Alertmanager 화면 · Grafana `ALERTS` | 받는 곳(receiver) 없음 — Slack 등은 별도 이슈 |
 | AWS 알림 | CloudWatch 알람 · AWS Budgets · AWS Backup 등 (규칙은 각 이슈) | SNS 토픽 `point-<env>-alerts` (KMS 고객 관리형 키) | Slack — Amazon Q Developer in chat applications (`modules/aws/alerting`, #355) | Slack 워크스페이스 승인은 콘솔에서 사람이 1회. 리전 장애 때는 오지 않을 수 있다 → DR 판정은 GCP 경로 (#303) |
 | Traces | — | — | — | 미구현 (선택: Tempo / X-Ray) |
@@ -42,18 +42,20 @@ Grafana 대시보드는 `manifests/base/dashboards.yaml` 이 원본이다 (화�
 
 ## 4. 알람
 
-알람 규칙의 원본은 `manifests/base/rules.yaml`. 등급은 `severity` 라벨: critical = P1, warning = P2, info = P3.
+알람 규칙의 원본은 `manifests/base/rules.yaml`. 등급은 `severity` 라벨: critical = P1, warning = P2, info = P3. 괄호 안은 조건이 이어져야 하는 시간(`for`) — 비율·p95 는 2분 구간으로 계산한다 (#325). CloudWatch 알람 행은 알람 주기 기준
 
 | 알람 | 조건 | 심각도 | 규칙 | 대응 |
 |---|---|---|---|---|
-| 서비스 다운 | 서비스 UP 파드 0 (2분) | P1 | ✅ `PointServiceUnavailable` | [incident-response](runbooks/incident-response.md) |
-| 5xx 급증 | user-service·point-command·point-query 5xx > 1% (5분) | P1 | ✅ `PointServiceErrorRateHigh` | [incident-response](runbooks/incident-response.md) |
-| 지연 초과 | point-query·user-service p95 > 300ms (5분) | P2 | ✅ `PointServiceLatencyHigh` | 확장 상태(HPA·KEDA)·DB 커넥션 확인 |
-| 이벤트 지연 초과 | event-service p95 > 500ms (5분) | P2 | ✅ `PointEventLatencyHigh` | KEDA 확장·Redis 확인 |
+| 서비스 다운 | 서비스 UP 파드 0 또는 수집 대상 없음 (1분) | P1 | ✅ `PointServiceUnavailable` | [incident-response](runbooks/incident-response.md) |
+| 5xx 급증 | 서비스별 2분 동안 5xx ≥ 20건 (즉시) | P1 | ✅ `PointServiceErrorBurst` (#325) | [incident-response](runbooks/incident-response.md) |
+| 5xx 비율 초과 | user-service·point-command·point-query 2분 5xx 비율 > 1% (1분) | P1 | ✅ `PointServiceErrorRateHigh` | [incident-response](runbooks/incident-response.md) |
+| 지연 초과 | point-query·user-service 2분 p95 > 300ms (2분) | P2 | ✅ `PointServiceLatencyHigh` | 확장 상태(HPA·KEDA)·DB 커넥션 확인 |
+| 이벤트 지연 초과 | event-service 2분 p95 > 500ms (1분) | P2 | ✅ `PointEventLatencyHigh` | KEDA 확장·Redis 확인 |
 | 보상 지급 대기가 줄지 않음 | 대기(lag) + 처리 중(pending) > 1천 건이고 2분 동안 줄지 않음 (2분) | P2 | ✅ `PointRewardBacklogNotDraining` (#342) | point-command 확장(KEDA, #270)·DB 확인 |
 | 보상 지급 대기 많음 | 대기(lag) + 처리 중(pending) > 1만 건 (2분) — 임시값, 부하 테스트 뒤 조정 | P2 | ✅ `PointRewardBacklogHigh` (#342) | point-command 확장(KEDA, #270) 확인 |
-| DLQ(`reward:dlq`) 유입 | > 0 (1분) | P3 | ✅ `PointRewardDlqNotEmpty` | 원인 분석 후 재처리 |
+| DLQ(`reward:dlq`) 유입 | > 0 (즉시) | P3 | ✅ `PointRewardDlqNotEmpty` | 원인 분석 후 재처리 |
 | Pending 파드 | point 파드 2분 이상 Pending | P2 | ✅ `PointPodPendingLong` | Karpenter 용량(Spot)·서브넷 IP 확인 |
+| 컨테이너 OOMKilled | point 컨테이너가 메모리 limit 초과로 재시작 (즉시) | P2 | ✅ `PointContainerOOMKilled` (#325) | 메모리 limit·heap 설정 확인 |
 | ALB 5xx 급증 | ALB 가 만든 5xx + 앱 5xx 2분 동안 20건 이상 — ALB 502·503·504 는 앱 지표에 없다 | P1 | ✅ CloudWatch `point-prod-alb-5xx-burst` (#404) | ALB 5xx 면 대상(파드)·타임아웃, 앱 5xx 면 [incident-response](runbooks/incident-response.md) |
 | ALB 4xx 다량 | ALB 4xx + 앱 4xx 분당 100건 이상 2분 연속 | P2 | ✅ CloudWatch `point-prod-alb-4xx-surge` (#404) | WAF 로그 `aws-waf-logs-point-prod` 에서 IP·경로 확인 → 스캔이면 WAF 규칙 BLOCK 검토 |
 | 스캔 경로 요청 | WAF `scanner-path-probe` 5분 동안 20건 이상 (`/.env`·`/wp-admin` 등 — web 이 200 을 줘도 잡힌다) | P3 | ✅ CloudWatch `point-prod-waf-scanner-path` (#404) | WAF 로그 라벨 `point:scanner-path` 로 IP 확인 |
