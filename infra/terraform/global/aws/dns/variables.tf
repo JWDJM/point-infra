@@ -23,7 +23,7 @@ variable "gcp_dr_cert_dns_auth" {
 variable "dr_dns_failover_enabled" {
   description = "true 면 prod 주소를 Failover 레코드(Primary = AWS ALB + 깃발 헬스체크, Secondary = GCP dr-ingress-ip)로 만든다. 켜는 apply 에서 기존 단순 레코드를 지우고 다시 만들어 잠깐 접속이 끊길 수 있다 — 헬스체크 point-dr-dns-flag 가 Healthy 인 것을 확인한 뒤 켠다"
   type        = bool
-  default     = false
+  default     = true # 깃발 aws·헬스체크 Healthy 확인 후 켬 (2026-12-10 KST, #279)
 }
 
 variable "gcp_dr_ingress_ip" {
