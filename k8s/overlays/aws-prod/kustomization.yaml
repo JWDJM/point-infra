@@ -31,23 +31,23 @@ patches:
   - target: { kind: ConfigMap, name: db-migration-config }
     patch: |-
       - { op: add, path: /metadata/annotations, value: { argocd.argoproj.io/sync-wave: "-2" } }
-  # [임시 — 테스트 후 삭제, #388] 이벤트 재현 테스트용 사전 확장: 2026-12-10 15:55~17:00 KST 에만 (이벤트 16:00 시작, 로그인은 15:50 부터) (기존 수요일 cron 은 그대로)
+  # [임시 — 테스트 후 삭제, #388] 이벤트 재현 테스트용 사전 확장: 2026-12-10 16:25~17:30 KST 에만 (이벤트 16:30 시작, 로그인은 16:20 부터) (기존 수요일 cron 은 그대로)
   #   날짜 cron 이라 지우지 않으면 내년 12-10 에 다시 동작한다
   - target: { kind: ScaledObject, name: event-service }
     patch: |-
       - op: add
         path: /spec/triggers/-
-        value: { type: cron, metadata: { timezone: Asia/Seoul, start: "55 15 10 12 *", end: "0 17 10 12 *", desiredReplicas: "40" } }
+        value: { type: cron, metadata: { timezone: Asia/Seoul, start: "25 16 10 12 *", end: "30 17 10 12 *", desiredReplicas: "40" } }
   - target: { kind: ScaledObject, name: user-service }
     patch: |-
       - op: add
         path: /spec/triggers/-
-        value: { type: cron, metadata: { timezone: Asia/Seoul, start: "55 15 10 12 *", end: "0 17 10 12 *", desiredReplicas: "4" } }
+        value: { type: cron, metadata: { timezone: Asia/Seoul, start: "25 16 10 12 *", end: "30 17 10 12 *", desiredReplicas: "4" } }
   - target: { kind: ScaledObject, name: point-command }   # 당첨 보상 Stream consumer — 수요일 cron 과 같은 4
     patch: |-
       - op: add
         path: /spec/triggers/-
-        value: { type: cron, metadata: { timezone: Asia/Seoul, start: "55 15 10 12 *", end: "0 17 10 12 *", desiredReplicas: "4" } }
+        value: { type: cron, metadata: { timezone: Asia/Seoul, start: "25 16 10 12 *", end: "30 17 10 12 *", desiredReplicas: "4" } }
 images:   # CI 가 태그를 자동 커밋 (옛 overlays/aws 의 값을 그대로 옮겼다 — 사람·AI 가 newTag 를 수정하지 않는다, bump 경로 변경은 #84)
   - name: db-migration   # newTag 는 backend CI 봇이 추가한다 (직접 수정 금지)
     newName: ACCOUNT_ID.dkr.ecr.ap-northeast-2.amazonaws.com/db-migration
