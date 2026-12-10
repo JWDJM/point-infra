@@ -6,7 +6,7 @@
 - [ ] 복제 Lag p99 ≤ 5초, RDS slot `dr_subscription` 활성·`OldestReplicationSlotLag` 정상
 - [ ] Artifact Registry에 최신 db-migration·user-service·point-command·point-query 이미지 존재 (ECR과 태그 일치)
 - [ ] GCP Secret Manager 시크릿 최신화 (§6 — JWT 키·DB 비밀번호가 AWS 와 같은 값인지 해시 비교)
-- [ ] Cloud SQL 에 `scripts/dr/promote-prep.sql` 적용 — `point_migrator` 에 승격 권한(구독 소유·CREATEROLE·app role ADMIN) 부여 (상시 superuser 불필요, 설계 C, point-infra#279). 구독을 다시 만든 뒤(Failback 7단계)마다 재적용
+- [ ] Cloud SQL 에 `scripts/dr/promote-prep.sql` 적용 — `point_migrator` 에 앱 계정 LOGIN 전환 권한(CREATEROLE·app role ADMIN) 부여 (상시 superuser 불필요, 설계 C, point-infra#279). 구독 해제 권한은 Cloud SQL 이 막아(42501, 2026-12-10 실측) **폴백**: 승격 때 구독 해제만 운영자가 cloudsqlsuperuser 로 수동. 구독을 다시 만든 뒤(Failback 7단계)마다 재적용
 - [ ] `gcp-dr-compute` plan 성공 (GCS state 접근 확인)
 - [ ] Route 53 Secondary 레코드 = GCP Static IP
 - [ ] 온콜·승인자 연락망 최신

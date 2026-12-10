@@ -84,8 +84,8 @@ spec:
             - |
               HOST=\$(printf %s "\$DB_URL" | sed -E 's#.*//([^:/?]+).*#\1#')
               export PGPASSWORD="\$DB_PASSWORD" PGSSLMODE=require
-              echo "[teardown] 구독 해제 (소유자 아니면 건너뜀)"
-              psql -h "\$HOST" -U "\$DB_USERNAME" -d point -f /sql/teardown.sql || echo "WARN: 구독 해제 실패 — 운영자 수동 teardown 필요"
+              echo "[teardown] 구독 해제 시도 (Cloud SQL 은 migrator 가 구독 소유 불가 → 보통 실패, 폴백)"
+              psql -h "\$HOST" -U "\$DB_USERNAME" -d point -f /sql/teardown.sql || echo "WARN: 구독 해제를 migrator 로 못 했다(예상) — 운영자가 cloudsqlsuperuser 로 수동 teardown (promote-prep.sql 폴백 참고). 실장애면 Failback 1단계에서 정리"
               echo "[promote] 계정 LOGIN · 시퀀스 · 지갑 보정"
               psql -h "\$HOST" -U "\$DB_USERNAME" -d point -v ON_ERROR_STOP=1 -f /sql/promote.sql
           volumeMounts: [{ name: sql, mountPath: /sql }]
