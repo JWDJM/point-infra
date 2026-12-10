@@ -98,12 +98,6 @@
             "file": "/modules/aws/waf/main.tf",
             "findings": [
                 {
-                    "resource": "module.waf[\"dev\"].aws_wafv2_web_acl.this",
-                    "check_ids": [
-                        "CKV_AWS_192"
-                    ]
-                },
-                {
                     "resource": "module.waf[\"prod\"].aws_wafv2_web_acl.this",
                     "check_ids": [
                         "CKV_AWS_192"
