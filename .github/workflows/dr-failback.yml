@@ -1,16 +1,103 @@
+# AWS 정상화 후 GCP → AWS 로 되돌리는 계획된 점검 (Failback)
+# 설계: docs/06-disaster-recovery/dr-runbook.md §5
+#
+# ⚠️ Failback 은 Failover 와 다르다. Failover 는 "승인 1회 후 콘솔 0" 을 목표로 전 과정을 자동화하지만,
+#    Failback 은 '계획된 점검'이며 runbook §5 의 데이터 단계(2 동기화, 6-x Redis 되감기·대사, 7 복제 재구성)는
+#    사람의 판단이 필요하다 — 동기화 방식(역방향 복제 vs 덤프·복원)이 상황에 따라 다르고(ADR-0020),
+#    대사는 아직 수동 쿼리다(ADR-0018 후속). 그래서 이 워크플로는 '결정론적인 앞·뒤 단계'만 자동화하고,
+#    데이터 단계는 운영자가 runbook §5 를 보며 직접 수행한 뒤 stage 를 올린다.
 name: dr-failback
 on:
   workflow_dispatch:
     inputs:
+      stage:
+        description: "실행할 단계 (runbook §5 순서대로 하나씩 올린다)"
+        type: choice
+        required: true
+        options:
+          - verify            # §5-1: AWS 정상화·aws-prod plan 무변경 확인 (읽기)
+          - teardown-compute  # §5-8: gcp-dr-compute destroy (데이터 동기화·DNS 전환·복제 재구성 완료 후)
       confirm:
         description: "'FAILBACK' 입력 시 실행"
         required: true
+      data_steps_done:
+        description: "teardown-compute 전용: §5 의 2·4·5·6·7 단계(동기화·검증·DNS 전환·Redis 되감기·정방향 복제 재구성)를 모두 끝냈는가"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency: { group: dr, cancel-in-progress: false }   # failover 와 같은 그룹 — 동시에 돌지 않게
 
 jobs:
   failback:
     if: inputs.confirm == 'FAILBACK'
     runs-on: ubuntu-latest
-    environment: dr-production
+    environment: dr-production      # 승인 필요 (ADR-0011)
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
-      - run: echo "TODO - dr-runbook.md §3 절차 자동화"
+
+      # ---- §5-1: AWS 정상화 확인 (읽기) ----
+      - name: "[verify] AWS prod 무변경 plan"
+        if: inputs.stage == 'verify'
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_TF_PLAN_ROLE_ARN }}
+          aws-region: ap-northeast-2
+      - name: "[verify] setup terraform"
+        if: inputs.stage == 'verify'
+        uses: hashicorp/setup-terraform@v4
+      # 30-cluster 는 CI runner 가 EKS API 허용 IP 밖이라 plan 이 막힌다(§4.1⑤(2)) → EKS API 가 필요 없는
+      # 20-data(RDS) 계층으로 "AWS DB 정상화" 를 확인한다.
+      - name: "[verify] aws-prod/20-data plan (무변경 = AWS 정상)"
+        if: inputs.stage == 'verify'
+        working-directory: infra/terraform/envs/aws-prod/20-data
+        run: |
+          terraform init -input=false -backend-config="bucket=${{ secrets.TF_STATE_BUCKET }}"
+          terraform plan -input=false -detailed-exitcode || {
+            code=$?
+            [ "$code" = "2" ] && { echo "::warning::plan 에 변경이 있다 — AWS 상태 점검 필요"; exit 1; }
+            exit $code
+          }
+          echo "AWS prod plan 무변경 — 정상화 확인" >> "$GITHUB_STEP_SUMMARY"
+      - name: "[verify] 다음 단계 안내"
+        if: inputs.stage == 'verify'
+        run: |
+          cat <<'EOF' >> "$GITHUB_STEP_SUMMARY"
+          ### 다음 (runbook §5, 자동화 아님 — 운영자 수행)
+          1. RDS slot `dr_subscription` 제거, AWS 보상 consumer 는 축소 유지 (§5-1)
+          2. RDS ← Cloud SQL 동기화 (역방향 복제 또는 덤프·복원 — 상황에 맞게, ADR-0020) (§5-2)
+          3. 점검(쓰기 동결) → 최종 동기화 + 행 수/체크섬 검증 (§5-3,4)
+          4. DNS 를 AWS 로 전환 (§5-5)
+          5. Redis consumer group 되감기·재개·DLQ·대사 (§5-6-x)
+          6. 정방향 복제 재구성 (§5-7)
+          완료 후: stage=teardown-compute, data_steps_done=true 로 재실행
+          EOF
+
+      # ---- §5-8: 컴퓨팅 비용 원복 ----
+      - name: "[teardown] 데이터 단계 완료 확인 게이트"
+        if: inputs.stage == 'teardown-compute'
+        run: |
+          if [ "${{ inputs.data_steps_done }}" != "true" ]; then
+            echo "::error::§5 의 2·4·5·6·7 단계를 끝내지 않았다. destroy 하면 미동기화 데이터가 사라질 수 있다. data_steps_done=true 로 확인 후 재실행."
+            exit 1
+          fi
+      - name: "[teardown] GCP 인증"
+        if: inputs.stage == 'teardown-compute'
+        uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ vars.GCP_TF_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_DR_SA }}
+      - name: "[teardown] setup gcloud/terraform"
+        if: inputs.stage == 'teardown-compute'
+        uses: hashicorp/setup-terraform@v4
+      - name: "[teardown] terraform destroy envs/gcp-dr-compute"
+        if: inputs.stage == 'teardown-compute'
+        working-directory: infra/terraform/envs/gcp-dr-compute
+        run: |
+          terraform init -input=false -backend-config="bucket=${{ vars.GCP_TF_STATE_BUCKET }}"
+          terraform destroy -auto-approve -input=false
+          echo "gcp-dr-compute destroy 완료 — standby(Cloud SQL·Static IP)는 유지" >> "$GITHUB_STEP_SUMMARY"
