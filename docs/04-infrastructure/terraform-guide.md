@@ -31,7 +31,7 @@ infra/terraform/
 │   └── aws/
 │       ├── ecr/          # ECR (dev·prod 공용) — state: S3 aws/global/ecr
 │       ├── github-oidc/  # GitHub OIDC 공급자 + gha-ecr-push·gha-terraform-plan·gha-terraform-apply 역할 (dev·prod 공용) — state: S3 aws/global/github-oidc
-│       ├── dns/          # Route 53 zone + 환경별 주소 레코드 + ACM (#150) — state: S3 aws/global/dns
+│       ├── dns/          # Route 53 zone + 환경별 주소 레코드 + ACM (#150) + DNSSEC 서명·쿼리 로그(us-east-1, #330) — state: S3 aws/global/dns
 │       └── waf/          # 환경별 리전 WAF Web ACL + Gateway ALB 연결 + 로그 (#209) — state: S3 aws/global/waf
 └── envs/
     ├── aws-dev/          # 개발·검증 (ADR-0023) — 계층별 root, state: S3 aws/dev/<계층>
@@ -294,6 +294,29 @@ gh workflow run terraform-apply.yml -R JWDJM/point-infra -f root=global/aws/waf
 - 사람 손 없이 Application 전부 Synced/Healthy 가 된다 (ExternalSecret sync-wave -1, #166). 첫 sync 에서 CRD 미설치, HPA 메트릭 없음(새 Pod 의 CPU 메트릭이 생기기 전 약 1분 동안 ArgoCD 가 HPA 를 Degraded 로 본다, #182) 으로 `apps-aws-<env>` 가 몇 번 실패해도 Application retry 가 다시 시도한다 — 2026-12-03 기준 EKS 생성 약 9분, 전체 Healthy 까지 약 28분
 - 확인: `kubectl -n argocd get applications` 전부 Synced/Healthy, `http://<ALB 또는 도메인>/api/health` 200
 - Secret 값(Secrets Manager)·DB 앱 계정(`app-roles.sql`)은 클러스터 밖(20-data)에 있어 다시 할 필요 없다
+
+### Route 53 DNSSEC — 가비아 DS 등록·해제 순서 (#330)
+
+`global/aws/dns` 는 zone 서명(KSK·us-east-1 KMS 키)까지만 한다. 가비아에 DS 레코드를 넣어야 체인이 완성된다. DS 가 없는 동안은 resolver 가 검증하지 않아 응답에 영향이 없고, **DS 를 넣은 뒤부터는 순서를 틀리면 도메인 전체(dev·prod)가 응답하지 않는다** (검증하는 resolver 에서 SERVFAIL).
+
+```bash
+# 등록 (사람) — 서명이 켜진 뒤
+# 1) 서명 확인: DNSKEY·RRSIG 가 나와야 한다
+dig +dnssec alliwant.store DNSKEY @<zone NS 하나>
+# 2) DS 값: global/aws/dns 의 output dnssec_ds_record (CI apply 로그)
+# 3) 가비아 → 도메인 관리 → DNSSEC 에 DS 등록 → 전파 후 확인
+dig +dnssec alliwant.store DS      # DS 가 보여야 한다
+dig alliwant.store                 # flags 에 ad, status NOERROR
+
+# 해제·KSK 교체·KMS 키 교체 (사람) — 반드시 이 순서
+# 1) 가비아에서 DS 삭제
+# 2) 부모 DS TTL(최대 48시간)이 지날 때까지 기다린다
+# 3) 그 뒤에 Terraform 으로 서명 끄기·KSK 교체
+```
+
+- KMS 키는 비대칭이라 자동 교체가 없다 (`CKV_AWS_7` skip). 교체는 위 해제 순서 → 새 KSK → DS 재등록
+- `aws_route53_zone.main` 을 다시 만들면 NS 와 함께 DS 도 바뀐다 → 가비아 DS 를 먼저 지운다
+- DR (ADR-0016): (A) Route 53 Failover 레코드 방식은 DNSSEC 와 그대로 쓸 수 있다. (B) 외부 DNS·Secondary DNS 를 병행하려면 그쪽도 같은 키로 서명해야 하므로 DNSSEC 를 함께 설계한다
 
 ## 6. 비용 안전장치
 

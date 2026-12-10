@@ -30,18 +30,6 @@
             ]
         },
         {
-            "file": "/global/aws/dns/main.tf",
-            "findings": [
-                {
-                    "resource": "aws_route53_zone.main",
-                    "check_ids": [
-                        "CKV2_AWS_38",
-                        "CKV2_AWS_39"
-                    ]
-                }
-            ]
-        },
-        {
             "file": "/modules/aws/elasticache/main.tf",
             "findings": [
                 {
