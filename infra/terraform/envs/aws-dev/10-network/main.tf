@@ -13,8 +13,9 @@ module "vpc" {
 
   single_nat_gateway = true # NAT 1개 (FinOps)
 
-  enable_private_endpoints        = true # Interface 엔드포인트 + S3 엔드포인트 정책 (#256) — dev 먼저, 확인 후 prod
-  interface_endpoint_subnet_count = 1    # Interface 엔드포인트 ENI 1개 AZ 에만 (비용)
+  enable_private_endpoints        = true    # Interface 엔드포인트 + S3 엔드포인트 정책 (#256) — dev 먼저, 확인 후 prod
+  interface_endpoint_subnet_count = 1       # Interface 엔드포인트 ENI 1개 AZ 에만 (비용)
+  dns_firewall_mode               = "alert" # DNS Firewall: 허용 목록 밖은 기록만 — 쿼리 로그로 빠진 도메인 보충 후 block (#255)
   tags                            = local.tags
 }
 

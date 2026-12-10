@@ -4,7 +4,7 @@
 > 다른 문서는 **목표 설계(ADR)** 기준으로 쓰여 있다. 이 문서는 "그중 무엇이 실제 코드로 있는가"만 기록한다.
 > 문서와 코드가 다르면 ADR 이 우선이다 (AGENTS.md §6) — 아래 ❌/🟡 는 "문서를 고칠 곳"이 아니라 **구현할 곳**이다.
 > 상태: ✅ 구현 · 🟡 일부/스텁 · ❌ 없음
-> 이전 기준: 2026-11-23(최초) → 2026-11-29(ADR-0024 서비스 분리) → 2026-12-02(#137, CI/CD·Terraform 적용) 부분 갱신 · 2026-12-10(#403, VPC Endpoint·Flow Logs·WAF 차단 상태 · #398 prod WAF 차단) 부분 갱신
+> 이전 기준: 2026-11-23(최초) → 2026-11-29(ADR-0024 서비스 분리) → 2026-12-02(#137, CI/CD·Terraform 적용) 부분 갱신 · 2026-12-10(#403, VPC Endpoint·Flow Logs·WAF 차단 상태 · #398 prod WAF 차단 · #255 DNS Firewall dev) 부분 갱신
 
 ## 1. 한눈에 보기
 
@@ -27,7 +27,7 @@
 | 모듈 | 상태 | 비고 |
 |---|---|---|
 | `bootstrap/aws`, `bootstrap/gcp` | ✅ | S3 / GCS state 버킷 |
-| `modules/aws/vpc` | ✅ | terraform-aws-modules/vpc `~> 6.0` (AWS provider `~> 6.0`). VPC Endpoint — Interface(sts·eks-auth·secretsmanager·ecr.api·ecr.dkr, 우리 계정 principal 만) + S3 Gateway(우리 계정 버킷 + AWS 관리 버킷 읽기만), ENI 는 prod 3 AZ·dev 1 AZ (#256). logs 등 나머지는 #300. VPC Flow Logs → CloudWatch Logs, ACCEPT·REJECT 전부 (#252) |
+| `modules/aws/vpc` | ✅ | terraform-aws-modules/vpc `~> 6.0` (AWS provider `~> 6.0`). VPC Endpoint — Interface(sts·eks-auth·secretsmanager·ecr.api·ecr.dkr, 우리 계정 principal 만) + S3 Gateway(우리 계정 버킷 + AWS 관리 버킷 읽기만), ENI 는 prod 3 AZ·dev 1 AZ (#256). logs 등 나머지는 #300. VPC Flow Logs → CloudWatch Logs, ACCEPT·REJECT 전부 (#252). Route 53 Resolver DNS Firewall(허용 목록 ALLOW + 나머지 ALERT/BLOCK) + 쿼리 로그 — dev ALERT, prod 없음 (#255) |
 | `modules/aws/eks` | ✅ | terraform-aws-modules/eks `~> 21.0` (#79). API 엔드포인트 public(허용 CIDR 제한 TODO) |
 | DB 모듈 | ✅ | `modules/aws/rds` — RDS for PostgreSQL 16 Multi-AZ, 파라미터 그룹(논리 복제·force_ssl·pg_cron·max_slot_wal_keep_size), sg-rds(EKS 노드 + Cloud SQL 대역 10.30.0.0/20), KMS, Secrets Manager 관리 비밀번호 (ADR-0013, 0020, #72). dev·prod 적용됨, 느린 쿼리·락 대기 로그 CloudWatch 내보내기 (#194) |
 | `modules/aws/karpenter`, `elasticache`, `ecr`, `app-secrets` | ✅ | Karpenter AWS 쪽(IAM·SQS·EventBridge, Helm 은 ArgoCD), Valkey replication group, ECR 6개(IMMUTABLE·스캔, 수명주기: `prod-` 20개 우선 보존 + 전체 30개, #126), Secrets Manager 칸 (#80). prod 적용됨 |
