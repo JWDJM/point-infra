@@ -29,4 +29,7 @@ resource "aws_route53_record" "dr_secondary" {
   set_identifier = "gcp-secondary"
 
   failover_routing_policy { type = "SECONDARY" }
+
+  # 같은 이름의 단순 레코드가 남아 있으면 Failover 레코드를 만들 수 없다 → prod 레코드 교체가 끝난 뒤 만든다
+  depends_on = [aws_route53_record.site]
 }
