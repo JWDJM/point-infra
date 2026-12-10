@@ -19,6 +19,17 @@ dr_get_credentials() {
   gcloud container clusters get-credentials "${name}" --location="${loc}"
 }
 
+# dr_wait_namespace [ns] : ns 생성 대기 (ArgoCD wave 0 이 point ns 를 만든다 — promote/record-rpo 가 Job 을 넣기 전).
+dr_wait_namespace() {
+  local ns="${1:-$NS}" deadline
+  deadline=$(( $(date +%s) + ${DR_NS_TIMEOUT:-300} ))
+  until kubectl get ns "$ns" >/dev/null 2>&1; do
+    [[ $(date +%s) -ge $deadline ]] && { echo "namespace ${ns} 생성 대기 타임아웃 (ArgoCD sync 확인 필요)" >&2; return 1; }
+    echo "[wait] namespace ${ns} 대기..."
+    sleep 5
+  done
+}
+
 # dr_wait_job <job-name> : 완료까지 대기, 로그 출력, Job 삭제. 실패/타임아웃이면 로그 남기고 1 반환.
 #   backoffLimit 0 인 Job 전제 (실패 시 failed=1 즉시).
 dr_wait_job() {

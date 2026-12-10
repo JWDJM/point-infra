@@ -36,8 +36,15 @@ case "$PHASE" in
 
   # ── promote: 클러스터 안 일회성 Job 에서 Private IP 로 psql (GKE 생성 후) ────
   promote)
+    # 드릴 가드: 클론은 앱/마이그레이션 Secret 과 연결되지 않아(Secret 은 실 standby IP) 승격 SQL 이 클론이 아닌
+    #   실 standby 를 건드릴 위험이 있다 (dr-drill-plan.md). 드릴은 인프라 계층까지만 검증하고 승격은 건너뛴다.
+    if [[ "${DRILL:-true}" == "true" ]]; then
+      echo "[promote] DRILL=true — 실 standby 보호를 위해 승격 SQL 을 건너뛴다 (드릴은 인프라 계층만 검증)."
+      exit 0
+    fi
     echo "[promote] point_migrator 로 승격 SQL 실행 (클러스터 내부, ns=${NS})"
     dr_get_credentials
+    dr_wait_namespace
     work="$(mktemp -d)"; trap 'rm -rf "$work"' EXIT
 
     # (A) 구독 해제 — tolerant. migrator 가 소유자가 아니면(promote-prep.sql 폴백) 실패해도 넘어가고,

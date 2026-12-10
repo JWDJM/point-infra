@@ -21,8 +21,9 @@ curl -sf -H "Authorization: Bearer ${TOKEN}" "${BASE}/api/points/balance" >/dev/
 echo "[smoke] 내역 조회"
 curl -sf -H "Authorization: Bearer ${TOKEN}" "${BASE}/api/points/history" >/dev/null
 
-echo "[smoke] 이벤트 경로 503 확인 (DR 제외 서비스, ADR-0004)"
-code=$(curl -s -o /dev/null -w '%{http_code}' "${BASE}/api/events/active")
+echo "[smoke] 이벤트 경로 503 확인 (event-service 는 DR 제외, ADR-0004 → Gateway 가 /api/events/** 를 503)"
+# openapi 에 /api/events/active 는 없다 → 실제 경로(/api/events/attendance)로 확인. DR 에서는 라우팅 전에 Gateway 가 503.
+code=$(curl -s -o /dev/null -w '%{http_code}' "${BASE}/api/events/attendance")
 [[ "${code}" == "503" ]] || { echo "이벤트 경로가 503 이 아니다: ${code}" >&2; exit 1; }
 
 echo "[smoke] 통과 — 로그인·잔액·내역 OK, 이벤트 503 확인"

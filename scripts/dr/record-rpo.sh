@@ -9,6 +9,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "${SCRIPT_DIR}/_dr-lib.sh"   # NS·MIGRATOR_SECRET·PG_IMAGE·dr_wait_job
 
 dr_get_credentials
+dr_wait_namespace
 echo "[rpo] 마지막 복제·원장 시각 조회 (읽기 전용, ns=${NS})"
 kubectl -n "${NS}" delete job dr-rpo --ignore-not-found
 kubectl -n "${NS}" apply -f - <<YAML
