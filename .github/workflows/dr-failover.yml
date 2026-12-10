@@ -50,6 +50,7 @@ jobs:
         working-directory: infra/terraform/envs/gcp-dr-compute
         env:
           TF_VAR_gcp_state_bucket: ${{ vars.GCP_TF_STATE_BUCKET }}   # standby state 읽기 (terraform_remote_state)
+          TF_VAR_project_id: ${{ vars.GCP_PROJECT_ID }}
         run: |
           # backend 버킷은 versions.tf 에 CHANGE_ME 로 두고 CI 가 주입한다 (terraform-apply.yml 과 같은 방식)
           terraform init -input=false -backend-config="bucket=$TF_VAR_gcp_state_bucket"
