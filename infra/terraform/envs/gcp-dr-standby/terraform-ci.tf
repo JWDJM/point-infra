@@ -45,7 +45,7 @@ locals {
     "roles/container.admin",      # GKE 생성·삭제 + 클러스터 안 helm(ArgoCD)·kubectl Job (RBAC 생성 포함)
     "roles/compute.networkAdmin", # Cloud NAT (standby Router 에 추가)
     "roles/cloudsql.admin",       # promote-cloudsql.sh 클론·승격 (#279) — cloudsql.editor 로 되는지는 공식 문서 확인 필요
-    "roles/viewer",               # refresh·data source 읽기
+    "roles/browser",              # data "google_project"(gke 모듈) 읽기. 기본 역할 viewer 는 쓰지 않는다 (CKV_GCP_117) — 나머지 읽기는 위 역할에 포함
   ])
 }
 
