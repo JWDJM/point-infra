@@ -67,7 +67,9 @@ Grafana 대시보드는 `manifests/base/dashboards.yaml` 이 원본이다 (화�
 | RDS CPU | > 80% (10분) | P2 | ✅ CloudWatch `point-prod-rds-cpu-high` (#140) | 느린 쿼리 로그(#194)·이벤트 부하 확인 |
 | RDS 접속 수 | > max_connections 의 약 80% (10분) | P2 | ✅ CloudWatch `point-prod-rds-connections-high` (#140) | 파드 수 × Hikari 풀 크기 확인 |
 | VPN 터널 Down | 1개 Down | P3 / 전부 Down P1 | ❌ | |
-| ElastiCache 메모리 | > 75% | P2 | ❌ | Stream 보존(`XTRIM MINID`) 동작·이벤트 규모 확인. 가득 차면 판정·기록이 모두 막힌다 |
+| ElastiCache 메모리 | 노드별 > 75% (10분) | P2 | ✅ CloudWatch `point-prod-redis-00N-memory-high` (#415) | Stream 보존(`XTRIM MINID`) 동작·이벤트 규모 확인. 가득 차면 판정·기록이 모두 막힌다 |
+| ElastiCache eviction | 노드별 5분 동안 1건 이상 — 정상이면 0 | P2 | ✅ CloudWatch `point-prod-redis-00N-evictions` (#415) | 메모리 한도 도달. 판정용 TTL 키가 지워졌을 수 있어 이벤트 판정 결과 확인 + 메모리 알람과 같은 대응 |
+| ElastiCache CPU | 노드별 > 45% (15분) — vCPU 2개 노드 AWS 권장값 90 / vCPU 수 | P2 | ✅ CloudWatch `point-prod-redis-00N-cpu-high` (#415) | 이벤트 부하·느린 명령(`SLOWLOG`) 확인, 지속되면 노드 타입 상향 검토 |
 | 예산 | 월 예산 80% | P3 | ❌ | FinOps 점검 |
 
 - ALB 알람(#404)의 요청 수·4xx·5xx 에는 같은 ALB 뒤의 Grafana·ArgoCD 도 섞인다 (#357) → 건수 기준을 여유 있게 잡았다. 기준값은 `infra/terraform/global/aws/waf/locals.tf`

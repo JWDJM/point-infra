@@ -39,6 +39,9 @@ module "redis" {
   # TLS 전환 완료 (#197): 앱·redis-exporter 가 TLS 로 옮긴 뒤(#338) 평문 차단
   transit_encryption_enabled = true
   transit_encryption_mode    = "required"
+
+  # CloudWatch 알람 → SNS → Slack (#415). 메모리 75%·eviction·CPU 45% (노드별)
+  alarm_topic_arn = module.alerting.topic_arn
 }
 
 # 키 구성은 k8s/platform/external-secrets/README.md
