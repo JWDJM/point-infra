@@ -17,7 +17,7 @@ locals {
       require_alb = true # 운영 ALB 를 못 찾으면 연결을 지우지 않고 plan 을 실패시킨다
       rule_actions = {
         ip_reputation    = "count"
-        known_bad_inputs = "block"
+        known_bad_inputs = "count"
         common           = "count"
         rate_limit       = "count"
         scanner_path     = "count"
@@ -30,7 +30,7 @@ locals {
       require_alb = false # dev 는 30-cluster 를 지울 수 있다 → ALB 가 없으면 연결만 건너뜀
       rule_actions = {
         ip_reputation    = "count"
-        known_bad_inputs = "block"
+        known_bad_inputs = "count"
         common           = "count"
         rate_limit       = "count"
         scanner_path     = "count"

@@ -18,9 +18,3 @@ variable "gcp_dr_cert_dns_auth" {
     data = "f5758a29-4c3c-4d25-9344-31fe98c3ddbd.7.authorize.certificatemanager.goog."
   }
 }
-
-variable "query_log_retention_days" {
-  description = "Route 53 쿼리 로그 보존 기간(일). WAF prod 로그와 같은 30일"
-  type        = number
-  default     = 30
-}

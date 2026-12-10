@@ -26,7 +26,6 @@ locals {
 #   오탐 확인은 헤더를 가린 CloudWatch Logs(아래)와 CloudWatch 지표로 한다
 
 resource "aws_wafv2_web_acl" "this" {
-  #checkov:skip=CKV_AWS_192:관리형 규칙을 dynamic "rule" 로 만들어 Checkov 가 규칙 이름·override_action 을 해석하지 못한다(항상 FAILED). KnownBadInputs(Log4j 포함)는 dev·prod 모두 block (global/aws/waf locals, #330). count 로 되돌리면 이 skip 을 지우고 baseline 에 다시 넣는다
   name        = "${var.name}-web-acl"
   description = "Gateway ALB regional WAF, ADR-0014"
   scope       = "REGIONAL"

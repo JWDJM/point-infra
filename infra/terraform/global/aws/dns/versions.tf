@@ -19,10 +19,3 @@ provider "aws" {
   region = var.region
   default_tags { tags = local.tags }
 }
-
-# Route 53 DNSSEC 의 KMS 키와 쿼리 로그 그룹은 us-east-1 에만 둘 수 있다 (Route 53 요구 사항, #330)
-provider "aws" {
-  alias  = "us_east_1"
-  region = "us-east-1"
-  default_tags { tags = local.tags }
-}

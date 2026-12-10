@@ -17,8 +17,3 @@ output "site_records" {
   description = "만들어진 주소 레코드 (환경 => FQDN). ALB 가 없는 환경은 빠진다"
   value       = { for env, r in aws_route53_record.site : env => r.fqdn }
 }
-
-output "dnssec_ds_record" {
-  description = "가비아 DNSSEC 설정에 넣을 DS 레코드 (키 태그·알고리즘·다이제스트 유형·다이제스트). 넣기 전 순서는 main.tf DNSSEC 주석 참고"
-  value       = aws_route53_key_signing_key.main.ds_record
-}
