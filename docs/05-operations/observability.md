@@ -66,6 +66,7 @@ Grafana 대시보드는 `manifests/base/dashboards.yaml` 이 원본이다 (화�
 | RDS 디스크 부족 | 남은 디스크 < 5GB (5분) | P1 | ✅ CloudWatch `point-prod-rds-free-storage-low` (#140) | 자동 확장 상한(`max_allocated_storage`)·slot 비대·로그 확인 |
 | RDS CPU | > 80% (10분) | P2 | ✅ CloudWatch `point-prod-rds-cpu-high` (#140) | 느린 쿼리 로그(#194)·이벤트 부하 확인 |
 | RDS 접속 수 | > max_connections 의 약 80% (10분) | P2 | ✅ CloudWatch `point-prod-rds-connections-high` (#140) | 파드 수 × Hikari 풀 크기 확인 |
+| AWS Backup 작업 실패 | `point-prod-backup-vault` 백업 작업 FAILED·ABORTED·EXPIRED (이벤트, 약 5분 내) | P2 | ✅ EventBridge `point-prod-backup-job-failed` (#419) | 작업의 `statusMessage` 확인 → 다음 02:00 KST 일간 백업 성공 여부 확인. PITR(7일)은 별개라 바로 복구 불가 상황은 아님 |
 | VPN 터널 Down | 1개 Down | P3 / 전부 Down P1 | ❌ | |
 | ElastiCache 메모리 | 노드별 > 75% (10분) | P2 | ✅ CloudWatch `point-prod-redis-00N-memory-high` (#415) | Stream 보존(`XTRIM MINID`) 동작·이벤트 규모 확인. 가득 차면 판정·기록이 모두 막힌다 |
 | ElastiCache eviction | 노드별 5분 동안 1건 이상 — 정상이면 0 | P2 | ✅ CloudWatch `point-prod-redis-00N-evictions` (#415) | 메모리 한도 도달. 판정용 TTL 키가 지워졌을 수 있어 이벤트 판정 결과 확인 + 메모리 알람과 같은 대응 |
@@ -73,5 +74,5 @@ Grafana 대시보드는 `manifests/base/dashboards.yaml` 이 원본이다 (화�
 | 예산 | 월 예산 80% | P3 | ❌ | FinOps 점검 |
 
 - ALB 알람(#404)의 요청 수·4xx·5xx 에는 같은 ALB 뒤의 Grafana·ArgoCD 도 섞인다 (#357) → 건수 기준을 여유 있게 잡았다. 기준값은 `infra/terraform/global/aws/waf/locals.tf`
-- ❌ 는 아직 규칙이 없다. CloudWatch 지표 알람은 CloudWatch Alarm(Terraform) → SNS `point-<env>-alerts` → Slack 으로 만든다 (#140·#355). prod 만, dev 는 끔
+- ❌ 는 아직 규칙이 없다. AWS 서비스 이벤트(Backup 등)는 EventBridge 규칙 → 같은 SNS 토픽 (#419). CloudWatch 지표 알람은 CloudWatch Alarm(Terraform) → SNS `point-<env>-alerts` → Slack 으로 만든다 (#140·#355). prod 만, dev 는 끔
 - dev 는 Alertmanager 가 없어 알림 상태 관리가 없다. 발생 중 알람은 Grafana `ALERTS` 지표로 dev 에서도 보인다

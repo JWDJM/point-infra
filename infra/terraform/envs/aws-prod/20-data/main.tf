@@ -77,6 +77,9 @@ module "backup" {
   name           = local.name
   selection_tags = { Backup = "daily", project = local.tags.project }
   tags           = local.tags
+
+  # 백업 작업 실패·중단·만료 → SNS → Slack (#419)
+  alert_topic_arn = module.alerting.topic_arn
 }
 
 # AWS 알림 SNS 토픽 → Slack (#355). Slack ID 가 없으면 토픽만 만든다 (콘솔에서 워크스페이스 승인 후 Variables 에 넣는다)
