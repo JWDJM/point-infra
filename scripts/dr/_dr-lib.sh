@@ -16,7 +16,8 @@ dr_get_credentials() {
   local name loc
   read -r name loc <<<"$(gcloud container clusters list --filter="name=${DR_CLUSTER}" --format='value(name,location)' | head -1)"
   [[ -n "${name:-}" ]] || { echo "클러스터 ${DR_CLUSTER} 를 찾을 수 없다 (terraform apply 완료 전?)" >&2; return 1; }
-  gcloud container clusters get-credentials "${name}" --location="${loc}"
+  # --dns-endpoint: 클러스터는 IP 로 오는 접근을 막고 DNS 엔드포인트 + IAM 으로만 연다 (modules/gcp/gke, #173)
+  gcloud container clusters get-credentials "${name}" --location="${loc}" --dns-endpoint
 }
 
 # dr_wait_namespace [ns] : ns 생성 대기 (ArgoCD wave 0 이 point ns 를 만든다 — promote/record-rpo 가 Job 을 넣기 전).
