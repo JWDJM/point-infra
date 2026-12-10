@@ -18,10 +18,10 @@ locals {
       require_alb = true # 운영 ALB 를 못 찾으면 연결을 지우지 않고 plan 을 실패시킨다
       rule_actions = {
         ip_reputation    = "count"
-        known_bad_inputs = "count"
+        known_bad_inputs = "block" # prod 7일 매칭 4건, 모두 /.git 스캔·오탐 0 (#398)
         common           = "count"
         rate_limit       = "count"
-        scanner_path     = "count"
+        scanner_path     = "block" # 위와 같음 — dev 먼저 차단·관찰 후 전환 (#398)
       }
       rate_limit         = 2000
       log_retention_days = 30
