@@ -12,8 +12,23 @@
 | 데이터 | 전송 암호화 | TLS 1.2+, RDS `rds.force_ssl=1`, ElastiCache 전송 암호화, Cloud SQL SSL 필수, 논리 복제 접속 `sslmode=require` |
 | 데이터 | 개인정보 | 이름·연락처 컬럼 애플리케이션 레벨 암호화, 로그 마스킹 |
 | 시크릿 | 코드/이미지에 시크릿 금지 | Secrets Manager / Secret Manager + External Secrets Operator |
-| 공급망 | 이미지 취약점 | Trivy(CI, Critical 시 실패), ECR 스캔 |
+| 공급망 | 이미지 취약점 | Trivy(CI, CRITICAL·HIGH 중 패치가 있는 것이면 실패 — 아래 1-1), ECR 스캔 |
 | 감사 | 변경 추적 | CloudTrail, GCP Audit Logs, EKS audit log, Git 이력 |
+
+## 1-1. 이미지 취약점 정책 (#400)
+
+| 항목 | 규칙 |
+|---|---|
+| CI 게이트 | point-backend·point-frontend `ci.yml` 의 Trivy: `severity: CRITICAL,HIGH`, `ignore-unfixed: true`, `exit-code: 1` — 패치가 나온 CRITICAL·HIGH 가 하나라도 있으면 push 하지 않는다. 패치가 없는 CVE 는 개발자가 고칠 수 없으므로 막지 않는다 |
+| OS 패키지 | runtime 이미지는 빌드마다 OS 패키지를 올린다 (backend `apt-get upgrade` point-backend#74, frontend `apk upgrade` point-frontend#14). 베이스 이미지가 새로 나오기 전에 나온 보안 패치도 들어간다 |
+| 예외 (`.trivyignore`) | 고칠 방법이 없거나 영향이 없을 때만. 한 줄에 CVE 하나, 바로 위 주석에 **사유·관련 이슈**, 끝에 **만료일** `exp:YYYY-MM-DD`(최대 30일 — 지나면 다시 막힌다). 추가·연장은 PR 리뷰 1명 이상 |
+| 조치 기한 | 배포된 이미지에서 새로 발견된 CVE: CRITICAL 15일, HIGH 30일 (CISA BOD 19-02 기준). 기한 안에 고치지 못하면 위 예외 절차를 밟는다 |
+
+```text
+# 예: .trivyignore (리포 루트)
+# 사유: 취약 함수(xyz)를 쓰지 않음 · 패치 대기 · point-backend#00
+CVE-2026-00000 exp:2027-01-09
+```
 
 ## 2. IAM 역할 목록 (AWS)
 
