@@ -4,7 +4,7 @@
 > 다른 문서는 **목표 설계(ADR)** 기준으로 쓰여 있다. 이 문서는 "그중 무엇이 실제 코드로 있는가"만 기록한다.
 > 문서와 코드가 다르면 ADR 이 우선이다 (AGENTS.md §6) — 아래 ❌/🟡 는 "문서를 고칠 곳"이 아니라 **구현할 곳**이다.
 > 상태: ✅ 구현 · 🟡 일부/스텁 · ❌ 없음
-> 이전 기준: 2026-11-23(최초) → 2026-11-29(ADR-0024 서비스 분리) → 2026-12-02(#137, CI/CD·Terraform 적용) 부분 갱신
+> 이전 기준: 2026-11-23(최초) → 2026-11-29(ADR-0024 서비스 분리) → 2026-12-02(#137, CI/CD·Terraform 적용) 부분 갱신 · 2026-12-10(#403, VPC Endpoint·Flow Logs·WAF 차단 상태) 부분 갱신
 
 ## 1. 한눈에 보기
 
@@ -12,7 +12,7 @@
 |---|---|---|
 | 애플리케이션 (point-backend) | ✅ 핵심 경로 | 회원가입(비밀번호 대·소문자·숫자·특수문자, point-backend#58)·로그인(JWT + refresh token), 잔액·내역·사용, 출석, 퀴즈(**정답 검증** — 오답 422·1인 1회, point-backend#56 / 즉시 지급, ADR-0018), 원장 반영 Redis Stream(Lua 판정 + `XADD`, consumer group·재시도·DLQ·7일 보존, ADR-0019), 운영 API(로그인 필요, point-backend#57). **서비스 분리(ADR-0024) ✅**: user-service·point-command·point-query + db-migration(Flyway Job)·libs/common, 서비스별 DB 계정·권한(원장은 INSERT 만). asset·cs·대기열·환불은 없음 |
 | 프론트엔드 (point-frontend) | ✅ 핵심 화면 | 로그인/가입(비밀번호 조건 체크 목록, point-frontend#48), 홈, 이벤트(오답 표시, point-frontend#49), 결제, 내역, 관리자(이벤트 현황은 조회 전용) |
-| Terraform (AWS) | 🟡 | vpc, eks, rds(RDS for PostgreSQL 16 Multi-AZ, ADR-0013, #72), karpenter, elasticache, ecr, app-secrets, `argocd-bootstrap`(30-cluster, #93) 작성. **aws-dev·aws-prod 10·20·30 + global(ecr·github-oidc·dns·waf) 적용됨** — dev 는 상시 운영(ADR-0028, #125), 도메인 `alliwant.store`·`dev.alliwant.store` + ACM·HTTPS(#150), 리전 WAF Web ACL dev·prod(#209). VPC Interface Endpoint 는 논의 중(#198) |
+| Terraform (AWS) | 🟡 | vpc, eks, rds(RDS for PostgreSQL 16 Multi-AZ, ADR-0013, #72), karpenter, elasticache, ecr, app-secrets, `argocd-bootstrap`(30-cluster, #93) 작성. **aws-dev·aws-prod 10·20·30 + global(ecr·github-oidc·dns·waf) 적용됨** — dev 는 상시 운영(ADR-0028, #125), 도메인 `alliwant.store`·`dev.alliwant.store` + ACM·HTTPS(#150), 리전 WAF Web ACL dev·prod(#209). VPC Endpoint(Interface 5종 + S3 Gateway, 계정 제한 정책) dev·prod 적용(#256), 나머지 AWS API 엔드포인트는 #300 |
 | Terraform (GCP) | 🟡 | `envs/gcp-dr-standby` CI plan·apply 동작(WIF, `GCP_TF_ENABLED`, #147) — WIF·AR push SA·Secret Manager 칸. argocd-bootstrap 작성. network·cloudsql·gke·vpn 모듈은 스텁 (#171~#174 진행 중, network #191) |
 | K8s / GitOps | 🟡 | base(서비스 4개, web, db-migration Job, maintenance), overlays(aws-dev·aws-prod·gcp-dr), Gateway API, ExternalSecret ✅. **prod 동작**: root-aws-prod(Karpenter·LBC·ESO·KEDA·모니터링 Application) + apps-aws-prod(Terraform 생성, 래퍼 `overlays/aws-<env>-ecr` 에서 ECR 주소 주입 #100) Synced/Healthy — dev·prod 모두. 모니터링 스택(kube-prometheus-stack·Loki·Alloy·redis-exporter) 동작, Grafana `/grafana`·ArgoCD `/argocd` Gateway 경로 노출(#139, #206), HTTPS 443 + 80 → 443 리다이렉트(#150) |
 | CI/CD | 🟡 | 앱: 테스트·빌드·Trivy → ECR push(`dev-sha-*`) → dev bump PR, `promote`(`prod-sha-*` → prod bump PR) ✅ (#84, #126). ECR + Artifact Registry 이중 push ✅ (#107). infra: terraform-plan·apply(승인, `TF_ACTIVE_ENVS="dev prod"`, GCP standby, 30-cluster 로컬 예외 #116) ✅, plan PR 코멘트 ✅ (#203), drift-detect ✅ (#202). 브랜치 보호 미적용(#6 논의) |
@@ -27,11 +27,11 @@
 | 모듈 | 상태 | 비고 |
 |---|---|---|
 | `bootstrap/aws`, `bootstrap/gcp` | ✅ | S3 / GCS state 버킷 |
-| `modules/aws/vpc` | ✅ | terraform-aws-modules/vpc `~> 6.0` (AWS provider `~> 6.0`). VPC Endpoint(ecr·sts·secretsmanager·logs)는 TODO |
+| `modules/aws/vpc` | ✅ | terraform-aws-modules/vpc `~> 6.0` (AWS provider `~> 6.0`). VPC Endpoint — Interface(sts·eks-auth·secretsmanager·ecr.api·ecr.dkr, 우리 계정 principal 만) + S3 Gateway(우리 계정 버킷 + AWS 관리 버킷 읽기만), ENI 는 prod 3 AZ·dev 1 AZ (#256). logs 등 나머지는 #300. VPC Flow Logs → CloudWatch Logs, ACCEPT·REJECT 전부 (#252) |
 | `modules/aws/eks` | ✅ | terraform-aws-modules/eks `~> 21.0` (#79). API 엔드포인트 public(허용 CIDR 제한 TODO) |
 | DB 모듈 | ✅ | `modules/aws/rds` — RDS for PostgreSQL 16 Multi-AZ, 파라미터 그룹(논리 복제·force_ssl·pg_cron·max_slot_wal_keep_size), sg-rds(EKS 노드 + Cloud SQL 대역 10.30.0.0/20), KMS, Secrets Manager 관리 비밀번호 (ADR-0013, 0020, #72). dev·prod 적용됨, 느린 쿼리·락 대기 로그 CloudWatch 내보내기 (#194) |
 | `modules/aws/karpenter`, `elasticache`, `ecr`, `app-secrets` | ✅ | Karpenter AWS 쪽(IAM·SQS·EventBridge, Helm 은 ArgoCD), Valkey replication group, ECR 6개(IMMUTABLE·스캔, 수명주기: `prod-` 20개 우선 보존 + 전체 30개, #126), Secrets Manager 칸 (#80). prod 적용됨 |
-| `modules/aws/waf` | ✅ | 리전 Web ACL(관리형 규칙 3종 + IP Rate-based + 스캔 경로 탐지, 규칙별 COUNT/BLOCK `rule_actions`, 기본 COUNT) + Gateway ALB 연결 + CloudWatch Logs. `global/aws/waf` 가 dev·prod 별로 호출 (#209). dev·prod 적용됨. 옛 스텁 `modules/aws/edge` 는 삭제 (#277) |
+| `modules/aws/waf` | ✅ | 리전 Web ACL(관리형 규칙 3종 + IP Rate-based + 스캔 경로 탐지, 규칙별 COUNT/BLOCK `rule_actions`, 기본 COUNT) + Gateway ALB 연결 + CloudWatch Logs. `global/aws/waf` 가 dev·prod 별로 호출 (#209). dev·prod 적용됨. 차단 상태: dev 는 Known Bad Inputs·스캔 경로 BLOCK(#398, 근거 로그 분석 #397), prod 는 전부 COUNT. 입구 CloudWatch 알람(ALB 5xx·4xx·트래픽 급증, WAF 스캔 경로 → Slack)은 prod 만 (#404). 옛 스텁 `modules/aws/edge` 는 삭제 (#277) |
 | `modules/aws/argocd-bootstrap` | ✅ | helm_release ArgoCD(system 노드 고정) + root Application `root-aws-<env>` + 앱 Application `apps-aws-<env>`(kustomize.images 로 ECR 주소 주입, #100), 30-cluster 에서 호출 (#93) |
 | `modules/gcp/argocd-bootstrap` | ✅ | helm_release ArgoCD + root Application `root-gcp-dr` + 앱 Application `apps-gcp-dr`(래퍼 `overlays/gcp-dr-ar`, kustomize.images 로 AR 주소 주입, #122). gcp-dr-compute 호출은 GKE 모듈과 함께 TODO |
 | `modules/gcp/network`, `cloudsql`, `gke`, `shared/vpn` | 🟡 스텁 | 다른 팀원 진행 중 (#171~#174, network PR #191) |
