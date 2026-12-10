@@ -97,7 +97,10 @@ jobs:
       - name: "[teardown] terraform destroy envs/gcp-dr-compute"
         if: inputs.stage == 'teardown-compute'
         working-directory: infra/terraform/envs/gcp-dr-compute
+        env:
+          TF_VAR_gcp_state_bucket: ${{ vars.GCP_TF_STATE_BUCKET }}   # standby state 읽기 (terraform_remote_state)
+          TF_VAR_project_id: ${{ vars.GCP_PROJECT_ID }}
         run: |
-          terraform init -input=false -backend-config="bucket=${{ vars.GCP_TF_STATE_BUCKET }}"
+          terraform init -input=false -backend-config="bucket=$TF_VAR_gcp_state_bucket"
           terraform destroy -auto-approve -input=false
           echo "gcp-dr-compute destroy 완료 — standby(Cloud SQL·Static IP)는 유지" >> "$GITHUB_STEP_SUMMARY"
