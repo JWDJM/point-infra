@@ -32,3 +32,15 @@ module "ops_workstation" {
   state_bucket = var.state_bucket
   tags         = local.tags
 }
+
+# 부하 발생기 (#375) — 평소 0대. 부하 테스트 기간에만 늘리는 PR → CI apply, 끝나면 0 으로 되돌린다
+#   ALB 는 NAT EIP 로 들어오는 요청만 받으므로 nat_public_ips 를 alb_ingress_cidrs 에 사람이 추가한다 (terraform-guide "부하 발생기")
+module "load_generator" {
+  source         = "../../../modules/aws/load-generator"
+  name           = local.name
+  region         = var.region
+  vpc_id         = module.vpc.vpc_id
+  subnet_ids     = slice(module.vpc.app_subnet_ids, 0, 2) # AZ 2개
+  instance_count = 2                                      # 2026-12-10~ 단계 부하 테스트 (#372) — 끝나면 0
+  tags           = local.tags
+}

@@ -42,3 +42,8 @@ output "database_route_table_ids" {
   description = "Private-Data 라우트 테이블 (VPN 경로 전파용)"
   value       = module.vpc.database_route_table_ids
 }
+
+output "nat_public_ips" {
+  description = "NAT EIP — VPC 안에서 인터넷으로 나갈 때의 출발 IP (부하 발생기 → ALB 허용 IP, #375)"
+  value       = module.vpc.nat_public_ips
+}

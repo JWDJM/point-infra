@@ -250,6 +250,34 @@ point-tf 30-cluster apply tfplan
 | `aws_eks_addon` 의 `addon_version` 변경 | #231 부터 버전을 `modules/aws/eks` 변수 `addon_versions` 로 고정 — PR 로 올린 경우에만 나와야 한다 | 노드 롤링 교체 — dev 먼저, prod 는 이벤트 시간을 피해서. 올리는 법은 아래 "EKS 애드온 버전 올리기" |
 | `module.observability` IAM 정책·역할 update + data `will be read during apply` | `depends_on` 앞(module.eks 등)에 변경이 남아 있어 계산이 apply 로 밀림 — 실제 정책 내용은 같다 | 앞의 변경을 apply 하면 사라진다 |
 
+### 부하 발생기 — EC2 에서 k6 실행 (#375)
+
+PC 한 대는 약 2,000 RPS 가 한계다 (2026-12-10). 5천~2만 RPS 는 VPC 안 EC2 에서 k6 를 돌린다 (`modules/aws/load-generator`, prod 10-network).
+
+| 항목 | 내용 |
+|---|---|
+| 대수 · 사양 | `instance_count`(평소 0) × `c7i.4xlarge` (16 vCPU, 1대에 약 1만 RPS), AZ 2개에 번갈아 |
+| 접속 | SSM Session Manager 만 (인바운드 0). 역할은 `AmazonSSMManagedInstanceCore` 만 — AWS 리소스를 바꿀 수 없다 |
+| 출발 IP | NAT EIP (AZ 별). ALB 는 허용 IP 만 받으므로 `alb_ingress_cidrs` 에 추가해야 한다 |
+| 도구 | k6 고정 버전, git, jq. `TZ=Asia/Seoul` |
+
+```bash
+# 1) 켜기 — envs/aws-prod/10-network/main.tf 의 instance_count 를 2 로 바꾸는 PR → CI apply (환경 승인)
+# 2) 허용 IP (사람, AGENTS §4.1 ③·⑤(2)) — prod 작업 서버에서. IP 값은 이슈에 쓰지 않는다
+point-tf 10-network output -json nat_public_ips          # NAT EIP 목록
+#    → Parameter Store /point/prod/30-cluster/tfvars 의 alb_ingress_cidrs 에 <EIP>/32 추가 (위 "허용 IP 추가·삭제")
+point-tf 30-cluster plan -out=tfplan && point-tf 30-cluster apply tfplan
+# 3) 접속 — 대상 ID 는 10-network output load_generator_instance_ids
+aws ssm start-session --target <instance-id>
+bash -l
+git clone "$POINT_REPO_URL" && cd point-infra/load-test/k6   # 시나리오·명령은 load-test/k6/README.md
+# 4) 끄기 — instance_count 0 PR, 허용 IP 에서 NAT EIP 제거 (2 와 같은 절차)
+```
+
+- WAF `rate-limit-per-ip`(IP 당 5분 2,000건)는 **count 모드여야 한다** — block 이면 NAT EIP 몇 개로 나가는 부하가 막힌다 (`global/aws/waf/locals.tf`)
+- NAT EIP 를 허용하면 VPC 안의 모든 것(EKS 파드 포함)이 NAT 를 거쳐 ALB 에 닿는다 — 테스트 기간에만
+- 여러 대에서 동시에 시작할 때: `sleep $(( $(date -d '13:20' +%s) - $(date +%s) )) && k6 run ...` (서버 TZ 가 KST)
+
 ### 30-cluster 재생성 (destroy → apply)
 
 10·20 은 그대로 두고 클러스터만 다시 만든다. 사람이 공용 작업 서버에서 실행한다 (아래 절, #232 · AGENTS §4.1 ⑤(2) — destroy 전 정리도 이 절의 명령만, #180). 실행 기록은 작업 이슈에 남긴다. 2026-12-03 aws-dev 에서 검증 (#178).

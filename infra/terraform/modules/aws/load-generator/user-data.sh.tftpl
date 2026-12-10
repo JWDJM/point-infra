@@ -1,0 +1,39 @@
+#!/bin/bash
+# 부하 발생기 초기 설정 (#375) — k6 고정 버전 설치 + 연결 수천 개를 위한 OS 튜닝
+# templatefile 변수: k6_version, region, git_repo_url
+set -euxo pipefail
+
+dnf install -y git jq
+
+# 내려받기는 전용 임시 폴더에서
+work=$(mktemp -d)
+cd "$work"
+curl -fsSLo k6.tgz "https://github.com/grafana/k6/releases/download/v${k6_version}/k6-v${k6_version}-linux-amd64.tar.gz"
+tar -xzf k6.tgz
+install -m 0755 "k6-v${k6_version}-linux-amd64/k6" /usr/local/bin/k6
+cd /
+k6 version
+
+# 출발 포트 범위를 넓히고 TIME_WAIT 포트를 재사용한다 (연결 수천 개)
+cat >/etc/sysctl.d/90-k6.conf <<'SYSCTL'
+net.ipv4.ip_local_port_range = 1024 65535
+net.ipv4.tcp_tw_reuse = 1
+net.core.somaxconn = 65535
+SYSCTL
+sysctl --system
+
+# 열 수 있는 파일(= 연결) 수. SSM 세션은 SSM agent 의 자식 프로세스라 agent 의 한도를 올린다
+mkdir -p /etc/systemd/system/amazon-ssm-agent.service.d
+cat >/etc/systemd/system/amazon-ssm-agent.service.d/nofile.conf <<'UNIT'
+[Service]
+LimitNOFILE=250000
+UNIT
+systemctl daemon-reload
+systemctl restart amazon-ssm-agent
+
+# 모든 세션 공통 기본값 (SSM 세션은 ssm-user 로 들어온다). 시각은 KST 로 보이게
+cat >/etc/profile.d/point-k6.sh <<PROFILE
+export AWS_REGION=${region}
+export POINT_REPO_URL=${git_repo_url}
+export TZ=Asia/Seoul
+PROFILE
