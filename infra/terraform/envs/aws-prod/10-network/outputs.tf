@@ -55,3 +55,14 @@ output "vgw_id" {
   description = "VGW ID — envs/shared-vpn (#265) 이 읽는다"
   value       = module.vpc.vgw_id
 }
+
+output "nat_public_ips" {
+  description = "NAT EIP — alb_ingress_cidrs 에 넣을 부하 발생기 출발 IP (#375)"
+  value       = module.vpc.nat_public_ips
+  sensitive   = true # public 레포의 CI 로그에 IP 를 남기지 않는다. 작업 서버에서 point-tf 10-network output 으로 본다
+}
+
+output "load_generator_instance_ids" {
+  description = "부하 발생기 SSM 접속 대상 — aws ssm start-session --target <id>"
+  value       = module.load_generator.instance_ids
+}
