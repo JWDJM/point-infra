@@ -43,3 +43,9 @@ variable "tags" {
   type        = map(string)
   default     = {}
 }
+
+variable "alert_topic_arn" {
+  description = "백업 작업 실패(FAILED·ABORTED·EXPIRED) 알림을 보낼 SNS 토픽 ARN (modules/aws/alerting). null 이면 만들지 않는다 (#419)"
+  type        = string
+  default     = null
+}
