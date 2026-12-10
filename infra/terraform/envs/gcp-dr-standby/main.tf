@@ -9,9 +9,10 @@
 locals {
   apis = [
     "compute.googleapis.com",
-    "servicenetworking.googleapis.com", # Private Service Access
-    "sqladmin.googleapis.com",          # Cloud SQL
-    "certificatemanager.googleapis.com" # Certificate Manager (#282)
+    "servicenetworking.googleapis.com",  # Private Service Access
+    "sqladmin.googleapis.com",           # Cloud SQL
+    "certificatemanager.googleapis.com", # Certificate Manager (#282)
+    "container.googleapis.com",          # GKE — gcp-dr-compute 에서 이동 (#295)
   ]
   labels = {
     project     = "point-platform"

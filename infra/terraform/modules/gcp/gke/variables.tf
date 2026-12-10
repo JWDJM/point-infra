@@ -53,3 +53,8 @@ variable "labels" {
   description = "리소스 라벨"
   default     = {}
 }
+
+variable "node_service_account" {
+  type        = string
+  description = "노드 풀이 쓸 SA email(gcp-dr-standby의 gke-node.tf)"
+}

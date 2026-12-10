@@ -35,6 +35,18 @@ locals {
     "roles/cloudsql.admin",                  # Cloud SQL point-dr-pg (#174)
     "roles/certificatemanager.editor",       # gcp-dr HTTPS 인증서·인증서 맵 (#282)
   ])
+
+  # dr-failover.yml (environment dr-production 승인 job) 만 DR SA 를 가장한다 (#295)
+  dr_failover_subjects = ["${local.terraform_subject_prefix}:environment:dr-production"]
+
+  # DR SA 의 프로젝트 역할: gcp-dr-compute apply + DR 스크립트에 필요한 것만. 프로젝트 IAM 관리 권한은 주지 않는다
+  #   (노드 SA·바인딩은 gke-node.tf 가 평시에 만든다)
+  dr_failover_project_roles = toset([
+    "roles/container.admin",      # GKE 생성·삭제 + 클러스터 안 helm(ArgoCD)·kubectl Job (RBAC 생성 포함)
+    "roles/compute.networkAdmin", # Cloud NAT (standby Router 에 추가)
+    "roles/cloudsql.admin",       # promote-cloudsql.sh 클론·승격 (#279) — cloudsql.editor 로 되는지는 공식 문서 확인 필요
+    "roles/viewer",               # refresh·data source 읽기
+  ])
 }
 
 # point-infra 전용 공급자. 기존 github-oidc(backend·frontend main 만)와 조건이 달라 따로 둔다
@@ -141,6 +153,60 @@ resource "google_service_account_iam_member" "terraform_apply_wif" {
   for_each = toset(local.terraform_apply_subjects)
 
   service_account_id = google_service_account.terraform_apply.name
+  role               = "roles/iam.workloadIdentityUser"
+  member             = "principal://iam.googleapis.com/${google_iam_workload_identity_pool.github.name}/subject/${each.value}"
+}
+
+# --- dr-failover ----------------------------------------------------------------------------------
+# dr-failover.yml 이 gcp-dr-compute 를 apply 할 때 쓰는 SA (vars.GCP_DR_SA, #295)
+resource "google_service_account" "dr_failover" {
+  account_id   = "gha-dr-failover-gcp"
+  display_name = "GitHub Actions dr-failover (GCP)"
+  description  = "point-infra dr-failover.yml (environment dr-production 승인) 의 gcp-dr-compute apply·DR 스크립트 (WIF, 키 없음)"
+
+  depends_on = [google_project_service.wif]
+}
+
+resource "google_project_iam_member" "dr_failover" {
+  #checkov:skip=CKV_GCP_49:DR failover SA — GKE·NAT·Cloud SQL 승격용. environment dr-production 승인으로만 쓴다 (#295)
+  for_each = local.dr_failover_project_roles
+
+  project = var.project_id
+  role    = each.value
+  member  = google_service_account.dr_failover.member
+}
+
+# 노드 풀에 노드 SA 를 붙이려면 그 SA 에 대한 serviceAccountUser 가 필요하다 — 프로젝트 전체가 아니라 노드 SA 에만
+resource "google_service_account_iam_member" "dr_failover_node_sa_user" {
+  service_account_id = google_service_account.gke_node.name
+  role               = "roles/iam.serviceAccountUser"
+  member             = google_service_account.dr_failover.member
+}
+
+# standby state 읽기 (gcp-dr-compute 의 terraform_remote_state)
+resource "google_storage_bucket_iam_member" "dr_failover_state_read" {
+  bucket = var.gcp_state_bucket
+  role   = "roles/storage.objectViewer"
+  member = google_service_account.dr_failover.member
+}
+
+# gcp-dr-compute state(·락 파일)에만 쓰기 — standby state 는 못 바꾼다
+resource "google_storage_bucket_iam_member" "dr_failover_state_write" {
+  bucket = var.gcp_state_bucket
+  role   = "roles/storage.objectAdmin"
+  member = google_service_account.dr_failover.member
+
+  condition {
+    title       = "gcp-dr-compute-state-only"
+    description = "envs/gcp-dr-compute/ 접두어만"
+    expression  = "resource.name.startsWith(\"projects/_/buckets/${var.gcp_state_bucket}/objects/envs/gcp-dr-compute/\")"
+  }
+}
+
+resource "google_service_account_iam_member" "dr_failover_wif" {
+  for_each = toset(local.dr_failover_subjects)
+
+  service_account_id = google_service_account.dr_failover.name
   role               = "roles/iam.workloadIdentityUser"
   member             = "principal://iam.googleapis.com/${google_iam_workload_identity_pool.github.name}/subject/${each.value}"
 }

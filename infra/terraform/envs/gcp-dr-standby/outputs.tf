@@ -67,3 +67,13 @@ output "dr_cert_dns_auth_record" {
   description = "Route 53 에 넣을 DNS 인증 CNAME (global/aws/dns, #282)"
   value       = google_certificate_manager_dns_authorization.dr.dns_resource_record[0]
 }
+
+output "gke_node_sa_email" {
+  description = "GKE 노드 SA email — gcp-dr-compute 가 노드 풀에 붙인다 (#295)"
+  value       = google_service_account.gke_node.email
+}
+
+output "gcp_dr_sa_email" {
+  description = "dr-failover SA email — point-infra Variable GCP_DR_SA 에 등록 (#295)"
+  value       = google_service_account.dr_failover.email
+}

@@ -23,10 +23,6 @@ locals {
     cost-center = "portfolio"
   }
 }
-resource "google_project_service" "container" {
-  service            = "container.googleapis.com"
-  disable_on_destroy = false # 팀 공용 프로젝트 → destroy 때 API 를 끄지 않는다
-}
 resource "google_compute_router_nat" "this" {
   name                               = "point-dr-nat"
   nat_ip_allocate_option             = "AUTO_ONLY"
@@ -40,22 +36,22 @@ resource "google_compute_router_nat" "this" {
 }
 
 module "gke" {
-  source              = "../../modules/gcp/gke"
-  name                = "point-dr-gke"
-  zone                = "${var.region}-a"
-  network             = local.standby.network_name
-  subnetwork          = local.standby.subnet_name
-  pods_range_name     = local.standby.pods_range_name
-  services_range_name = local.standby.services_range_name
-  master_ipv4_cidr    = "10.20.16.0/28"
-  node_count          = 2
-  machine_type        = "e2-standard-4" # 4 vCPU / 16GB
+  source               = "../../modules/gcp/gke"
+  name                 = "point-dr-gke"
+  zone                 = "${var.region}-a"
+  network              = local.standby.network_name
+  subnetwork           = local.standby.subnet_name
+  pods_range_name      = local.standby.pods_range_name
+  services_range_name  = local.standby.services_range_name
+  master_ipv4_cidr     = "10.20.16.0/28"
+  node_count           = 2
+  machine_type         = "e2-standard-4" # 4 vCPU / 16GB
+  node_service_account = local.standby.gke_node_sa_email
 
   labels = local.labels
 
   # NAT가 먼저 생성되어야 노드가 외부 이미지(ArgoCD, ESO 차트)를 받는다
   depends_on = [
-    google_project_service.container,
     google_compute_router_nat.this,
   ]
 }
