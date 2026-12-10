@@ -54,6 +54,10 @@ Grafana 대시보드는 `manifests/base/dashboards.yaml` 이 원본이다 (화�
 | 보상 지급 대기 많음 | 대기(lag) + 처리 중(pending) > 1만 건 (2분) — 임시값, 부하 테스트 뒤 조정 | P2 | ✅ `PointRewardBacklogHigh` (#342) | point-command 확장(KEDA, #270) 확인 |
 | DLQ(`reward:dlq`) 유입 | > 0 (1분) | P3 | ✅ `PointRewardDlqNotEmpty` | 원인 분석 후 재처리 |
 | Pending 파드 | point 파드 2분 이상 Pending | P2 | ✅ `PointPodPendingLong` | Karpenter 용량(Spot)·서브넷 IP 확인 |
+| ALB 5xx 급증 | ALB 가 만든 5xx + 앱 5xx 2분 동안 20건 이상 — ALB 502·503·504 는 앱 지표에 없다 | P1 | ✅ CloudWatch `point-prod-alb-5xx-burst` (#404) | ALB 5xx 면 대상(파드)·타임아웃, 앱 5xx 면 [incident-response](runbooks/incident-response.md) |
+| ALB 4xx 다량 | ALB 4xx + 앱 4xx 분당 100건 이상 2분 연속 | P2 | ✅ CloudWatch `point-prod-alb-4xx-surge` (#404) | WAF 로그 `aws-waf-logs-point-prod` 에서 IP·경로 확인 → 스캔이면 WAF 규칙 BLOCK 검토 |
+| 스캔 경로 요청 | WAF `scanner-path-probe` 5분 동안 20건 이상 (`/.env`·`/wp-admin` 등 — web 이 200 을 줘도 잡힌다) | P3 | ✅ CloudWatch `point-prod-waf-scanner-path` (#404) | WAF 로그 라벨 `point:scanner-path` 로 IP 확인 |
+| 트래픽 급증 | ALB 요청 초당 500 이상 (1분 평균) — 이벤트 피크·부하 테스트에도 울린다 | P3 | ✅ CloudWatch `point-prod-alb-traffic-surge` (#404) | 이벤트·부하 테스트가 아니면 확장(파드·노드)·WAF 확인 |
 | Route 53 Health Check 실패 | 3회 연속 | P1 | ❌ | DR 판단 절차 진입 |
 | 복제 Lag 초과 | > 30초 (5분) | P1 | ❌ | RPO 위반 위험 → 구독 상태(`pg_stat_subscription`)·VPN 점검 |
 | Replication Slot 비대 | > 10GB (`max_slot_wal_keep_size` 의 50%, 5분) | P2 | ✅ CloudWatch `point-prod-rds-replication-slot-lag` (#140) | 구독 정지 여부 확인. 상한을 넘으면 slot 이 무효화돼 재동기화 필요 |
@@ -64,5 +68,6 @@ Grafana 대시보드는 `manifests/base/dashboards.yaml` 이 원본이다 (화�
 | ElastiCache 메모리 | > 75% | P2 | ❌ | Stream 보존(`XTRIM MINID`) 동작·이벤트 규모 확인. 가득 차면 판정·기록이 모두 막힌다 |
 | 예산 | 월 예산 80% | P3 | ❌ | FinOps 점검 |
 
+- ALB 알람(#404)의 요청 수·4xx·5xx 에는 같은 ALB 뒤의 Grafana·ArgoCD 도 섞인다 (#357) → 건수 기준을 여유 있게 잡았다. 기준값은 `infra/terraform/global/aws/waf/locals.tf`
 - ❌ 는 아직 규칙이 없다. CloudWatch 지표 알람은 CloudWatch Alarm(Terraform) → SNS `point-<env>-alerts` → Slack 으로 만든다 (#140·#355). prod 만, dev 는 끔
 - dev 는 Alertmanager 가 없어 알림 상태 관리가 없다. 발생 중 알람은 Grafana `ALERTS` 지표로 dev 에서도 보인다
