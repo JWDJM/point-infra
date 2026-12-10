@@ -38,10 +38,10 @@ locals {
       require_alb = false # dev 는 30-cluster 를 지울 수 있다 → ALB 가 없으면 연결만 건너뜀
       rule_actions = {
         ip_reputation    = "count"
-        known_bad_inputs = "count"
-        common           = "count"
-        rate_limit       = "count"
-        scanner_path     = "count"
+        known_bad_inputs = "block" # #397 로그 분석: 오탐 0 (#398)
+        common           = "count" # Grafana PATCH 가 SizeRestrictions_BODY 에 걸린다 (#397)
+        rate_limit       = "count" # 부하 테스트가 IP 당 5분 2,000건을 넘는다 (#397)
+        scanner_path     = "block" # #397 로그 분석: 오탐 0 (#398)
       }
       rate_limit         = 2000
       log_retention_days = 7
