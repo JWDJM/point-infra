@@ -9,6 +9,12 @@ variable "retention_days" {
   default     = 14
 }
 
+variable "noncurrent_retention_days" {
+  description = "버전 관리로 남은 이전 버전(삭제·덮어쓴 객체)을 며칠 뒤 지울지. 실수 복구 기간 (#330)"
+  type        = number
+  default     = 7
+}
+
 variable "force_destroy" {
   description = "destroy 할 때 버킷 안의 로그까지 지울지. dev 는 true (재생성 편의), prod 는 false"
   type        = bool

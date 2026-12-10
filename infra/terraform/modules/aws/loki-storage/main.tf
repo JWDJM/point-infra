@@ -26,6 +26,15 @@ resource "aws_s3_bucket_public_access_block" "loki" {
   restrict_public_buckets = true
 }
 
+# 버전 관리 (#330, CKV_AWS_21): 실수로 지우거나 덮어쓴 chunk·인덱스를 noncurrent_retention_days 동안 되살릴 수 있다
+#   Loki compactor 의 삭제는 삭제 마커만 남기므로, 아래 수명 주기가 이전 버전과 빈 삭제 마커를 지운다 (안 지우면 비용이 계속 는다)
+resource "aws_s3_bucket_versioning" "loki" {
+  bucket = aws_s3_bucket.loki.id
+  versioning_configuration {
+    status = "Enabled"
+  }
+}
+
 # 안전망: Loki compactor 가 지우지 못한 객체도 일정 기간 뒤 삭제
 resource "aws_s3_bucket_lifecycle_configuration" "loki" {
   bucket = aws_s3_bucket.loki.id
@@ -36,7 +45,27 @@ resource "aws_s3_bucket_lifecycle_configuration" "loki" {
     expiration {
       days = var.retention_days
     }
+    # 삭제·덮어쓰기로 이전 버전이 된 객체
+    noncurrent_version_expiration {
+      noncurrent_days = var.noncurrent_retention_days
+    }
+    # 끝나지 않은 멀티파트 업로드 조각 (#330, CKV_AWS_300) — 보이지 않게 저장 비용만 쌓인다
+    abort_incomplete_multipart_upload {
+      days_after_initiation = 1
+    }
   }
+  # 이전 버전이 모두 지워지고 남은 삭제 마커. expiration 의 days 와 한 블록에 같이 쓸 수 없어 규칙을 나눈다
+  rule {
+    id     = "remove-expired-delete-markers"
+    status = "Enabled"
+    filter {}
+    expiration {
+      expired_object_delete_marker = true
+    }
+  }
+
+  # 버전 관리가 먼저 켜져 있어야 noncurrent 규칙이 의미가 있다
+  depends_on = [aws_s3_bucket_versioning.loki]
 }
 
 # HTTPS 가 아닌 접근 거부
