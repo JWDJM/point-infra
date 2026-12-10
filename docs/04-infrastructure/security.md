@@ -4,7 +4,7 @@
 
 | 계층 | 통제 | 구현 |
 |---|---|---|
-| 엣지 | DDoS, 봇, Rate Limit | AWS Shield Standard, 리전 WAF(ALB 연결, `global/aws/waf` #209): Managed Rules(IP Reputation, Known Bad Inputs, Common) + IP 별 Rate-based rule + 스캔 경로 탐지 규칙(`/.env`·`/.git`·`/actuator` 등, 라벨 `point:scanner-path`). 처음에는 COUNT 로 관찰 후 **규칙별로** 차단 전환(`global/aws/waf/locals.tf` 의 `rule_actions`). 현재 dev 는 Known Bad Inputs·스캔 경로를 차단, 나머지는 COUNT — Common 은 Grafana 오탐, Rate-based 는 부하 테스트 때문 (로그 분석 #397, 전환 #398), 규칙에 걸린 요청만 CloudWatch Logs `aws-waf-logs-point-<env>` 에 기록(`authorization`·`cookie` 헤더 가림). 인증 헤더 원문이 남는 요청 샘플(sampled requests)은 끔 |
+| 엣지 | DDoS, 봇, Rate Limit | AWS Shield Standard, 리전 WAF(ALB 연결, `global/aws/waf` #209): Managed Rules(IP Reputation, Known Bad Inputs, Common) + IP 별 Rate-based rule + 스캔 경로 탐지 규칙(`/.env`·`/.git`·`/actuator` 등, 라벨 `point:scanner-path`). 처음에는 COUNT 로 관찰 후 **규칙별로** 차단 전환(`global/aws/waf/locals.tf` 의 `rule_actions`). 현재 dev·prod 모두 Known Bad Inputs·스캔 경로를 차단(dev 먼저 전환·관찰 후 prod), 나머지는 COUNT — Common 은 Grafana 오탐, Rate-based 는 부하 테스트 때문 (로그 분석 #397, 전환 #398), 규칙에 걸린 요청만 CloudWatch Logs `aws-waf-logs-point-<env>` 에 기록(`authorization`·`cookie` 헤더 가림). 인증 헤더 원문이 남는 요청 샘플(sampled requests)은 끔 |
 | 네트워크 | 망분리, 최소 개방 | Private Subnet, SG 최소 포트, VPC Endpoint, 클라우드 간 VPN |
 | 계정/권한 | 최소 권한, 장기 키 금지 | IAM Role + OIDC, EKS Pod Identity, GKE Workload Identity |
 | K8s | 파드 권한 최소화 | Pod Security Standards(restricted), NetworkPolicy, non-root 이미지 (non-root·securityContext 적용. AWS point 네임스페이스는 NetworkPolicy 기본 차단 + 필요한 통신만 허용 — `k8s/components/aws/network-policy.yaml`, #254. PSS 라벨은 아직 없음) |

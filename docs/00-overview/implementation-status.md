@@ -4,7 +4,7 @@
 > 다른 문서는 **목표 설계(ADR)** 기준으로 쓰여 있다. 이 문서는 "그중 무엇이 실제 코드로 있는가"만 기록한다.
 > 문서와 코드가 다르면 ADR 이 우선이다 (AGENTS.md §6) — 아래 ❌/🟡 는 "문서를 고칠 곳"이 아니라 **구현할 곳**이다.
 > 상태: ✅ 구현 · 🟡 일부/스텁 · ❌ 없음
-> 이전 기준: 2026-11-23(최초) → 2026-11-29(ADR-0024 서비스 분리) → 2026-12-02(#137, CI/CD·Terraform 적용) 부분 갱신 · 2026-12-10(#403, VPC Endpoint·Flow Logs·WAF 차단 상태) 부분 갱신
+> 이전 기준: 2026-11-23(최초) → 2026-11-29(ADR-0024 서비스 분리) → 2026-12-02(#137, CI/CD·Terraform 적용) 부분 갱신 · 2026-12-10(#403, VPC Endpoint·Flow Logs·WAF 차단 상태 · #398 prod WAF 차단) 부분 갱신
 
 ## 1. 한눈에 보기
 
@@ -31,7 +31,7 @@
 | `modules/aws/eks` | ✅ | terraform-aws-modules/eks `~> 21.0` (#79). API 엔드포인트 public(허용 CIDR 제한 TODO) |
 | DB 모듈 | ✅ | `modules/aws/rds` — RDS for PostgreSQL 16 Multi-AZ, 파라미터 그룹(논리 복제·force_ssl·pg_cron·max_slot_wal_keep_size), sg-rds(EKS 노드 + Cloud SQL 대역 10.30.0.0/20), KMS, Secrets Manager 관리 비밀번호 (ADR-0013, 0020, #72). dev·prod 적용됨, 느린 쿼리·락 대기 로그 CloudWatch 내보내기 (#194) |
 | `modules/aws/karpenter`, `elasticache`, `ecr`, `app-secrets` | ✅ | Karpenter AWS 쪽(IAM·SQS·EventBridge, Helm 은 ArgoCD), Valkey replication group, ECR 6개(IMMUTABLE·스캔, 수명주기: `prod-` 20개 우선 보존 + 전체 30개, #126), Secrets Manager 칸 (#80). prod 적용됨 |
-| `modules/aws/waf` | ✅ | 리전 Web ACL(관리형 규칙 3종 + IP Rate-based + 스캔 경로 탐지, 규칙별 COUNT/BLOCK `rule_actions`, 기본 COUNT) + Gateway ALB 연결 + CloudWatch Logs. `global/aws/waf` 가 dev·prod 별로 호출 (#209). dev·prod 적용됨. 차단 상태: dev 는 Known Bad Inputs·스캔 경로 BLOCK(#398, 근거 로그 분석 #397), prod 는 전부 COUNT. 입구 CloudWatch 알람(ALB 5xx·4xx·트래픽 급증, WAF 스캔 경로 → Slack)은 prod 만 (#404). 옛 스텁 `modules/aws/edge` 는 삭제 (#277) |
+| `modules/aws/waf` | ✅ | 리전 Web ACL(관리형 규칙 3종 + IP Rate-based + 스캔 경로 탐지, 규칙별 COUNT/BLOCK `rule_actions`, 기본 COUNT) + Gateway ALB 연결 + CloudWatch Logs. `global/aws/waf` 가 dev·prod 별로 호출 (#209). dev·prod 적용됨. 차단 상태: dev·prod 모두 Known Bad Inputs·스캔 경로 BLOCK, 나머지(IP Reputation·Common·Rate-based)는 COUNT (#398, 근거 로그 분석 #397 · prod 7일 매칭 4건 모두 `/.git` 스캔). 입구 CloudWatch 알람(ALB 5xx·4xx·트래픽 급증, WAF 스캔 경로 → Slack)은 prod 만 (#404). 옛 스텁 `modules/aws/edge` 는 삭제 (#277) |
 | `modules/aws/argocd-bootstrap` | ✅ | helm_release ArgoCD(system 노드 고정) + root Application `root-aws-<env>` + 앱 Application `apps-aws-<env>`(kustomize.images 로 ECR 주소 주입, #100), 30-cluster 에서 호출 (#93) |
 | `modules/gcp/argocd-bootstrap` | ✅ | helm_release ArgoCD + root Application `root-gcp-dr` + 앱 Application `apps-gcp-dr`(래퍼 `overlays/gcp-dr-ar`, kustomize.images 로 AR 주소 주입, #122). gcp-dr-compute 호출은 GKE 모듈과 함께 TODO |
 | `modules/gcp/network`, `cloudsql`, `gke`, `shared/vpn` | 🟡 스텁 | 다른 팀원 진행 중 (#171~#174, network PR #191) |
