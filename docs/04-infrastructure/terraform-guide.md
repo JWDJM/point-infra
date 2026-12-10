@@ -7,7 +7,7 @@
 ```
 infra/terraform/
 ├── bootstrap/
-│   ├── aws/              # S3 state 버킷 (버전관리, 암호화)
+│   ├── aws/              # S3 state 버킷 (버전관리, 암호화, 수명 주기) + 계정 공용 S3 접근 로그 버킷 (#330) — 사람이 로컬 apply
 │   └── gcp/              # GCS state 버킷 (AWS 비의존)
 ├── modules/
 │   ├── aws/
@@ -52,6 +52,7 @@ infra/terraform/
 | `gcp-dr-compute` | GCS | **DR 실행 시 AWS 접근 불가 상황에서 apply 해야 함** |
 | `shared-vpn` | S3, key `shared/vpn/terraform.tfstate` | AWS·GCP 양쪽 리소스. AWS 가 살아 있을 때만 의미가 있는 복제 경로 (#265) |
 
+- **state 버킷 보호 (#330)**: 이전 버전은 최근 20개를 기간과 상관없이 남기고 그보다 오래된 것만 90일 뒤 지운다. 접근 기록은 계정 공용 접근 로그 버킷(`point-platform-access-logs-<계정 ID>`, 접두사 `tfstate/`, 90일)에 남는다. `bootstrap/aws` 는 CI 가 apply 하지 않는다 — CI 역할은 state 버킷 수명 주기를 바꿀 수 없다(github-oidc guardrails). 바꾸면 사람이 이 폴더(로컬 state)에서 plan → apply 하고 결과를 이슈에 남긴다
 - 환경 간 값 참조는 `terraform_remote_state` 대신 **명시적 변수/출력 파일**로 전달 → DR 시 AWS state 조회 실패로 막히는 상황 방지.
   - 예: `gcp-dr-compute`는 `gcp-dr-standby`(GCS)의 출력만 참조한다.
 - **예외: 같은 AWS 환경 안의 계층 사이**(`20-data` → `10-network`, `30-cluster` → `10-network`·`20-data`)는 `terraform_remote_state` 를 쓴다 (ADR-0023). 다른 환경(dev ↔ prod)이나 GCP 는 읽지 않는다.

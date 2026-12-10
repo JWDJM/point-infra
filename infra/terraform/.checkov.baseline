@@ -1,18 +1,6 @@
 {
     "failed_checks": [
         {
-            "file": "/bootstrap/aws/main.tf",
-            "findings": [
-                {
-                    "resource": "aws_s3_bucket.state",
-                    "check_ids": [
-                        "CKV2_AWS_61",
-                        "CKV_AWS_18"
-                    ]
-                }
-            ]
-        },
-        {
             "file": "/bootstrap/gcp/main.tf",
             "findings": [
                 {
