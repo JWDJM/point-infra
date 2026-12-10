@@ -17,7 +17,7 @@ locals {
       require_alb = true # 운영 ALB 를 못 찾으면 연결을 지우지 않고 plan 을 실패시킨다
       rule_actions = {
         ip_reputation    = "count"
-        known_bad_inputs = "count"
+        known_bad_inputs = "block"
         common           = "count"
         rate_limit       = "count"
         scanner_path     = "count"
