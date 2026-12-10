@@ -37,6 +37,7 @@ resource "google_compute_router_nat" "this" {
 
 module "gke" {
   source               = "../../modules/gcp/gke"
+  project_id           = var.project_id
   name                 = "point-dr-gke"
   zone                 = "${var.region}-a"
   network              = local.standby.network_name
