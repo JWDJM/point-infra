@@ -77,3 +77,8 @@ output "gcp_dr_sa_email" {
   description = "dr-failover SA email — point-infra Variable GCP_DR_SA 에 등록 (#295)"
   value       = google_service_account.dr_failover.email
 }
+
+output "dr_dns_flag_url" {
+  description = "DR DNS 깃발 공개 URL — Route 53 헬스체크 대상, switch-dns.sh 가 내용을 aws/gcp 로 바꾼다 (#279)"
+  value       = "https://storage.googleapis.com/${google_storage_bucket.dr_dns_flag.name}/${google_storage_bucket_object.dr_dns_flag.name}"
+}
