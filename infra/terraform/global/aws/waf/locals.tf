@@ -30,7 +30,7 @@ locals {
       require_alb = false # dev 는 30-cluster 를 지울 수 있다 → ALB 가 없으면 연결만 건너뜀
       rule_actions = {
         ip_reputation    = "count"
-        known_bad_inputs = "count"
+        known_bad_inputs = "block"
         common           = "count"
         rate_limit       = "count"
         scanner_path     = "count"
