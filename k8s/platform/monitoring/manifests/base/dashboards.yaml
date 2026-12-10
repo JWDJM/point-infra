@@ -136,7 +136,7 @@ data:
           "options": { "showTime": true, "wrapLogMessage": true, "sortOrder": "Descending" },
           "targets": [ { "refId": "A", "expr": "{namespace=\"point\", level=~\"WARN|ERROR\"}" } ]
         },
-        { "id": 10, "type": "row", "title": "RDS (CloudWatch — 5분 단위, 몇 분 늦게 보임, 위쪽 rds 로 DB 선택)", "collapsed": false, "panels": [],
+        { "id": 10, "type": "row", "title": "RDS (CloudWatch — 1분 단위, 몇 분 늦게 보임, 위쪽 rds 로 DB 선택)", "collapsed": false, "panels": [],
           "gridPos": { "h": 1, "w": 24, "x": 0, "y": 42 } },
         {
           "id": 11, "type": "timeseries", "title": "RDS CPU 사용률",
