@@ -2,25 +2,7 @@
 # docs/04-infrastructure/terraform-guide.md 참조
 data "google_project" "this" {}
 
-# ─────────────────────────────────────────────────────────────
-# ① 노드 서비스 계정 (= EKS 노드 IAM 역할)
-#    기본값(Compute 기본 SA)은 "편집자" 권한이라 너무 넓다 → 최소 권한 SA 를 직접 만든다
-# ─────────────────────────────────────────────────────────────
-resource "google_service_account" "node" {
-  account_id   = "${var.name}-node" # 6~30자, 소문자
-  display_name = "${var.name} node"
-}
-
-resource "google_project_iam_member" "node" {
-  for_each = toset([
-    "roles/logging.logWriter",       # 노드 로그 → Cloud Logging
-    "roles/monitoring.metricWriter", # 메트릭 → Cloud Monitoring
-    "roles/artifactregistry.reader", # 이미지 pull (= AmazonEC2ContainerRegistryReadOnly)
-  ])
-  project = data.google_project.this.project_id
-  role    = each.value
-  member  = "serviceAccount:${google_service_account.node.email}"
-}
+# ① 노드 서비스 계정은 gcp-dr-standby(gke-node.tf)가 평시에 만든다 (#295) — DR SA 에 프로젝트 IAM 관리 권한을 주지 않기 위해
 
 # ─────────────────────────────────────────────────────────────
 # ② 클러스터 (컨트롤 플레인) — 생성 약 5~10분
@@ -89,8 +71,8 @@ resource "google_container_node_pool" "default" {
   node_config {
     machine_type    = var.machine_type
     disk_size_gb    = 30
-    service_account = google_service_account.node.email
-    oauth_scopes    = ["https://www.googleapis.com/auth/cloud-platform"] # 실제 권한은 위 IAM 역할로 제한
+    service_account = var.node_service_account
+    oauth_scopes    = ["https://www.googleapis.com/auth/cloud-platform"] # 실제 권한은 노드 SA 의 IAM 역할로 제한 (gcp-dr-standby gke-node.tf)
 
     # 노드의 메타데이터 서버를 Workload Identity 용으로 (파드가 노드 SA 를 훔쳐 쓰지 못하게)
     workload_metadata_config {
@@ -103,5 +85,4 @@ resource "google_container_node_pool" "default" {
     auto_repair  = true # 고장 노드 자동 교체
     auto_upgrade = true # release_channel 에 맞춰 자동 업그레이드
   }
-  depends_on = [google_project_iam_member.node]
 }
