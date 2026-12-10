@@ -92,3 +92,11 @@ resource "aws_s3_bucket_policy" "loki" {
   policy     = data.aws_iam_policy_document.tls_only.json
   depends_on = [aws_s3_bucket_public_access_block.loki]
 }
+
+# 접근 로그 (#330, CKV_AWS_18) → 계정 공용 접근 로그 버킷 (bootstrap/aws 가 만든다, 사람이 먼저 apply)
+#   이름 규칙 point-platform-access-logs-<계정 ID> 는 bootstrap/aws 와 같아야 한다. 접두사 loki/<name>/ 으로 환경을 나눈다
+resource "aws_s3_bucket_logging" "loki" {
+  bucket        = aws_s3_bucket.loki.id
+  target_bucket = "point-platform-access-logs-${data.aws_caller_identity.current.account_id}"
+  target_prefix = "loki/${var.name}/"
+}

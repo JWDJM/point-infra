@@ -66,17 +66,6 @@
             ]
         },
         {
-            "file": "/modules/aws/loki-storage/main.tf",
-            "findings": [
-                {
-                    "resource": "module.loki_storage.aws_s3_bucket.loki",
-                    "check_ids": [
-                        "CKV_AWS_18"
-                    ]
-                }
-            ]
-        },
-        {
             "file": "/modules/aws/rds/main.tf",
             "findings": [
                 {
