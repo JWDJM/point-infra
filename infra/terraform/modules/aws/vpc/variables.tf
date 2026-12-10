@@ -72,6 +72,29 @@ variable "flow_log_retention_days" {
   default     = 14
 }
 
+variable "dns_firewall_mode" {
+  description = "Route 53 Resolver DNS Firewall — 허용 목록 밖 도메인 처리: off(없음) / alert(쿼리 로그에 기록만) / block(NODATA 응답). dev alert → block 확인 후 prod (#255)"
+  type        = string
+  default     = "off"
+
+  validation {
+    condition     = contains(["off", "alert", "block"], var.dns_firewall_mode)
+    error_message = "dns_firewall_mode 는 off, alert, block 중 하나여야 한다."
+  }
+}
+
+variable "dns_firewall_extra_domains" {
+  description = "모듈 기본 허용 목록(dns_firewall.tf)에 더할 도메인 — 환경에만 필요한 것. \"*.x\" 는 x 의 하위 도메인만 맞는다 (#255)"
+  type        = list(string)
+  default     = []
+}
+
+variable "dns_query_log_retention_days" {
+  description = "Resolver 쿼리 로그 CloudWatch 로그 그룹 보존 기간(일) — 모든 DNS 질의가 쌓이므로 짧게 (#255)"
+  type        = number
+  default     = 7
+}
+
 variable "enable_vpn_gateway" {
   description = "GCP DR HA VPN을 받을 VGW 생성 + App, Data 라우트 전파(prod 만, #264)"
   type        = bool
