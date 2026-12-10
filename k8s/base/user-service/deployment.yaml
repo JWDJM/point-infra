@@ -37,8 +37,12 @@ spec:
             httpGet: { path: /actuator/health/liveness, port: 8080 }
             periodSeconds: 5
             failureThreshold: 36
+          # 바쁘지만 살아 있는 pod 를 죽이지 않는다 — 기본 timeout 1초는 CPU 포화(bcrypt) 때 실패해 재시작 연쇄를 만든다 (#376)
           livenessProbe:
             httpGet: { path: /actuator/health/liveness, port: 8080 }
+            timeoutSeconds: 3
+            periodSeconds: 10
+            failureThreshold: 3
           lifecycle:
             preStop: { exec: { command: ["sleep", "10"] } }
 ---

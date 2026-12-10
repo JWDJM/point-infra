@@ -27,7 +27,8 @@ spec:
             - configMapRef: { name: point-query-config }
             - secretRef: { name: point-query-db }   # DB_URL·DB_USERNAME(point_query)·DB_PASSWORD·JWT_PUBLIC_KEY (External Secrets)
           resources:
-            requests: { cpu: 250m, memory: 512Mi }
+            # cpu: 부하 시 실측 pod 당 약 0.6 코어 (2026-12-09 prod 1000 RPS). 250m 이면 새 노드 하나에 pod 가 몰려 CPU 포화 → liveness kill (#376)
+            requests: { cpu: 500m, memory: 512Mi }
             limits: { memory: 512Mi }
           readinessProbe:
             httpGet: { path: /actuator/health/readiness, port: 8083 }
@@ -37,8 +38,12 @@ spec:
             httpGet: { path: /actuator/health/liveness, port: 8083 }
             periodSeconds: 5
             failureThreshold: 36
+          # 바쁘지만 살아 있는 pod 를 죽이지 않는다 — 기본 timeout 1초는 CPU 포화 때 실패해 재시작 연쇄를 만든다 (#376)
           livenessProbe:
             httpGet: { path: /actuator/health/liveness, port: 8083 }
+            timeoutSeconds: 3
+            periodSeconds: 10
+            failureThreshold: 3
           lifecycle:
             preStop: { exec: { command: ["sleep", "10"] } }
 ---
