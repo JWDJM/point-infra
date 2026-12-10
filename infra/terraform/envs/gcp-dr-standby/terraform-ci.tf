@@ -34,6 +34,7 @@ locals {
     "roles/servicenetworking.networksAdmin", # PSA 연결 google_service_networking_connection (#172)
     "roles/cloudsql.admin",                  # Cloud SQL point-dr-pg (#174)
     "roles/certificatemanager.editor",       # gcp-dr HTTPS 인증서·인증서 맵 (#282)
+    "roles/monitoring.dashboardEditor",      # DR 평시 상황판 대시보드 생성 (#303)
   ])
 
   # dr-failover.yml (environment dr-production 승인 job) 만 DR SA 를 가장한다 (#295)
