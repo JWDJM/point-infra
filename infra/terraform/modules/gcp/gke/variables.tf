@@ -1,4 +1,9 @@
 # 입력 변수 정의
+variable "project_id" {
+  type        = string
+  description = "GCP 프로젝트 ID (Workload Identity pool 구성에 사용 — envs 에서 주입, data.google_project 자가조회는 plan 단계 null 문제로 쓰지 않는다)"
+}
+
 variable "name" {
   type        = string
   description = "클러스터 이름"

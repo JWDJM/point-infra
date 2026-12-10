@@ -1,6 +1,5 @@
 # GKE Standard, Workload Identity, 노드풀(user-service·point-command·point-query 용 소형 On-Demand, ADR-0024). 장애 시에만 생성
 # docs/04-infrastructure/terraform-guide.md 참조
-data "google_project" "this" {}
 
 # ① 노드 서비스 계정은 gcp-dr-standby(gke-node.tf)가 평시에 만든다 (#295) — DR SA 에 프로젝트 IAM 관리 권한을 주지 않기 위해
 
@@ -42,7 +41,7 @@ resource "google_container_cluster" "this" {
 
   # Workload Identity: 파드가 GCP API 를 부를 때 쓰는 신원 (= EKS Pod Identity)
   workload_identity_config {
-    workload_pool = "${data.google_project.this.project_id}.svc.id.goog"
+    workload_pool = "${var.project_id}.svc.id.goog"
   }
 
   # Gateway API 컨트롤러 켜기 — EKS 에선 LBC + IAM + Helm 이 필요했던 일을 한 줄로
