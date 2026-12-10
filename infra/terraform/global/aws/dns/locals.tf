@@ -13,6 +13,9 @@ locals {
     dev  = { hostname = "dev.${var.domain_name}", cluster = "point-dev-eks" }
   }
 
+  # Failover Primary 로 만들 환경 (dr-failover.tf). 꺼져 있으면 없음
+  dr_failover_site = var.dr_dns_failover_enabled ? "prod" : null
+
   # 환경 => Gateway ALB ARN. ALB 가 없는 환경은 빠진다
   # 같은 태그의 ALB 가 둘 이상이면 one() 이 실패한다 → 어느 ALB 인지 모르는 채로 레코드를 만들지 않는다
   gateway_alb_arns = {

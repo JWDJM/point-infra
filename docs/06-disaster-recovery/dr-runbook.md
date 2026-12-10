@@ -112,7 +112,9 @@ AWS 장애 공지: 있음 / 없음
 | (B) AWS 글로벌 컨트롤 플레인(Route 53 API, IAM) 장애 | Route 53 API 를 호출하지 않는 방식이어야 한다: ① 위 "GCP 전환 플래그" Health Check (데이터 플레인만 사용), ② AWS 외부의 독립 권한 DNS(예: Cloudflare)를 앞단에 두거나 Route 53 과 Secondary DNS 를 병행 | 방식 확정은 ADR-0016 |
 | ✗ 도메인 등록기관에서 NS 변경 | 사용하지 않는다 | TLD 의 NS TTL(보통 24~48시간) 때문에 RTO 30분 달성 불가 |
 
-- `switch-dns.sh` 의 `aws route53 update-health-check` 는 AWS 자격 증명과 Route 53 컨트롤 플레인이 필요해 ADR-0010 과 충돌한다 → ADR-0016 결정 후 교체.
+- (A) 구현 (#279): `global/aws/dns` 의 `dr_dns_failover_enabled = true` 면 prod 주소가 Failover 레코드(Primary = AWS ALB, Secondary = `dr-ingress-ip`)가 된다. Primary 헬스체크 `point-dr-dns-flag` 는 GCP 공개 객체 `gs://point-platform-dr-dns-flag/dr-flag` 내용이 `aws` 일 때만 정상.
+- `switch-dns.sh to-gcp` 는 깃발을 `gcp` 로 바꾸고(gcloud, AWS API 없음) `alliwant.store` 가 `dr-ingress-ip` 로 풀릴 때까지 기다린다 (헬스체크 30초 × 3 + TTL 60초, 보통 2~3분). Failback 은 `to-aws`.
+- ⚠️ 깃발 버킷·객체를 지우면 헬스체크가 실패해 prod 가 DR 로 넘어간다 (버킷 `prevent_destroy`).
 
 ## 5. Failback 절차 (계획된 점검)
 

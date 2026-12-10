@@ -30,10 +30,20 @@ resource "aws_route53_record" "site" {
   name     = local.sites[each.key].hostname
   type     = "A"
 
+  # prod 는 dr_dns_failover_enabled 일 때 Failover Primary (dr-failover.tf, ADR-0016 ①, #279)
+  set_identifier  = local.dr_failover_site == each.key ? "aws-primary" : null
+  health_check_id = local.dr_failover_site == each.key ? aws_route53_health_check.dr_flag.id : null
+
+  dynamic "failover_routing_policy" {
+    for_each = local.dr_failover_site == each.key ? [1] : []
+    content { type = "PRIMARY" }
+  }
+
   alias {
-    name                   = each.value.dns_name
-    zone_id                = each.value.zone_id
-    evaluate_target_health = true
+    name    = each.value.dns_name
+    zone_id = each.value.zone_id
+    # Failover Primary 는 깃발 헬스체크로만 판단한다 — ALB 상태로 자동 전환하지 않는다 (ADR-0011)
+    evaluate_target_health = local.dr_failover_site != each.key
   }
 }
 
