@@ -73,3 +73,21 @@ variable "tags" {
   type        = map(string)
   default     = {}
 }
+
+variable "alarm_topic_arn" {
+  description = "알람을 보낼 SNS 토픽 ARN (modules/aws/alerting). null 이면 알람을 만들지 않는다 (#415)"
+  type        = string
+  default     = null
+}
+
+variable "alarm_memory_percent" {
+  description = "메모리 사용률(DatabaseMemoryUsagePercentage, %)이 10분 동안 이 값을 넘으면 알람"
+  type        = number
+  default     = 75 # observability.md §4
+}
+
+variable "alarm_cpu_percent" {
+  description = "CPU 사용률(CPUUtilization, %)이 15분 동안 이 값을 넘으면 알람. vCPU 2개 이하 노드는 90 / vCPU 수 (AWS 권장)"
+  type        = number
+  default     = 45 # cache.t4g.small(vCPU 2) 기준
+}
