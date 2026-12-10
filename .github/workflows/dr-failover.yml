@@ -40,6 +40,8 @@ jobs:
           workload_identity_provider: ${{ vars.GCP_TF_WIF_PROVIDER }}
           service_account: ${{ vars.GCP_DR_SA }}
       - uses: google-github-actions/setup-gcloud@v3
+        with:
+          install_components: gke-gcloud-auth-plugin   # kubectl 이 GKE 인증에 쓰는 플러그인 (러너 기본 미설치)
       - uses: hashicorp/setup-terraform@v4
 
       # --- runner 에서 실행: GCP API 만 사용 (DB 접속 없음) ---
