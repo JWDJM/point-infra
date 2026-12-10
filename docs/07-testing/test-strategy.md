@@ -23,9 +23,10 @@
 | S5 Isolation | S2 실행 중 point-query·user-service 지연 측정 | p95 변화 < 10% | 장애/부하 격리 |
 | S6 Spot 회수 | S2 중 Spot 노드 강제 종료 | 에러율 < 1% | PDB, 재스케줄 |
 
-- 스크립트: `load-test/k6/s2-event-spike.js`, `s3-duplicate.js` 만 있다 (S1, S4~S6 없음).
-- ⚠️ `s2-event-spike.js` 는 아직 5,000 RPS 이고 정답 제출만 보낸다. S2 목표(20,000 RPS)와, 조회 요청이 대부분인 [NFR-01 산정 가정](../00-overview/requirements.md#2-비기능-요구사항)에 맞춘 변경이 남아 있다.
-- ⚠️ 두 스크립트 모두 **`X-User-Id` 헤더로 사용자를 지정**한다. 이 방식은 point-backend 에서 제거됐다(JWT 전환) → 그대로 돌리면 전부 401. 로그인으로 받은 access token 을 `Authorization: Bearer` 로 보내도록 바꾸고, 사용자 분포가 필요하면 토큰 풀(가입 API 로 계정 N개)을 만든다. access token 수명 15분에 주의.
+- 스크립트: `load-test/k6/` — JWT 기반 `00`~`04` (#17). 목록·실행 방법은 [load-test/k6/README.md](../../load-test/k6/README.md)
+  - S2 · S4 · S5 에 해당하는 실측은 `04-event-timeline.js` (로그인 몰림 → 이벤트: 정답 + NFR-01 홈 화면 조회) 와 `01-event-read-ramp.js`(조회 단계)로 한다. 5,000 RPS 이상은 EC2 부하 발생기 (#375)
+  - 로그인 처리량은 `02-login-ramp.js`
+- ⚠️ `s2-event-spike.js` · `s3-duplicate.js` 는 옛 `X-User-Id` 방식 → 지금은 전부 401 (참고용). S3(중복 제출)은 같은 계정으로 동시 제출하는 JWT 버전이 아직 없다
 
 ### 비교 실험 (포트폴리오 핵심 그래프)
 | 실험 | A | B | 측정 |
