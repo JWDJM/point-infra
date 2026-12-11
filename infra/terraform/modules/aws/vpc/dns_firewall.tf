@@ -20,6 +20,11 @@ locals {
     # 컨테이너 이미지 레지스트리
     "quay.io", "*.quay.io", "docker.io", "*.docker.io", "*.docker.com",
     "public.ecr.aws", "*.public.ecr.aws", "registry.k8s.io", "*.pkg.dev",
+    # ECR Public 이미지 레이어 — public.ecr.aws 가 HTTP 리다이렉트로 이 CloudFront 배포에서 내려준다 (DNS CNAME 이 아니라 위 리다이렉트 신뢰가 안 닿는다).
+    #   *.cloudfront.net 전체는 열지 않는다 (임의 배포로 나가는 길이 된다). 2026-12-11 노드 교체 때 Karpenter·LBC ImagePullBackOff
+    "d5l0dvt14r5h8.cloudfront.net",
+    # ArgoCD 차트의 redis 이미지 주소 (ecr-public.aws.com/docker/library/redis) — "*.aws" 는 aws.com 을 덮지 않는다
+    "ecr-public.aws.com",
     # Helm 저장소 (github.io 외)
     "charts.external-secrets.io", "get.helm.sh",
     # 작업 서버 도구 (terraform·kubectl 설치)
