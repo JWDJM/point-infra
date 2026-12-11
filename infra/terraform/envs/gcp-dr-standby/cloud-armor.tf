@@ -3,7 +3,7 @@
 #   연결은 k8s/overlays/gcp-dr 의 GCPBackendPolicy(securityPolicy: point-dr-armor) — GKE 가 생긴 뒤 ArgoCD 가 붙인다
 #
 # 규칙 대응 (AWS → GCP)
-#   known_bad_inputs → 사전 구성 cve-canary (Log4j 등 알려진 CVE 패턴)
+#   known_bad_inputs → 사전 구성 cve-canary (Log4j 등 알려진 CVE 패턴) — 항상 차단, 아래 고정 rule
 #   common           → 사전 구성 OWASP CRS 3.3 세트 12개 (sqli·xss·lfi·rfi·rce·method·scanner·protocol·php·session·java·nodejs)
 #   rate_limit       → IP 별 throttle (AWS 와 같은 2,000건/300초)
 #   scanner_path     → 같은 정규식의 커스텀 규칙
@@ -14,16 +14,14 @@
 
 locals {
   armor_rule_actions = {
-    known_bad_inputs = "enforce" # AWS prod Known Bad Inputs 차단과 같음 (#398)
-    common           = "preview" # AWS 도 count — Grafana 등 큰 본문 오탐 (#397)
-    rate_limit       = "preview" # AWS 도 count — 부하 테스트가 IP 당 5분 2,000건을 넘는다 (#397, #452)
-    scanner_path     = "enforce" # AWS prod 와 같은 정규식·차단 (#398)
+    common       = "preview" # AWS 도 count — Grafana 등 큰 본문 오탐 (#397)
+    rate_limit   = "preview" # AWS 도 count — 부하 테스트가 IP 당 5분 2,000건을 넘는다 (#397, #452)
+    scanner_path = "enforce" # AWS prod 와 같은 정규식·차단 (#398)
   }
 
   # 사전 구성 WAF 규칙 = OWASP ModSecurity CRS 3.3 (OWASP Top 10 대응). 규칙 하나에 서명 세트 하나
   #   sensitivity 1 = 오탐 가능성이 가장 낮은 서명만 (Cloud Armor 권장 시작값)
   armor_preconfigured = {
-    cve               = { priority = 1000, key = "known_bad_inputs", set = "cve-canary", desc = "Log4j 등 알려진 CVE" }
     sqli              = { priority = 2000, key = "common", set = "sqli-v33-stable", desc = "A03 Injection - SQL" }
     xss               = { priority = 2010, key = "common", set = "xss-v33-stable", desc = "A03 Injection - XSS" }
     lfi               = { priority = 2020, key = "common", set = "lfi-v33-stable", desc = "A01 local file inclusion" }
@@ -52,6 +50,20 @@ resource "google_compute_security_policy" "dr" {
   #   로그를 켜는 것은 GCPBackendPolicy 의 logging (백엔드 서비스 설정)
   advanced_options_config {
     log_level = "NORMAL"
+  }
+
+  # 알려진 CVE(Log4j 등) — 항상 차단 (AWS Known Bad Inputs 차단과 같음, #398). 서명 전체(sensitivity 지정 없음)
+  #   고정 블록·고정 식으로 둔다: checkov CKV_GCP_73 이 이 식 문자열과 preview=false 를 직접 확인한다
+  rule {
+    action      = "deny(403)"
+    priority    = 1000
+    description = "Log4j and known CVE, always enforce"
+    preview     = false
+    match {
+      expr {
+        expression = "evaluatePreconfiguredWaf('cve-canary')"
+      }
+    }
   }
 
   dynamic "rule" {
