@@ -59,3 +59,13 @@ output "dr_archive_bucket_arn" {
   description = "DR 로그·지표 S3 아카이브 버킷 ARN (#448 이관 워크플로·Athena 권한)"
   value       = aws_s3_bucket.dr_archive.arn
 }
+
+output "dr_archive_athena_workgroup" {
+  description = "DR 아카이브 조회 Athena 워크그룹 이름 (#455)"
+  value       = aws_athena_workgroup.dr_archive.name
+}
+
+output "dr_archive_glue_database" {
+  description = "DR 아카이브 Glue 데이터베이스 이름 — 테이블 gcp_logs (#455)"
+  value       = aws_glue_catalog_database.dr_archive.name
+}
