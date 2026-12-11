@@ -206,3 +206,60 @@ resource "aws_iam_role_policy" "terraform_apply_guardrails" {
   role   = aws_iam_role.terraform_apply.id
   policy = data.aws_iam_policy_document.terraform_apply_guardrails.json
 }
+
+# --- DR 로그 이관 (.github/workflows/dr-archive-export.yml, #448 PR ③) ---------------------------
+# GCS 아카이브를 prod S3 아카이브(envs/aws-prod/20-data/dr-archive.tf)로 옮긴다.
+# 쓰기 + 업로드 검증용 읽기만 — 삭제·보존 설정 변경 권한 없음 (Object Lock GOVERNANCE 우회 불가)
+data "aws_iam_policy_document" "dr_archive_export_trust" {
+  statement {
+    actions = ["sts:AssumeRoleWithWebIdentity"]
+
+    principals {
+      type        = "Federated"
+      identifiers = [aws_iam_openid_connect_provider.github.arn]
+    }
+
+    condition {
+      test     = "StringEquals"
+      variable = "${local.oidc_host}:aud"
+      values   = ["sts.amazonaws.com"]
+    }
+
+    condition {
+      test     = "StringEquals"
+      variable = "${local.oidc_host}:sub"
+      values   = ["${local.terraform_subject_prefix}:environment:dr-archive-export"]
+    }
+  }
+}
+
+resource "aws_iam_role" "dr_archive_export" {
+  name               = "gha-dr-archive-export"
+  description        = "GitHub Actions dr-archive-export (point-infra, environment dr-archive-export) - DR log archive upload (#448)"
+  assume_role_policy = data.aws_iam_policy_document.dr_archive_export_trust.json
+}
+
+data "aws_iam_policy_document" "dr_archive_export" {
+  statement {
+    sid       = "ListArchivePrefixes"
+    actions   = ["s3:ListBucket"]
+    resources = [local.dr_archive_bucket_arn]
+    condition {
+      test     = "StringLike"
+      variable = "s3:prefix"
+      values   = ["gcp-logs/*", "manifests/*"]
+    }
+  }
+
+  statement {
+    sid       = "PutAndVerifyObjects"
+    actions   = ["s3:PutObject", "s3:GetObject"]
+    resources = ["${local.dr_archive_bucket_arn}/gcp-logs/*", "${local.dr_archive_bucket_arn}/manifests/*"]
+  }
+}
+
+resource "aws_iam_role_policy" "dr_archive_export" {
+  name   = "dr-archive-upload"
+  role   = aws_iam_role.dr_archive_export.id
+  policy = data.aws_iam_policy_document.dr_archive_export.json
+}

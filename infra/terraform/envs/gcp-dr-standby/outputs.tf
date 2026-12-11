@@ -87,3 +87,8 @@ output "dr_obs_archive_bucket" {
   description = "DR 기간 로그 아카이브 GCS 버킷 — Failback 후 이관 워크플로가 읽는다 (#448)"
   value       = google_storage_bucket.dr_obs_archive.name
 }
+
+output "dr_archive_export_sa" {
+  description = "이관 워크플로 GCP SA 이메일. point-infra 의 GitHub Variable GCP_DR_ARCHIVE_SA 에 넣는다 (#448)"
+  value       = google_service_account.dr_archive_export.email
+}

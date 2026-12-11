@@ -1,0 +1,140 @@
+# DR 기간 로그 이관 — GCS 아카이브 → AWS S3 아카이브 (#448)
+#   Failback 이 끝난 뒤 사람이 수동 실행한다 (dr-runbook 5장 8-1).
+#   GCS point-platform-dr-obs-archive(60일 뒤 삭제) 에서 DR 기간 날짜 폴더를 내려받아
+#   S3 point-prod-dr-archive-<계정ID> 의 gcp-logs/ 에 같은 경로로 올리고, 다시 내려받아 sha256 으로 대조한다.
+#   S3 는 Object Lock(GOVERNANCE 365일) — 다시 실행해도 기존 객체는 지워지지 않고 새 버전이 쌓인다
+#
+# 권한 (environment dr-archive-export 승인, main 만)
+#   GCP: gha-dr-archive-export — GCS 아카이브 읽기만 (envs/gcp-dr-standby/dr-obs-archive.tf)
+#   AWS: gha-dr-archive-export — S3 gcp-logs/·manifests/ 쓰기 + 검증용 읽기만, 삭제 없음 (global/aws/github-oidc)
+name: dr-archive-export
+
+on:
+  workflow_dispatch:
+    inputs:
+      start_date:
+        description: "DR 시작일 (KST, YYYY-MM-DD)"
+        required: true
+        type: string
+      end_date:
+        description: "DR 종료일 = Failback 완료일 (KST, YYYY-MM-DD)"
+        required: true
+        type: string
+      issue:
+        description: "결과를 댓글로 남길 이슈 번호 (DR 기록 이슈)"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  id-token: write
+  issues: write
+
+concurrency:
+  group: dr-archive-export
+  cancel-in-progress: false
+
+env:
+  GCS_BUCKET: point-platform-dr-obs-archive
+  AWS_REGION: ap-northeast-2
+
+jobs:
+  export:
+    runs-on: ubuntu-latest
+    environment: dr-archive-export # Required reviewers 승인, 배포 브랜치 main 만
+    timeout-minutes: 60
+    env:
+      START_DATE: ${{ inputs.start_date }}
+      END_DATE: ${{ inputs.end_date }}
+      ISSUE: ${{ inputs.issue }}
+    steps:
+      # 입력은 셸에 그대로 넣지 않고 env 로 받아 형식부터 검사한다 (명령 주입 방지)
+      - name: 입력 검사
+        run: |
+          [[ "$START_DATE" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] || { echo "start_date 형식 오류"; exit 1; }
+          [[ "$END_DATE"   =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] || { echo "end_date 형식 오류"; exit 1; }
+          [[ "$ISSUE"      =~ ^[0-9]+$ ]] || { echo "issue 는 숫자"; exit 1; }
+          s=$(date -u -d "$START_DATE" +%s); e=$(date -u -d "$END_DATE" +%s)
+          (( s <= e )) || { echo "start_date 가 end_date 보다 늦다"; exit 1; }
+          (( (e - s) / 86400 <= 60 )) || { echo "60일 초과 — GCS 보관 기간(60일)을 넘는다"; exit 1; }
+
+      # sink 는 UTC 날짜 폴더(YYYY/MM/DD)에 쓴다. KST 날짜 D 는 UTC D-1 15:00 ~ D 15:00 이므로 시작일 하루 전부터 받는다
+      - name: 대상 UTC 날짜 목록
+        run: |
+          d=$(date -u -d "$START_DATE -1 day" +%F)
+          : > dates.txt
+          while [[ "$d" < "$END_DATE" || "$d" == "$END_DATE" ]]; do
+            date -u -d "$d" +%Y/%m/%d >> dates.txt
+            d=$(date -u -d "$d +1 day" +%F)
+          done
+          cat dates.txt
+
+      - uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ vars.GCP_TF_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_DR_ARCHIVE_SA }}
+      - uses: google-github-actions/setup-gcloud@v3
+
+      # 경로 예: gs://<버킷>/cloudsql.googleapis.com/postgres.log/2026/12/11/00:00:00_00:59:59_S0.json
+      #   → "<로그 이름>/<YYYY/MM/DD>" 쌍을 뽑아 날짜 폴더 단위로 받는다
+      - name: GCS 에서 내려받기
+        run: |
+          gcloud storage ls "gs://$GCS_BUCKET/**" \
+            | sed -E -n "s#^gs://$GCS_BUCKET/(.+)/([0-9]{4}/[0-9]{2}/[0-9]{2})/[^/]+\$#\1 \2#p" \
+            | sort -u > pairs-all.txt
+          grep -F -f dates.txt pairs-all.txt > pairs.txt || true
+          if [[ ! -s pairs.txt ]]; then
+            echo "::error::해당 기간의 로그 파일이 없다 (날짜·버킷 확인)"; exit 1
+          fi
+          while read -r log day; do
+            mkdir -p "data/$log/$(dirname "$day")"
+            gcloud storage cp -r "gs://$GCS_BUCKET/$log/$day" "data/$log/$(dirname "$day")/"
+          done < pairs.txt
+          (cd data && find . -type f | sort | xargs -d '\n' sha256sum) > manifest.sha256
+          echo "파일 $(wc -l < manifest.sha256)개, $(du -sh data | cut -f1)"
+
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_DR_ARCHIVE_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      # 버킷 이름의 계정 ID 는 실행 시점에 읽는다 (코드·Git 에 쓰지 않는다, #100)
+      - name: S3 에 올리기
+        run: |
+          account=$(aws sts get-caller-identity --query Account --output text)
+          echo "S3_BUCKET=point-prod-dr-archive-$account" >> "$GITHUB_ENV"
+          aws s3 cp data/ "s3://point-prod-dr-archive-$account/gcp-logs/" --recursive --only-show-errors
+          aws s3 cp manifest.sha256 \
+            "s3://point-prod-dr-archive-$account/manifests/issue-$ISSUE-run-$GITHUB_RUN_ID.sha256" --only-show-errors
+
+      - name: S3 에서 다시 받아 sha256 대조
+        run: |
+          while read -r log day; do
+            aws s3 cp "s3://$S3_BUCKET/gcp-logs/$log/$day/" "verify/$log/$day/" --recursive --only-show-errors
+          done < pairs.txt
+          (cd verify && sha256sum -c --quiet ../manifest.sha256)
+          echo "검증 통과: $(wc -l < manifest.sha256)개"
+
+      - name: 이슈에 결과 기록
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RESULT: ${{ job.status }}
+        run: |
+          [[ "$ISSUE" =~ ^[0-9]+$ ]] || exit 0
+          files=$( [[ -f manifest.sha256 ]] && wc -l < manifest.sha256 || echo 0 )
+          size=$( [[ -d data ]] && du -sh data | cut -f1 || echo "-" )
+          logs=$( [[ -f pairs.txt ]] && cut -d' ' -f1 pairs.txt | sort -u | sed 's/^/- `/; s/$/`/' || echo "-" )
+          {
+            echo "## DR 로그 이관 결과 — $RESULT"
+            echo
+            echo "- 기간(KST): $START_DATE ~ $END_DATE (UTC 날짜 폴더 $(head -1 dates.txt 2>/dev/null) ~ $(tail -1 dates.txt 2>/dev/null))"
+            echo "- 파일: ${files}개, ${size}"
+            echo "- 대상: S3 \`gcp-logs/\` (계정 ID 생략), 매니페스트 \`manifests/issue-$ISSUE-run-$GITHUB_RUN_ID.sha256\`"
+            echo "- sha256 재다운로드 대조: $([[ "$RESULT" == success ]] && echo 통과 || echo '실패 또는 미실행 — run 로그 확인')"
+            echo "- run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+            echo
+            echo "로그 종류:"
+            echo "$logs"
+          } > comment.md
+          gh issue comment "$ISSUE" -R "$GITHUB_REPOSITORY" --body-file comment.md
