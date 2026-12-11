@@ -229,7 +229,7 @@ jobs:
       id-token: write
     env:
       TF_VAR_project_id: ${{ vars.GCP_PROJECT_ID }}
-      TF_VAR_dr_alert_emails: ${{ vars.DR_ALERT_EMAILS || '[]' }} # DR 알림 메일 (#303)
+      TF_VAR_dr_alert_emails: ${{ secrets.DR_ALERT_EMAILS || '[]' }} # DR 알림 메일 (#303) — Variables 는 로그에 값이 찍힌다 → Secrets
       TF_VAR_dr_alert_slack_token: ${{ secrets.DR_SLACK_BOT_TOKEN }} # DR 알림 Slack 봇 (#303)
       TF_VAR_gcp_state_bucket: ${{ vars.GCP_TF_STATE_BUCKET }}
     steps:
@@ -265,7 +265,7 @@ jobs:
       id-token: write
     env:
       TF_VAR_project_id: ${{ vars.GCP_PROJECT_ID }}
-      TF_VAR_dr_alert_emails: ${{ vars.DR_ALERT_EMAILS || '[]' }} # DR 알림 메일 (#303)
+      TF_VAR_dr_alert_emails: ${{ secrets.DR_ALERT_EMAILS || '[]' }} # DR 알림 메일 (#303) — Variables 는 로그에 값이 찍힌다 → Secrets
       TF_VAR_dr_alert_slack_token: ${{ secrets.DR_SLACK_BOT_TOKEN }} # DR 알림 Slack 봇 (#303)
       TF_VAR_gcp_state_bucket: ${{ vars.GCP_TF_STATE_BUCKET }}
     steps:

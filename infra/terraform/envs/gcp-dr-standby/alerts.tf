@@ -5,7 +5,7 @@
 # 평시부터 standby 에 둔다 — DR 때 만들면 이미 늦다
 
 # ---------- 알림 채널: 이메일 ----------
-# 주소는 레포가 public 이라 코드에 쓰지 않는다 → GitHub Variables DR_ALERT_EMAILS(JSON 목록) → TF_VAR_dr_alert_emails
+# 주소는 레포가 public 이라 코드에 쓰지 않는다 → GitHub Secrets DR_ALERT_EMAILS(JSON 목록 — Variables 는 Actions 로그에 값이 찍혀 공개된다) → TF_VAR_dr_alert_emails
 # 비어 있으면 채널 없이 알림 정책만 만든다 (콘솔 Monitoring → Alerting 에서는 보인다)
 resource "google_monitoring_notification_channel" "dr_email" {
   count = nonsensitive(length(var.dr_alert_emails))

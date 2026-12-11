@@ -48,7 +48,7 @@ variable "dr_domain" {
 }
 
 variable "dr_alert_emails" {
-  description = "DR 판정 알림(Cloud Monitoring)을 받을 이메일 목록 (#303). public 레포라 코드에 쓰지 않는다 — GitHub Variables DR_ALERT_EMAILS(JSON 목록)로 주입"
+  description = "DR 판정 알림(Cloud Monitoring)을 받을 이메일 목록 (#303). public 레포라 코드에 쓰지 않는다 — GitHub Secrets DR_ALERT_EMAILS(JSON 목록)로 주입"
   type        = list(string)
   default     = []
   sensitive   = true
