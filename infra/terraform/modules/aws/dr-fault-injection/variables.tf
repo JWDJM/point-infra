@@ -8,12 +8,12 @@ variable "region" {
   type        = string
 }
 
-variable "subnet_ids" {
-  description = "차단할 서브넷 ID 전부 — 리전 장애 재현이므로 public·app·data 를 모두 넣는다"
-  type        = list(string)
+variable "subnet_groups" {
+  description = "차단할 서브넷 ID 를 계층별로 (예: public·app·data). 리전 장애 재현이므로 전부 넣는다. FIS 제약으로 계층당 5개까지"
+  type        = map(list(string))
   validation {
-    condition     = length(var.subnet_ids) > 0
-    error_message = "subnet_ids 는 1개 이상."
+    condition     = length(var.subnet_groups) > 0 && alltrue([for ids in values(var.subnet_groups) : length(ids) >= 1 && length(ids) <= 5])
+    error_message = "subnet_groups 는 1개 이상, 계층마다 서브넷 1~5개 (FIS target 당 resource_arns 최대 5)."
   }
 }
 

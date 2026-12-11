@@ -48,9 +48,13 @@ module "load_generator" {
 # DR 리전 장애 주입 (#438) — FIS 템플릿만 둔다 (실행은 사람만, AGENTS §4.1 · #442)
 #   public·app·data 서브넷 전부 = 서울 리전 장애 재현. 실험 중에는 작업 서버 접속도 끊길 수 있다
 module "dr_fault_injection" {
-  source     = "../../../modules/aws/dr-fault-injection"
-  name       = local.name
-  region     = var.region
-  subnet_ids = concat(module.vpc.public_subnet_ids, module.vpc.app_subnet_ids, module.vpc.data_subnet_ids)
-  tags       = local.tags
+  source = "../../../modules/aws/dr-fault-injection"
+  name   = local.name
+  region = var.region
+  subnet_groups = {
+    public = module.vpc.public_subnet_ids
+    app    = module.vpc.app_subnet_ids
+    data   = module.vpc.data_subnet_ids
+  }
+  tags = local.tags
 }

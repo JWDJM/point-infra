@@ -8,10 +8,13 @@ data "aws_partition" "current" {}
 data "aws_caller_identity" "current" {}
 
 locals {
-  subnet_arns = [
-    for id in var.subnet_ids :
-    "arn:${data.aws_partition.current.partition}:ec2:${var.region}:${data.aws_caller_identity.current.account_id}:subnet/${id}"
-  ]
+  # FIS 는 target 하나에 resource_arns 를 5개까지만 받는다 → 계층(public·app·data)별 target 으로 나눈다
+  subnet_arns = {
+    for tier, ids in var.subnet_groups : tier => [
+      for id in ids :
+      "arn:${data.aws_partition.current.partition}:ec2:${var.region}:${data.aws_caller_identity.current.account_id}:subnet/${id}"
+    ]
+  }
 }
 
 data "aws_iam_policy_document" "trust" {
@@ -48,31 +51,38 @@ resource "aws_fis_experiment_template" "region_outage" {
   description = "DR drill: block all traffic in/out of every ${var.name} subnet for ${var.duration} (#438)"
   role_arn    = aws_iam_role.this.arn
 
-  action {
-    name        = "disrupt-all-subnets"
-    action_id   = "aws:network:disrupt-connectivity"
-    description = "scope=all: deny all traffic entering and leaving the subnets (intra-subnet allowed)"
+  # 계층마다 같은 차단 액션을 동시에 시작한다 (start_after 없음 = 병렬)
+  dynamic "action" {
+    for_each = local.subnet_arns
+    content {
+      name        = "disrupt-${action.key}-subnets"
+      action_id   = "aws:network:disrupt-connectivity"
+      description = "scope=all: deny all traffic entering and leaving ${action.key} subnets (intra-subnet allowed)"
 
-    parameter {
-      key   = "scope"
-      value = "all"
-    }
-    parameter {
-      key   = "duration"
-      value = var.duration
-    }
+      parameter {
+        key   = "scope"
+        value = "all"
+      }
+      parameter {
+        key   = "duration"
+        value = var.duration
+      }
 
-    target {
-      key   = "Subnets"
-      value = "all-subnets"
+      target {
+        key   = "Subnets"
+        value = "${action.key}-subnets"
+      }
     }
   }
 
-  target {
-    name           = "all-subnets"
-    resource_type  = "aws:ec2:subnet"
-    selection_mode = "ALL"
-    resource_arns  = local.subnet_arns
+  dynamic "target" {
+    for_each = local.subnet_arns
+    content {
+      name           = "${target.key}-subnets"
+      resource_type  = "aws:ec2:subnet"
+      selection_mode = "ALL"
+      resource_arns  = target.value
+    }
   }
 
   # 자동 중지 조건 없음 — 사람이 상황을 보며 콘솔·CLI 로 중지한다. 끝나면 FIS 가 NACL 을 되돌린다
