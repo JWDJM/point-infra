@@ -195,18 +195,13 @@ resource "google_monitoring_alert_policy" "sql_disk_high" {
   combiner     = "OR"
   severity     = "WARNING"
 
+  # 지표 원본은 0~1 비율 → PromQL 로 ×100 해서 알림 값도 % 로 보이게 한다 (0.81 이 아니라 81)
   conditions {
-    display_name = "disk utilization > 0.8 (5분)"
-    condition_threshold {
-      filter          = "${local.dr_sql_alert_filter} AND metric.type=\"cloudsql.googleapis.com/database/disk/utilization\""
-      comparison      = "COMPARISON_GT"
-      threshold_value = 0.8
-      duration        = "300s"
-      aggregations {
-        alignment_period   = "60s"
-        per_series_aligner = "ALIGN_MEAN"
-      }
-      trigger { count = 1 }
+    display_name = "디스크 사용률 > 80% (5분)"
+    condition_prometheus_query_language {
+      query               = "100 * cloudsql_googleapis_com:database_disk_utilization{monitored_resource=\"cloudsql_database\", database_id=\"${local.dr_sql_database_id}\"} > 80"
+      duration            = "300s"
+      evaluation_interval = "60s"
     }
   }
 
