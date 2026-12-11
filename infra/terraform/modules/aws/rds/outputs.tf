@@ -22,3 +22,8 @@ output "identifier" {
   description = "DB 인스턴스 식별자 (CloudWatch 지표 차원 DBInstanceIdentifier)"
   value       = aws_db_instance.this.identifier
 }
+
+output "log_group_name" {
+  description = "postgresql 로그의 CloudWatch 로그 그룹 이름 (S3 사본은 modules/aws/log-firehose, #463)"
+  value       = aws_cloudwatch_log_group.postgresql.name
+}
