@@ -296,6 +296,13 @@ spec:
     repoURL: https://github.com/JWDJM/point-infra.git
     targetRevision: main
     path: k8s/platform/argocd
+    # admin 비밀번호 ExternalSecret 의 환경 prefix (#381). 디렉터리 안에 overlay 를 두면 kustomize 가 순환으로 거부해 여기서 patch 한다
+    kustomize:
+      patches:
+        - target: { kind: ExternalSecret, name: argocd-admin }
+          patch: |-
+            - { op: replace, path: /spec/data/0/remoteRef/key, value: point-dev/argocd }
+            - { op: replace, path: /spec/data/1/remoteRef/key, value: point-dev/argocd }
   destination:
     server: https://kubernetes.default.svc
     namespace: argocd
