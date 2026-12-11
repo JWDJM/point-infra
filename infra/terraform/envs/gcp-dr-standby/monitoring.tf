@@ -105,21 +105,14 @@ resource "google_monitoring_dashboard" "dr_standby" {
         {
           xPos = 6, yPos = 4, width = 6, height = 4
           widget = {
-            title = "④ Cloud SQL 디스크 사용률"
+            title = "④ Cloud SQL 디스크 사용률 (%) — 80% 넘으면 P2 알림"
             xyChart = {
               dataSets = [{
-                plotType = "LINE"
-                timeSeriesQuery = {
-                  timeSeriesFilter = {
-                    filter = "${local.dr_sql_filter} metric.type=\"cloudsql.googleapis.com/database/disk/utilization\""
-                    aggregation = {
-                      alignmentPeriod  = "60s"
-                      perSeriesAligner = "ALIGN_MEAN"
-                    }
-                  }
-                }
+                plotType        = "LINE"
+                legendTemplate  = "디스크 %"
+                timeSeriesQuery = { prometheusQuery = "100 * cloudsql_googleapis_com:database_disk_utilization{monitored_resource=\"cloudsql_database\", database_id=\"${local.dr_sql_database_id}\"}" }
               }]
-              yAxis = { label = "disk (0~1)", scale = "LINEAR" }
+              yAxis = { label = "%", scale = "LINEAR" }
             }
           }
         }
