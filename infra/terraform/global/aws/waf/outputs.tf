@@ -20,3 +20,8 @@ output "alarm_names" {
     ]
   }
 }
+
+output "waf_logs_delivery_streams" {
+  description = "환경 => WAF 로그 S3 사본 Firehose 전달 스트림 이름 (#462). 켜지 않은 환경은 빠진다"
+  value       = { for env, m in module.waf_logs : env => "point-${env}-waf-logs" }
+}
