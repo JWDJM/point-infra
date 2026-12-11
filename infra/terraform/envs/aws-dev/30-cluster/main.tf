@@ -97,3 +97,14 @@ module "observability" {
   tags       = local.tags
   depends_on = [module.argocd]
 }
+
+# EKS 컨트롤 플레인 로그(api·audit·authenticator) → Firehose → 로그 아카이브 (goal #457, #464)
+# CloudWatch 로그 그룹은 그대로 두고 사본만 S3 에. 버킷은 20-data 의 module.log_archive
+module "eks_logs" {
+  source          = "../../../modules/aws/log-firehose"
+  name            = "${local.name}-eks-logs"
+  bucket_arn      = local.data.log_archive_bucket_arn
+  prefix          = "cwlogs/eks/"
+  log_group_names = [module.eks.cloudwatch_log_group_name]
+  tags            = local.tags
+}
