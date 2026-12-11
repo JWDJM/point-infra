@@ -1,4 +1,4 @@
-# Grafana 대시보드 "Point / 서비스 개요"(상세) · "Point / 메인"(핵심 한 화면, #241) · "Point / DB"(DB 원인 분석, #359) — 라벨 grafana_dashboard=1 인 ConfigMap 을 Grafana sidecar 가 자동으로 읽는다
+# Grafana 대시보드 "Point / 상세 (실험)"(보조 — 메인에서 본 이상의 원인 찾기, #413) · "Point / 메인"(핵심 한 화면, #241) · "Point / DB"(DB 원인 분석, #359) — 라벨 grafana_dashboard=1 인 ConfigMap 을 Grafana sidecar 가 자동으로 읽는다
 # 화면에서 고친 내용은 저장되지 않는다 (파드가 다시 뜨면 이 파일로 돌아감) → Share > Export > JSON 을 이 파일에 붙여 넣는다
 # 데이터소스 uid: prometheus (차트 기본), loki·cloudwatch (kube-prometheus-stack/values.yaml additionalDataSources)
 # 위쪽 service 변수로 서비스를 고른다 (job 라벨 = 서비스 이름, podmonitors.yaml)
@@ -12,198 +12,225 @@ data:
   point-overview.json: |-
     {
       "uid": "point-overview",
-      "title": "Point / 서비스 개요",
+      "title": "Point / 상세 (실험)",
+      "description": "보조 대시보드 실험 (#413) — 메인(Point / Main)에서 이상을 본 뒤 원인을 끝까지 따라간다. request 가 지나가는 순서: ① 서비스 · API → ② 확장 → ③ 파드 · JVM → ④ DB 연결 → ⑤ RDS → ⑥ Redis · 보상 → ⑦ 입구 → ⑧ 로그. 접힌 줄은 펼칠 때만 조회한다. 확정되면 Point / DB 와 합친다",
       "tags": ["point"],
       "timezone": "browser",
       "schemaVersion": 39,
       "refresh": "30s",
-      "time": { "from": "now-1h", "to": "now" },
-      "templating": {
-        "list": [
-          {
-            "name": "service", "label": "서비스", "type": "query",
-            "datasource": { "type": "prometheus", "uid": "prometheus" },
-            "query": { "query": "label_values(up{namespace=\"point\"}, job)", "refId": "service" },
-            "definition": "label_values(up{namespace=\"point\"}, job)",
-            "refresh": 2, "sort": 1, "includeAll": false, "multi": false
-          },
-          {
-            "name": "rds", "label": "RDS", "type": "query",
-            "description": "dev·prod 가 같은 AWS 계정이라 RDS 가 모두 보인다 → 볼 DB 를 고른다 (All = 전체)",
-            "datasource": { "type": "cloudwatch", "uid": "cloudwatch" },
-            "query": { "refId": "rds", "queryType": "dimensionValues", "region": "default", "namespace": "AWS/RDS",
-                       "metricName": "CPUUtilization", "dimensionKey": "DBInstanceIdentifier", "dimensionFilters": {} },
-            "refresh": 2, "sort": 1, "includeAll": true, "allValue": "*", "multi": true,
-            "current": { "text": "All", "value": "$__all" }
-          }
-        ]
-      },
+      "time": {"from": "now-1h", "to": "now"},
+      "links": [{"type": "dashboards", "tags": ["point"], "title": "Point", "asDropdown": false, "keepTime": true, "includeVars": false}],
+      "templating": { "list": [
+        {"name": "service", "label": "서비스", "type": "query", "datasource": {"type": "prometheus", "uid": "prometheus"}, "query": {"query": "label_values(up{namespace=\"point\"}, job)", "refId": "service"}, "definition": "label_values(up{namespace=\"point\"}, job)", "refresh": 2, "sort": 1, "includeAll": false, "multi": false},
+        {"name": "pod", "label": "파드", "type": "query", "description": "기본 전체. 파드 하나만 튀는지 볼 때 고른다", "datasource": {"type": "prometheus", "uid": "prometheus"}, "query": {"query": "label_values(up{namespace=\"point\", job=\"$service\"}, pod)", "refId": "pod"}, "definition": "label_values(up{namespace=\"point\", job=\"$service\"}, pod)", "refresh": 2, "sort": 1, "includeAll": true, "allValue": ".*", "multi": true, "current": {"text": "All", "value": "$__all"}},
+        {"name": "rds", "label": "RDS", "type": "query", "description": "④ 커넥션 예산 · ⑤ RDS 용 — dev·prod 가 같은 AWS 계정이라 RDS 가 모두 보인다 (All = 전체)", "datasource": {"type": "cloudwatch", "uid": "cloudwatch"}, "query": {"refId": "rds", "queryType": "dimensionValues", "region": "default", "namespace": "AWS/RDS", "metricName": "CPUUtilization", "dimensionKey": "DBInstanceIdentifier", "dimensionFilters": {}}, "refresh": 2, "sort": 1, "includeAll": true, "multi": true, "allValue": "*", "current": {"text": "All", "value": "$__all"}},
+        {"name": "rds_log", "label": "RDS 로그", "type": "query", "description": "⑧ RDS 로그용 — 로그 그룹은 DB 하나씩만 조회된다", "datasource": {"type": "cloudwatch", "uid": "cloudwatch"}, "query": {"refId": "rds_log", "queryType": "dimensionValues", "region": "default", "namespace": "AWS/RDS", "metricName": "CPUUtilization", "dimensionKey": "DBInstanceIdentifier", "dimensionFilters": {}}, "refresh": 2, "sort": 1, "includeAll": false, "multi": false},
+        {"name": "redis", "label": "Redis", "type": "query", "description": "⑥ ElastiCache 용 — 노드(point-<env>-redis-00N)를 고른다 (All = 전체)", "datasource": {"type": "cloudwatch", "uid": "cloudwatch"}, "query": {"refId": "redis", "queryType": "dimensionValues", "region": "default", "namespace": "AWS/ElastiCache", "metricName": "EngineCPUUtilization", "dimensionKey": "CacheClusterId", "dimensionFilters": {}}, "refresh": 2, "sort": 1, "includeAll": true, "allValue": "*", "multi": true, "current": {"text": "All", "value": "$__all"}},
+        {"name": "waf", "label": "WAF", "type": "query", "description": "⑦ WAF 패널용 (All = 전체)", "datasource": {"type": "cloudwatch", "uid": "cloudwatch"}, "query": {"refId": "waf", "queryType": "dimensionValues", "region": "default", "namespace": "AWS/WAFV2", "metricName": "AllowedRequests", "dimensionKey": "WebACL", "dimensionFilters": {}}, "refresh": 2, "sort": 1, "includeAll": true, "allValue": "*", "multi": true, "current": {"text": "All", "value": "$__all"}},
+        {"name": "alb", "label": "ALB", "type": "query", "description": "⑦ ALB 패널용 (All = 전체)", "datasource": {"type": "cloudwatch", "uid": "cloudwatch"}, "query": {"refId": "alb", "queryType": "dimensionValues", "region": "default", "namespace": "AWS/ApplicationELB", "metricName": "RequestCount", "dimensionKey": "LoadBalancer", "dimensionFilters": {}}, "refresh": 2, "sort": 1, "includeAll": true, "allValue": "*", "multi": true, "current": {"text": "All", "value": "$__all"}}
+      ] },
       "panels": [
-        {
-          "id": 1, "type": "timeseries", "title": "서비스별 요청 수 (초당)",
-          "gridPos": { "h": 8, "w": 12, "x": 0, "y": 0 },
-          "datasource": { "type": "prometheus", "uid": "prometheus" },
-          "fieldConfig": { "defaults": { "unit": "reqps" }, "overrides": [] },
-          "targets": [
-            { "refId": "A", "legendFormat": "{{job}}",
-              "expr": "sum by (job) (rate(http_server_requests_seconds_count{namespace=\"point\", uri!~\"/actuator.*\"}[1m]))" }
-          ]
-        },
-        {
-          "id": 2, "type": "stat", "title": "서비스별 5xx 비율 (5분, SLO 99.9%)",
-          "gridPos": { "h": 8, "w": 12, "x": 12, "y": 0 },
-          "datasource": { "type": "prometheus", "uid": "prometheus" },
-          "fieldConfig": {
-            "defaults": {
-              "unit": "percentunit", "decimals": 2,
-              "thresholds": { "mode": "absolute", "steps": [ { "color": "green", "value": null }, { "color": "red", "value": 0.01 } ] }
-            },
-            "overrides": []
-          },
-          "options": { "reduceOptions": { "calcs": ["lastNotNull"] }, "textMode": "value_and_name" },
-          "targets": [ { "refId": "A", "legendFormat": "{{job}}", "expr": "job:http_server_requests:error_ratio_5m" } ]
-        },
-        {
-          "id": 3, "type": "timeseries", "title": "$service 요청 수 (초당, URI별)",
-          "gridPos": { "h": 8, "w": 12, "x": 0, "y": 8 },
-          "datasource": { "type": "prometheus", "uid": "prometheus" },
-          "fieldConfig": { "defaults": { "unit": "reqps" }, "overrides": [] },
-          "targets": [
-            { "refId": "A", "legendFormat": "{{uri}} {{status}}",
-              "expr": "sum by (uri, status) (rate(http_server_requests_seconds_count{namespace=\"point\", job=\"$service\", uri!~\"/actuator.*\"}[1m]))" }
-          ]
-        },
-        {
-          "id": 4, "type": "timeseries", "title": "$service p95 지연 (SLO: event-service 500ms, point-query·user-service 300ms)",
-          "description": "앱이 http.server.requests 히스토그램을 내보내야 값이 나온다 (rules.yaml 주석)",
-          "gridPos": { "h": 8, "w": 12, "x": 12, "y": 8 },
-          "datasource": { "type": "prometheus", "uid": "prometheus" },
-          "fieldConfig": {
-            "defaults": {
-              "unit": "s", "min": 0,
-              "thresholds": { "mode": "absolute", "steps": [ { "color": "green", "value": null }, { "color": "orange", "value": 0.3 }, { "color": "red", "value": 0.5 } ] },
-              "custom": { "thresholdsStyle": { "mode": "line" }, "axisSoftMax": 0.55 }
-            },
-            "overrides": []
-          },
-          "targets": [ { "refId": "A", "legendFormat": "p95", "expr": "job:http_server_requests:p95_5m{job=\"$service\"}" } ]
-        },
-        {
-          "id": 5, "type": "timeseries", "title": "보상 Stream — 미처리(pending) / DLQ 길이",
-          "gridPos": { "h": 8, "w": 12, "x": 0, "y": 16 },
-          "datasource": { "type": "prometheus", "uid": "prometheus" },
-          "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] },
-          "targets": [
-            { "refId": "A", "legendFormat": "pending {{stream}}", "expr": "sum by (stream) (redis_stream_group_messages_pending{group=\"point-ledger\"})" },
-            { "refId": "B", "legendFormat": "DLQ", "expr": "max(redis_stream_length{stream=\"reward:dlq\"}) or vector(0)" }
-          ]
-        },
-        {
-          "id": 6, "type": "timeseries", "title": "노드 수 (노드 풀 / On-Demand·Spot)",
-          "gridPos": { "h": 8, "w": 12, "x": 12, "y": 16 },
-          "datasource": { "type": "prometheus", "uid": "prometheus" },
-          "fieldConfig": { "defaults": { "unit": "short", "decimals": 0 }, "overrides": [] },
-          "targets": [
-            { "refId": "A", "legendFormat": "{{label_workload}} {{label_karpenter_sh_capacity_type}}",
-              "expr": "count by (label_workload, label_karpenter_sh_capacity_type) (kube_node_labels)" }
-          ]
-        },
-        {
-          "id": 7, "type": "timeseries", "title": "point 파드 수 (앱별 Running)",
-          "gridPos": { "h": 8, "w": 12, "x": 0, "y": 24 },
-          "datasource": { "type": "prometheus", "uid": "prometheus" },
-          "fieldConfig": { "defaults": { "unit": "short", "decimals": 0 }, "overrides": [] },
-          "targets": [
-            { "refId": "A", "legendFormat": "{{label_app}}",
-              "expr": "count by (label_app) (kube_pod_labels{namespace=\"point\"} * on (namespace, pod) group_left() (kube_pod_status_phase{phase=\"Running\"} == 1))" }
-          ]
-        },
-        {
-          "id": 8, "type": "timeseries", "title": "Alloy 메모리 (노드별)",
-          "gridPos": { "h": 8, "w": 12, "x": 12, "y": 24 },
-          "datasource": { "type": "prometheus", "uid": "prometheus" },
-          "fieldConfig": { "defaults": { "unit": "bytes" }, "overrides": [] },
-          "targets": [
-            { "refId": "A", "legendFormat": "{{node}}",
-              "expr": "max by (node) (container_memory_working_set_bytes{namespace=\"monitoring\", container=\"alloy\"})" }
-          ]
-        },
-        {
-          "id": 9, "type": "logs", "title": "point 경고·오류 로그 (Loki)",
-          "description": "앱 로그가 JSON 이어야 level 라벨이 생긴다 (alloy/values.yaml)",
-          "gridPos": { "h": 10, "w": 24, "x": 0, "y": 32 },
-          "datasource": { "type": "loki", "uid": "loki" },
-          "options": { "showTime": true, "wrapLogMessage": true, "sortOrder": "Descending" },
-          "targets": [ { "refId": "A", "expr": "{namespace=\"point\", level=~\"WARN|ERROR\"}" } ]
-        },
-        { "id": 10, "type": "row", "title": "RDS (CloudWatch — 1분 단위, 몇 분 늦게 보임, 위쪽 rds 로 DB 선택)", "collapsed": false, "panels": [],
-          "gridPos": { "h": 1, "w": 24, "x": 0, "y": 42 } },
-        {
-          "id": 11, "type": "timeseries", "title": "RDS CPU 사용률",
-          "gridPos": { "h": 8, "w": 8, "x": 0, "y": 43 },
-          "datasource": { "type": "cloudwatch", "uid": "cloudwatch" },
-          "fieldConfig": { "defaults": { "unit": "percent", "min": 0, "max": 100 }, "overrides": [] },
-          "targets": [ { "refId": "A", "datasource": { "type": "cloudwatch", "uid": "cloudwatch" }, "queryMode": "Metrics", "region": "default",
-            "namespace": "AWS/RDS", "metricName": "CPUUtilization", "dimensions": { "DBInstanceIdentifier": "$rds" }, "matchExact": false,
-            "statistic": "Average", "period": "", "metricQueryType": 0, "metricEditorMode": 0, "id": "", "expression": "",
-            "label": "${PROP('Dim.DBInstanceIdentifier')}" } ]
-        },
-        {
-          "id": 12, "type": "timeseries", "title": "RDS CPU 크레딧 잔량 (t4g 버스트 — 0 이 되면 성능 급감)",
-          "gridPos": { "h": 8, "w": 8, "x": 8, "y": 43 },
-          "datasource": { "type": "cloudwatch", "uid": "cloudwatch" },
-          "fieldConfig": { "defaults": { "unit": "none", "min": 0 }, "overrides": [] },
-          "targets": [ { "refId": "A", "datasource": { "type": "cloudwatch", "uid": "cloudwatch" }, "queryMode": "Metrics", "region": "default",
-            "namespace": "AWS/RDS", "metricName": "CPUCreditBalance", "dimensions": { "DBInstanceIdentifier": "$rds" }, "matchExact": false,
-            "statistic": "Average", "period": "", "metricQueryType": 0, "metricEditorMode": 0, "id": "", "expression": "",
-            "label": "${PROP('Dim.DBInstanceIdentifier')}" } ]
-        },
-        {
-          "id": 13, "type": "timeseries", "title": "RDS DB 커넥션 수",
-          "gridPos": { "h": 8, "w": 8, "x": 16, "y": 43 },
-          "datasource": { "type": "cloudwatch", "uid": "cloudwatch" },
-          "fieldConfig": { "defaults": { "unit": "none", "min": 0, "decimals": 0 }, "overrides": [] },
-          "targets": [ { "refId": "A", "datasource": { "type": "cloudwatch", "uid": "cloudwatch" }, "queryMode": "Metrics", "region": "default",
-            "namespace": "AWS/RDS", "metricName": "DatabaseConnections", "dimensions": { "DBInstanceIdentifier": "$rds" }, "matchExact": false,
-            "statistic": "Average", "period": "", "metricQueryType": 0, "metricEditorMode": 0, "id": "", "expression": "",
-            "label": "${PROP('Dim.DBInstanceIdentifier')}" } ]
-        },
-        {
-          "id": 14, "type": "timeseries", "title": "RDS 여유 메모리",
-          "gridPos": { "h": 8, "w": 8, "x": 0, "y": 51 },
-          "datasource": { "type": "cloudwatch", "uid": "cloudwatch" },
-          "fieldConfig": { "defaults": { "unit": "bytes", "min": 0 }, "overrides": [] },
-          "targets": [ { "refId": "A", "datasource": { "type": "cloudwatch", "uid": "cloudwatch" }, "queryMode": "Metrics", "region": "default",
-            "namespace": "AWS/RDS", "metricName": "FreeableMemory", "dimensions": { "DBInstanceIdentifier": "$rds" }, "matchExact": false,
-            "statistic": "Average", "period": "", "metricQueryType": 0, "metricEditorMode": 0, "id": "", "expression": "",
-            "label": "${PROP('Dim.DBInstanceIdentifier')}" } ]
-        },
-        {
-          "id": 15, "type": "timeseries", "title": "RDS 여유 스토리지",
-          "gridPos": { "h": 8, "w": 8, "x": 8, "y": 51 },
-          "datasource": { "type": "cloudwatch", "uid": "cloudwatch" },
-          "fieldConfig": { "defaults": { "unit": "bytes", "min": 0 }, "overrides": [] },
-          "targets": [ { "refId": "A", "datasource": { "type": "cloudwatch", "uid": "cloudwatch" }, "queryMode": "Metrics", "region": "default",
-            "namespace": "AWS/RDS", "metricName": "FreeStorageSpace", "dimensions": { "DBInstanceIdentifier": "$rds" }, "matchExact": false,
-            "statistic": "Minimum", "period": "", "metricQueryType": 0, "metricEditorMode": 0, "id": "", "expression": "",
-            "label": "${PROP('Dim.DBInstanceIdentifier')}" } ]
-        },
-        {
-          "id": 16, "type": "timeseries", "title": "RDS 읽기·쓰기 지연",
-          "gridPos": { "h": 8, "w": 8, "x": 16, "y": 51 },
-          "datasource": { "type": "cloudwatch", "uid": "cloudwatch" },
-          "fieldConfig": { "defaults": { "unit": "s", "min": 0 }, "overrides": [] },
-          "targets": [
-            { "refId": "A", "datasource": { "type": "cloudwatch", "uid": "cloudwatch" }, "queryMode": "Metrics", "region": "default",
-              "namespace": "AWS/RDS", "metricName": "ReadLatency", "dimensions": { "DBInstanceIdentifier": "$rds" }, "matchExact": false,
-              "statistic": "Average", "period": "", "metricQueryType": 0, "metricEditorMode": 0, "id": "", "expression": "",
-              "label": "읽기 ${PROP('Dim.DBInstanceIdentifier')}" },
-            { "refId": "B", "datasource": { "type": "cloudwatch", "uid": "cloudwatch" }, "queryMode": "Metrics", "region": "default",
-              "namespace": "AWS/RDS", "metricName": "WriteLatency", "dimensions": { "DBInstanceIdentifier": "$rds" }, "matchExact": false,
-              "statistic": "Average", "period": "", "metricQueryType": 0, "metricEditorMode": 0, "id": "", "expression": "",
-              "label": "쓰기 ${PROP('Dim.DBInstanceIdentifier')}" }
-          ]
-        }
+        {"id": 1000, "type": "row", "title": "① 서비스 · API — 어느 서비스 · 어느 API 가 (아래 줄은 위쪽 서비스 변수로 고른 서비스)", "collapsed": false, "gridPos": {"h": 1, "w": 24, "x": 0, "y": 0}, "panels": []},
+        {"id": 1, "type": "timeseries", "title": "서비스별 요청 (초당)", "gridPos": {"h": 8, "w": 8, "x": 0, "y": 1}, "description": "평소보다 급증·급감한 서비스를 찾는다. /actuator 제외", "datasource": {"type": "prometheus", "uid": "prometheus"}, "fieldConfig": {"defaults": {"unit": "reqps", "min": 0}, "overrides": []}, "options": {"legend": {"displayMode": "list", "placement": "bottom"}, "tooltip": {"mode": "multi", "sort": "desc"}}, "targets": [
+          {"refId": "A", "legendFormat": "{{job}}", "expr": "sum by (job) (rate(http_server_requests_seconds_count{namespace=\"point\", uri!~\"/actuator.*\"}[1m]))"}
+        ]},
+        {"id": 2, "type": "timeseries", "title": "서비스별 5xx 비율 (빨간 선 1%)", "gridPos": {"h": 8, "w": 8, "x": 8, "y": 1}, "description": "기록 규칙 job:http_server_requests:error_ratio_5m — 메인 5xx 타일 · 알람과 같은 값. 1% = 알람 PointServiceHighErrorRate 기준", "datasource": {"type": "prometheus", "uid": "prometheus"}, "fieldConfig": {"defaults": {"unit": "percentunit", "min": 0, "decimals": 2, "thresholds": {"mode": "absolute", "steps": [{"color": "transparent", "value": null}, {"color": "red", "value": 0.01}]}, "custom": {"thresholdsStyle": {"mode": "line"}, "axisSoftMax": 0.012}}, "overrides": []}, "options": {"legend": {"displayMode": "list", "placement": "bottom"}, "tooltip": {"mode": "multi", "sort": "desc"}}, "targets": [
+          {"refId": "A", "legendFormat": "{{job}}", "expr": "job:http_server_requests:error_ratio_5m"}
+        ]},
+        {"id": 3, "type": "timeseries", "title": "서비스별 p95 응답시간 (주황 300ms · 빨강 500ms)", "gridPos": {"h": 8, "w": 8, "x": 16, "y": 1}, "description": "기록 규칙 job:http_server_requests:p95_5m — 메인 응답시간 타일과 같은 값. SLO: point-query·user-service 300ms, event-service 500ms", "datasource": {"type": "prometheus", "uid": "prometheus"}, "fieldConfig": {"defaults": {"unit": "s", "min": 0, "thresholds": {"mode": "absolute", "steps": [{"color": "transparent", "value": null}, {"color": "orange", "value": 0.3}, {"color": "red", "value": 0.5}]}, "custom": {"thresholdsStyle": {"mode": "line"}, "axisSoftMax": 0.55}}, "overrides": []}, "options": {"legend": {"displayMode": "list", "placement": "bottom"}, "tooltip": {"mode": "multi", "sort": "desc"}}, "targets": [
+          {"refId": "A", "legendFormat": "{{job}}", "expr": "job:http_server_requests:p95_5m"}
+        ]},
+        {"id": 4, "type": "timeseries", "title": "$service URI별 요청 (초당)", "gridPos": {"h": 8, "w": 8, "x": 0, "y": 9}, "datasource": {"type": "prometheus", "uid": "prometheus"}, "fieldConfig": {"defaults": {"unit": "reqps", "min": 0}, "overrides": []}, "options": {"legend": {"displayMode": "list", "placement": "bottom"}, "tooltip": {"mode": "multi", "sort": "desc"}}, "targets": [
+          {"refId": "A", "legendFormat": "{{method}} {{uri}}", "expr": "sum by (method, uri) (rate(http_server_requests_seconds_count{namespace=\"point\", job=\"$service\", pod=~\"$pod\", uri!~\"/actuator.*\"}[1m]))"}
+        ]},
+        {"id": 5, "type": "timeseries", "title": "$service URI별 p95 응답시간 (주황 300ms · 빨강 500ms)", "description": "메인의 p95 는 서비스 전체 값. 여기서 어느 API 가 끌어올리는지 본다. 요청이 적은 URI 는 값이 튄다", "gridPos": {"h": 8, "w": 8, "x": 8, "y": 9}, "datasource": {"type": "prometheus", "uid": "prometheus"}, "fieldConfig": {"defaults": {"unit": "s", "min": 0, "thresholds": {"mode": "absolute", "steps": [{"color": "transparent", "value": null}, {"color": "orange", "value": 0.3}, {"color": "red", "value": 0.5}]}, "custom": {"thresholdsStyle": {"mode": "line"}, "axisSoftMax": 0.55}}, "overrides": []}, "options": {"legend": {"displayMode": "list", "placement": "bottom"}, "tooltip": {"mode": "multi", "sort": "desc"}}, "targets": [
+          {"refId": "A", "legendFormat": "{{method}} {{uri}}", "expr": "histogram_quantile(0.95, sum by (method, uri, le) (rate(http_server_requests_seconds_bucket{namespace=\"point\", job=\"$service\", pod=~\"$pod\", uri!~\"/actuator.*\"}[5m])))"}
+        ]},
+        {"id": 6, "type": "timeseries", "title": "$service 4xx · 5xx 응답 (초당, URI·상태코드별)", "description": "5xx = 서버 오류. 4xx 급증은 인증 만료(401)·잘못된 요청 — 클라이언트·k6 스크립트 문제일 수 있다", "gridPos": {"h": 8, "w": 8, "x": 16, "y": 9}, "datasource": {"type": "prometheus", "uid": "prometheus"}, "fieldConfig": {"defaults": {"unit": "reqps", "min": 0, "custom": {"drawStyle": "bars", "fillOpacity": 70, "stacking": {"mode": "normal"}}}, "overrides": [{"matcher": {"id": "byRegexp", "options": ".* 5\\d\\d$"}, "properties": [{"id": "color", "value": {"mode": "fixed", "fixedColor": "red"}}]}]}, "options": {"legend": {"displayMode": "list", "placement": "bottom"}, "tooltip": {"mode": "multi", "sort": "desc"}}, "targets": [
+          {"refId": "A", "legendFormat": "{{uri}} {{status}}", "expr": "sum by (uri, status) (rate(http_server_requests_seconds_count{namespace=\"point\", job=\"$service\", pod=~\"$pod\", uri!~\"/actuator.*\", status=~\"4..|5..\"}[1m]))"}
+        ]},
+        {"id": 1001, "type": "row", "title": "② 확장 · 노드 — 파드가 제때 늘어나는가 (HPA · KEDA · Karpenter)", "collapsed": true, "gridPos": {"h": 1, "w": 24, "x": 0, "y": 17}, "panels": [
+          {"id": 7, "type": "timeseries", "title": "$service 레플리카 — 현재 · 목표 (점선: 빨강 최대 · 회색 최소)", "gridPos": {"h": 8, "w": 12, "x": 0, "y": 18}, "description": "목표 > 현재 가 몇 분 이어지면 확장이 늦다 (노드 생성 대기 → 오른쪽 준비 안 됨 파드). 현재 = 최대 면 더 늘어날 수 없다 → maxReplicas·DB 커넥션 한도 검토. KEDA 는 HPA 이름이 keda-hpa-<서비스>", "datasource": {"type": "prometheus", "uid": "prometheus"}, "fieldConfig": {"defaults": {"unit": "short", "decimals": 0, "min": 0}, "overrides": [{"matcher": {"id": "byName", "options": "최대"}, "properties": [{"id": "color", "value": {"mode": "fixed", "fixedColor": "red"}}, {"id": "custom.lineStyle", "value": {"fill": "dash", "dash": [10, 10]}}]}, {"matcher": {"id": "byName", "options": "최소"}, "properties": [{"id": "color", "value": {"mode": "fixed", "fixedColor": "gray"}}, {"id": "custom.lineStyle", "value": {"fill": "dash", "dash": [10, 10]}}]}, {"matcher": {"id": "byName", "options": "목표"}, "properties": [{"id": "color", "value": {"mode": "fixed", "fixedColor": "orange"}}]}]}, "options": {"legend": {"displayMode": "list", "placement": "bottom"}, "tooltip": {"mode": "multi", "sort": "desc"}}, "targets": [
+            {"refId": "A", "legendFormat": "현재", "expr": "max(kube_horizontalpodautoscaler_status_current_replicas{namespace=\"point\", horizontalpodautoscaler=~\"(keda-hpa-)?$service\"})"},
+            {"refId": "B", "legendFormat": "목표", "expr": "max(kube_horizontalpodautoscaler_status_desired_replicas{namespace=\"point\", horizontalpodautoscaler=~\"(keda-hpa-)?$service\"})"},
+            {"refId": "C", "legendFormat": "최대", "expr": "max(kube_horizontalpodautoscaler_spec_max_replicas{namespace=\"point\", horizontalpodautoscaler=~\"(keda-hpa-)?$service\"})"},
+            {"refId": "D", "legendFormat": "최소", "expr": "max(kube_horizontalpodautoscaler_spec_min_replicas{namespace=\"point\", horizontalpodautoscaler=~\"(keda-hpa-)?$service\"})"}
+          ]},
+          {"id": 8, "type": "timeseries", "title": "$service 파드 — 준비됨 · 준비 안 됨 (빨강)", "gridPos": {"h": 8, "w": 12, "x": 12, "y": 18}, "description": "준비 안 됨 = 노드 대기(Pending)·기동 중·readiness 실패. 오래 남으면 Karpenter 노드 생성 또는 앱 기동 문제 → ③ 재시작·종료 원인", "datasource": {"type": "prometheus", "uid": "prometheus"}, "fieldConfig": {"defaults": {"unit": "short", "decimals": 0, "min": 0, "custom": {"fillOpacity": 20, "stacking": {"mode": "normal"}}}, "overrides": [{"matcher": {"id": "byName", "options": "준비 안 됨"}, "properties": [{"id": "color", "value": {"mode": "fixed", "fixedColor": "red"}}]}, {"matcher": {"id": "byName", "options": "준비됨"}, "properties": [{"id": "color", "value": {"mode": "fixed", "fixedColor": "green"}}]}]}, "options": {"legend": {"displayMode": "list", "placement": "bottom"}, "tooltip": {"mode": "multi", "sort": "desc"}}, "targets": [
+            {"refId": "A", "legendFormat": "준비됨", "expr": "max(kube_deployment_status_replicas_available{namespace=\"point\", deployment=\"$service\"})"},
+            {"refId": "B", "legendFormat": "준비 안 됨", "expr": "max(kube_deployment_status_replicas_unavailable{namespace=\"point\", deployment=\"$service\"})"}
+          ]},
+          {"id": 9, "type": "timeseries", "title": "노드 수 (노드 풀 / On-Demand·Spot)", "gridPos": {"h": 8, "w": 8, "x": 0, "y": 26}, "datasource": {"type": "prometheus", "uid": "prometheus"}, "fieldConfig": {"defaults": {"unit": "short", "decimals": 0}, "overrides": []}, "targets": [
+            {"refId": "A", "legendFormat": "{{label_workload}} {{label_karpenter_sh_capacity_type}}", "expr": "count by (label_workload, label_karpenter_sh_capacity_type) (kube_node_labels)"}
+          ]},
+          {"type": "timeseries", "title": "대기 파드 (노드가 없어 못 뜬 파드, point)", "description": "0 이 정상. 1 이상이 이어지면 Karpenter 가 노드를 못 만드는 중 — 알람 PointPodPendingLong 과 같은 지표", "datasource": {"type": "prometheus", "uid": "prometheus"}, "fieldConfig": {"defaults": {"unit": "short", "decimals": 0, "min": 0}, "overrides": []}, "options": {"legend": {"displayMode": "list", "placement": "bottom"}, "tooltip": {"mode": "multi", "sort": "desc"}}, "gridPos": {"h": 8, "w": 8, "x": 8, "y": 26}, "id": 10, "targets": [
+            {"refId": "A", "datasource": {"type": "prometheus", "uid": "prometheus"}, "expr": "sum(kube_pod_status_unschedulable{namespace=\"point\"}) or vector(0)", "legendFormat": "대기"}
+          ]},
+          {"id": 11, "type": "timeseries", "title": "Alloy 메모리 (노드별, 로그 수집기)", "gridPos": {"h": 8, "w": 8, "x": 16, "y": 26}, "datasource": {"type": "prometheus", "uid": "prometheus"}, "fieldConfig": {"defaults": {"unit": "bytes"}, "overrides": []}, "description": "노드마다 하나씩 도는 로그 수집기. 계속 오르면 로그가 밀리거나 OOM 으로 재시작한다 (Point / 서비스 개요에서 옮김)", "targets": [
+            {"refId": "A", "legendFormat": "{{node}}", "expr": "max by (node) (container_memory_working_set_bytes{namespace=\"monitoring\", container=\"alloy\"})"}
+          ]}
+        ]},
+        {"id": 1002, "type": "row", "title": "③ 파드 · JVM — 어느 파드가, CPU 는 여유인데 느릴 때 (위쪽 파드 변수로 하나만)", "collapsed": true, "gridPos": {"h": 1, "w": 24, "x": 0, "y": 34}, "panels": [
+          {"id": 12, "type": "timeseries", "title": "파드별 CPU (점선 = 파드당 requests)", "description": "requests 선을 넘으면 HPA 가 늘리려 한다. limit 에 닿으면 옆의 throttling 이 오른다", "gridPos": {"h": 8, "w": 8, "x": 0, "y": 35}, "datasource": {"type": "prometheus", "uid": "prometheus"}, "fieldConfig": {"defaults": {"unit": "none", "decimals": 2, "min": 0}, "overrides": [{"matcher": {"id": "byName", "options": "requests"}, "properties": [{"id": "color", "value": {"mode": "fixed", "fixedColor": "orange"}}, {"id": "custom.lineStyle", "value": {"fill": "dash", "dash": [10, 10]}}]}]}, "options": {"legend": {"displayMode": "list", "placement": "bottom"}, "tooltip": {"mode": "multi", "sort": "desc"}}, "targets": [
+            {"refId": "A", "legendFormat": "{{pod}}", "expr": "sum by (pod) (rate(container_cpu_usage_seconds_total{namespace=\"point\", container=\"$service\", pod=~\"$pod\"}[2m]))"},
+            {"refId": "B", "legendFormat": "requests", "expr": "max(kube_pod_container_resource_requests{namespace=\"point\", container=\"$service\", resource=\"cpu\"})"}
+          ]},
+          {"id": 13, "type": "timeseries", "title": "파드별 CPU throttling (빨간 선 25%)", "description": "CPU limit 에 걸려 멈춘 구간 비율. 평균 CPU 가 낮아 보여도 이 값이 높으면 순간 멈춤으로 p99 가 튄다", "gridPos": {"h": 8, "w": 8, "x": 8, "y": 35}, "datasource": {"type": "prometheus", "uid": "prometheus"}, "fieldConfig": {"defaults": {"unit": "percentunit", "min": 0, "thresholds": {"mode": "absolute", "steps": [{"color": "transparent", "value": null}, {"color": "red", "value": 0.25}]}, "custom": {"thresholdsStyle": {"mode": "line"}, "axisSoftMax": 0.3}}, "overrides": []}, "options": {"legend": {"displayMode": "list", "placement": "bottom"}, "tooltip": {"mode": "multi", "sort": "desc"}}, "targets": [
+            {"refId": "A", "legendFormat": "{{pod}}", "expr": "sum by (pod) (rate(container_cpu_cfs_throttled_periods_total{namespace=\"point\", container=\"$service\", pod=~\"$pod\"}[2m])) / sum by (pod) (rate(container_cpu_cfs_periods_total{namespace=\"point\", container=\"$service\", pod=~\"$pod\"}[2m]))"}
+          ]},
+          {"id": 14, "type": "timeseries", "title": "파드별 메모리 (빨간 점선 = limit)", "description": "limit 에 닿으면 OOMKilled 로 재시작된다. JVM 은 heap 밖(메타스페이스·스레드 스택)도 쓴다 → 아래 heap 과 함께 본다", "gridPos": {"h": 8, "w": 8, "x": 16, "y": 35}, "datasource": {"type": "prometheus", "uid": "prometheus"}, "fieldConfig": {"defaults": {"unit": "bytes", "min": 0}, "overrides": [{"matcher": {"id": "byName", "options": "limit"}, "properties": [{"id": "color", "value": {"mode": "fixed", "fixedColor": "red"}}, {"id": "custom.lineStyle", "value": {"fill": "dash", "dash": [10, 10]}}]}]}, "options": {"legend": {"displayMode": "list", "placement": "bottom"}, "tooltip": {"mode": "multi", "sort": "desc"}}, "targets": [
+            {"refId": "A", "legendFormat": "{{pod}}", "expr": "sum by (pod) (container_memory_working_set_bytes{namespace=\"point\", container=\"$service\", pod=~\"$pod\"})"},
+            {"refId": "B", "legendFormat": "limit", "expr": "max(kube_pod_container_resource_limits{namespace=\"point\", container=\"$service\", resource=\"memory\"})"}
+          ]},
+          {"id": 15, "type": "timeseries", "title": "파드별 재시작 (1시간 누적)", "gridPos": {"h": 6, "w": 12, "x": 0, "y": 43}, "datasource": {"type": "prometheus", "uid": "prometheus"}, "fieldConfig": {"defaults": {"unit": "short", "decimals": 0, "min": 0}, "overrides": []}, "options": {"legend": {"displayMode": "list", "placement": "bottom"}, "tooltip": {"mode": "multi", "sort": "desc"}}, "targets": [
+            {"refId": "A", "legendFormat": "{{pod}}", "expr": "round(sum by (pod) (increase(kube_pod_container_status_restarts_total{namespace=\"point\", container=\"$service\"}[1h])))"}
+          ]},
+          {"id": 16, "type": "table", "title": "마지막 종료 원인 (재시작한 파드만)", "description": "OOMKilled = 메모리 limit 초과, Error = 앱이 비정상 종료 (로그 확인), Completed = 정상 종료", "gridPos": {"h": 6, "w": 12, "x": 12, "y": 43}, "datasource": {"type": "prometheus", "uid": "prometheus"}, "fieldConfig": {"defaults": {}, "overrides": []}, "options": {"showHeader": true}, "transformations": [{"id": "organize", "options": {"includeByName": {"pod": true, "reason": true}, "renameByName": {"pod": "파드", "reason": "종료 원인"}}}], "targets": [
+            {"refId": "A", "instant": true, "format": "table", "expr": "kube_pod_container_status_last_terminated_reason{namespace=\"point\", container=\"$service\"} == 1"}
+          ]},
+          {"id": 17, "type": "timeseries", "title": "파드별 heap 사용 (빨간 점선 = 최대)", "description": "GC 후에도 최대에 붙어 있으면 메모리 부족 — GC 가 잦아지고 응답이 느려진다", "gridPos": {"h": 8, "w": 8, "x": 0, "y": 49}, "datasource": {"type": "prometheus", "uid": "prometheus"}, "fieldConfig": {"defaults": {"unit": "bytes", "min": 0}, "overrides": [{"matcher": {"id": "byName", "options": "최대"}, "properties": [{"id": "color", "value": {"mode": "fixed", "fixedColor": "red"}}, {"id": "custom.lineStyle", "value": {"fill": "dash", "dash": [10, 10]}}]}]}, "options": {"legend": {"displayMode": "list", "placement": "bottom"}, "tooltip": {"mode": "multi", "sort": "desc"}}, "targets": [
+            {"refId": "A", "legendFormat": "{{pod}}", "expr": "sum by (pod) (jvm_memory_used_bytes{namespace=\"point\", job=\"$service\", pod=~\"$pod\", area=\"heap\"})"},
+            {"refId": "B", "legendFormat": "최대", "expr": "max(sum by (pod) (jvm_memory_max_bytes{namespace=\"point\", job=\"$service\", area=\"heap\"} > 0))"}
+          ]},
+          {"id": 18, "type": "timeseries", "title": "파드별 GC 멈춤 비율 (주황 선 5%)", "description": "1초 중 GC 로 앱이 멈춘 시간. 5% 를 넘으면 응답시간에 드러난다", "gridPos": {"h": 8, "w": 8, "x": 8, "y": 49}, "datasource": {"type": "prometheus", "uid": "prometheus"}, "fieldConfig": {"defaults": {"unit": "percentunit", "min": 0, "thresholds": {"mode": "absolute", "steps": [{"color": "transparent", "value": null}, {"color": "orange", "value": 0.05}]}, "custom": {"thresholdsStyle": {"mode": "line"}}}, "overrides": []}, "options": {"legend": {"displayMode": "list", "placement": "bottom"}, "tooltip": {"mode": "multi", "sort": "desc"}}, "targets": [
+            {"refId": "A", "legendFormat": "{{pod}}", "expr": "sum by (pod) (rate(jvm_gc_pause_seconds_sum{namespace=\"point\", job=\"$service\", pod=~\"$pod\"}[2m]))"}
+          ]},
+          {"id": 19, "type": "timeseries", "title": "파드별 요청 처리 스레드 (빨간 점선 = 최대)", "description": "Tomcat 스레드. 최대에 붙으면 요청이 줄을 선다 — CPU 는 여유인데 느릴 때 원인 (point-backend#64)", "gridPos": {"h": 8, "w": 8, "x": 16, "y": 49}, "datasource": {"type": "prometheus", "uid": "prometheus"}, "fieldConfig": {"defaults": {"unit": "short", "decimals": 0, "min": 0}, "overrides": [{"matcher": {"id": "byName", "options": "최대"}, "properties": [{"id": "color", "value": {"mode": "fixed", "fixedColor": "red"}}, {"id": "custom.lineStyle", "value": {"fill": "dash", "dash": [10, 10]}}]}]}, "options": {"legend": {"displayMode": "list", "placement": "bottom"}, "tooltip": {"mode": "multi", "sort": "desc"}}, "targets": [
+            {"refId": "A", "legendFormat": "{{pod}}", "expr": "sum by (pod) (tomcat_threads_busy_threads{namespace=\"point\", job=\"$service\", pod=~\"$pod\"})"},
+            {"refId": "B", "legendFormat": "최대", "expr": "max(tomcat_threads_config_max_threads{namespace=\"point\", job=\"$service\"})"}
+          ]}
+        ]},
+        {"id": 1003, "type": "row", "title": "④ DB 연결 (Hikari) — 앱이 커넥션을 기다리나 · DB 한도에 가까운가", "collapsed": false, "gridPos": {"h": 1, "w": 24, "x": 0, "y": 57}, "panels": []},
+        {"id": 20, "type": "timeseries", "title": "커넥션 사용 중 · 유휴 (빨간 점선 = 풀 최대)", "description": "사용 중이 풀 최대에 붙으면 풀이 모자라다. event-service 는 DB 를 쓰지 않아 없다", "gridPos": {"h": 8, "w": 8, "x": 0, "y": 58}, "datasource": {"type": "prometheus", "uid": "prometheus"}, "fieldConfig": {"defaults": {"unit": "short", "min": 0, "decimals": 0}, "overrides": [{"matcher": {"id": "byRegexp", "options": ".*최대$"}, "properties": [{"id": "custom.lineStyle", "value": {"fill": "dash", "dash": [10, 10]}}, {"id": "color", "value": {"mode": "fixed", "fixedColor": "red"}}]}]}, "options": {"legend": {"displayMode": "list", "placement": "bottom"}, "tooltip": {"mode": "multi", "sort": "desc"}}, "targets": [
+          {"refId": "A", "expr": "sum by (job) (hikaricp_connections_active{namespace=\"point\", job=~\"$service\"})", "legendFormat": "{{job}} 사용 중"},
+          {"refId": "B", "expr": "sum by (job) (hikaricp_connections_idle{namespace=\"point\", job=~\"$service\"})", "legendFormat": "{{job}} 유휴"},
+          {"refId": "C", "expr": "sum by (job) (hikaricp_connections_max{namespace=\"point\", job=~\"$service\"})", "legendFormat": "{{job}} 최대"}
+        ]},
+        {"id": 21, "type": "timeseries", "title": "커넥션 대기 요청 (0 이 정상)", "description": "DB 커넥션을 기다리며 줄 선 요청 수. 0 보다 크면 풀 부족 또는 쿼리가 커넥션을 오래 쥐고 있다 → 아래 '커넥션 사용 시간' 과 함께 본다", "gridPos": {"h": 8, "w": 8, "x": 8, "y": 58}, "datasource": {"type": "prometheus", "uid": "prometheus"}, "fieldConfig": {"defaults": {"unit": "short", "min": 0, "decimals": 0, "thresholds": {"mode": "absolute", "steps": [{"color": "transparent", "value": null}, {"color": "orange", "value": 1}]}, "custom": {"thresholdsStyle": {"mode": "line"}}}, "overrides": []}, "options": {"legend": {"displayMode": "list", "placement": "bottom"}, "tooltip": {"mode": "multi", "sort": "desc"}}, "targets": [
+          {"refId": "A", "expr": "sum by (job) (hikaricp_connections_pending{namespace=\"point\", job=~\"$service\"})", "legendFormat": "{{job}} 대기"}
+        ]},
+        {"id": 22, "type": "timeseries", "title": "커넥션 획득 시간 (평균 · 최대)", "description": "요청이 풀에서 커넥션을 받기까지 걸린 시간. 평균이 수 ms 를 넘으면 풀 부족. 최대는 최근 구간의 가장 긴 대기", "gridPos": {"h": 8, "w": 8, "x": 16, "y": 58}, "datasource": {"type": "prometheus", "uid": "prometheus"}, "fieldConfig": {"defaults": {"unit": "s", "min": 0}, "overrides": [{"matcher": {"id": "byRegexp", "options": ".*최대$"}, "properties": [{"id": "custom.lineStyle", "value": {"fill": "dash", "dash": [10, 10]}}]}]}, "options": {"legend": {"displayMode": "list", "placement": "bottom"}, "tooltip": {"mode": "multi", "sort": "desc"}}, "targets": [
+          {"refId": "A", "expr": "sum by (job) (rate(hikaricp_connections_acquire_seconds_sum{namespace=\"point\", job=~\"$service\"}[2m])) / sum by (job) (rate(hikaricp_connections_acquire_seconds_count{namespace=\"point\", job=~\"$service\"}[2m]))", "legendFormat": "{{job}} 평균"},
+          {"refId": "B", "expr": "max by (job) (hikaricp_connections_acquire_seconds_max{namespace=\"point\", job=~\"$service\"})", "legendFormat": "{{job}} 최대"}
+        ]},
+        {"id": 23, "type": "timeseries", "title": "커넥션 사용 시간 (평균 · 최대) — 쿼리·트랜잭션 길이", "description": "커넥션을 빌려서 돌려줄 때까지의 시간 = 트랜잭션 길이. 이게 길어지면 같은 풀로 처리할 수 있는 요청이 줄어 대기가 생긴다", "gridPos": {"h": 8, "w": 12, "x": 0, "y": 66}, "datasource": {"type": "prometheus", "uid": "prometheus"}, "fieldConfig": {"defaults": {"unit": "s", "min": 0}, "overrides": [{"matcher": {"id": "byRegexp", "options": ".*최대$"}, "properties": [{"id": "custom.lineStyle", "value": {"fill": "dash", "dash": [10, 10]}}]}]}, "options": {"legend": {"displayMode": "list", "placement": "bottom"}, "tooltip": {"mode": "multi", "sort": "desc"}}, "targets": [
+          {"refId": "A", "expr": "sum by (job) (rate(hikaricp_connections_usage_seconds_sum{namespace=\"point\", job=~\"$service\"}[2m])) / sum by (job) (rate(hikaricp_connections_usage_seconds_count{namespace=\"point\", job=~\"$service\"}[2m]))", "legendFormat": "{{job}} 평균"},
+          {"refId": "B", "expr": "max by (job) (hikaricp_connections_usage_seconds_max{namespace=\"point\", job=~\"$service\"})", "legendFormat": "{{job}} 최대"}
+        ]},
+        {"id": 24, "type": "timeseries", "title": "커넥션 획득 timeout (2분 증가, 0 이 정상)", "description": "커넥션을 끝내 못 받아 실패한 요청 수 — 1건이라도 있으면 사용자가 오류를 받았다. 원문은 아래 ⑤ 앱 로그", "gridPos": {"h": 8, "w": 12, "x": 12, "y": 66}, "datasource": {"type": "prometheus", "uid": "prometheus"}, "fieldConfig": {"defaults": {"unit": "short", "min": 0, "decimals": 0}, "overrides": [{"matcher": {"id": "byRegexp", "options": ".*"}, "properties": [{"id": "custom.drawStyle", "value": "bars"}, {"id": "custom.fillOpacity", "value": 60}, {"id": "color", "value": {"mode": "fixed", "fixedColor": "red"}}]}]}, "options": {"legend": {"displayMode": "list", "placement": "bottom"}, "tooltip": {"mode": "multi", "sort": "desc"}}, "targets": [
+          {"refId": "A", "expr": "sum by (job) (increase(hikaricp_connections_timeout_total{namespace=\"point\", job=~\"$service\"}[2m]))", "legendFormat": "{{job}} timeout"}
+        ]},
+        {"type": "timeseries", "title": "커넥션 예산 — 앱 풀 최대 합계 vs RDS 실제 연결", "description": "확장으로 파드가 늘면 '앱 풀 최대 합계' 가 올라간다. 이 값이 RDS max_connections(인스턴스 크기로 정해짐, 파라미터 그룹 확인)에 가까워지면 새 파드가 DB 에 붙지 못한다 — 부하 테스트 때 가장 먼저 볼 것. 앱 값은 Prometheus(30초), RDS 값은 CloudWatch(1분, 몇 분 늦음). RDS 변수로 DB 선택", "datasource": {"type": "datasource", "uid": "-- Mixed --"}, "fieldConfig": {"defaults": {"unit": "short"}, "overrides": [{"matcher": {"id": "byName", "options": "앱 풀 최대 합계 (전 파드)"}, "properties": [{"id": "color", "value": {"mode": "fixed", "fixedColor": "red"}}, {"id": "custom.lineStyle", "value": {"fill": "dash", "dash": [10, 10]}}]}]}, "options": {"legend": {"displayMode": "list", "placement": "bottom"}, "tooltip": {"mode": "multi", "sort": "desc"}}, "gridPos": {"h": 8, "w": 24, "x": 0, "y": 74}, "id": 25, "targets": [
+          {"refId": "A", "datasource": {"type": "prometheus", "uid": "prometheus"}, "expr": "sum(hikaricp_connections_max{namespace=\"point\"})", "legendFormat": "앱 풀 최대 합계 (전 파드)"},
+          {"refId": "B", "datasource": {"type": "prometheus", "uid": "prometheus"}, "expr": "sum(hikaricp_connections{namespace=\"point\"})", "legendFormat": "앱 풀 연결 (전 파드)"},
+          {"refId": "C", "datasource": {"type": "cloudwatch", "uid": "cloudwatch"}, "queryMode": "Metrics", "region": "default", "namespace": "AWS/RDS", "metricName": "DatabaseConnections", "dimensions": {"DBInstanceIdentifier": "$rds"}, "matchExact": false, "statistic": "Maximum", "period": "60", "metricQueryType": 0, "metricEditorMode": 0, "id": "", "expression": "", "label": "RDS 실제 연결 ${PROP('Dim.DBInstanceIdentifier')}"}
+        ]},
+        {"id": 1004, "type": "row", "title": "⑤ RDS 부하 · 디스크 (CloudWatch — 1분 단위, 몇 분 늦게 보임. 위쪽 RDS 로 DB 선택)", "collapsed": true, "gridPos": {"h": 1, "w": 24, "x": 0, "y": 82}, "panels": [
+          {"id": 26, "type": "timeseries", "title": "CPU 사용률 (빨간 선 80%)", "description": "", "gridPos": {"h": 8, "w": 8, "x": 0, "y": 83}, "datasource": {"type": "cloudwatch", "uid": "cloudwatch"}, "fieldConfig": {"defaults": {"unit": "percent", "min": 0, "max": 100, "thresholds": {"mode": "absolute", "steps": [{"color": "transparent", "value": null}, {"color": "red", "value": 80}]}, "custom": {"thresholdsStyle": {"mode": "line"}}}, "overrides": []}, "options": {"legend": {"displayMode": "list", "placement": "bottom"}, "tooltip": {"mode": "multi", "sort": "desc"}}, "targets": [
+            {"refId": "A", "datasource": {"type": "cloudwatch", "uid": "cloudwatch"}, "queryMode": "Metrics", "region": "default", "namespace": "AWS/RDS", "metricName": "CPUUtilization", "dimensions": {"DBInstanceIdentifier": "$rds"}, "matchExact": false, "statistic": "Average", "period": "", "metricQueryType": 0, "metricEditorMode": 0, "id": "", "expression": "", "label": "${PROP('Dim.DBInstanceIdentifier')}"}
+          ]},
+          {"id": 27, "type": "timeseries", "title": "CPU 크레딧 잔량 (t4g 버스트)", "description": "t4g 는 버스트형이라 평소 쌓은 크레딧으로 높은 CPU 를 쓴다. 0 이 되면 CPU 가 기본 성능(일부)으로 제한돼 쿼리가 한꺼번에 느려진다 → 이벤트 피크 전에 충분한지 본다", "gridPos": {"h": 8, "w": 8, "x": 8, "y": 83}, "datasource": {"type": "cloudwatch", "uid": "cloudwatch"}, "fieldConfig": {"defaults": {"unit": "none", "min": 0}, "overrides": []}, "options": {"legend": {"displayMode": "list", "placement": "bottom"}, "tooltip": {"mode": "multi", "sort": "desc"}}, "targets": [
+            {"refId": "A", "datasource": {"type": "cloudwatch", "uid": "cloudwatch"}, "queryMode": "Metrics", "region": "default", "namespace": "AWS/RDS", "metricName": "CPUCreditBalance", "dimensions": {"DBInstanceIdentifier": "$rds"}, "matchExact": false, "statistic": "Average", "period": "", "metricQueryType": 0, "metricEditorMode": 0, "id": "", "expression": "", "label": "${PROP('Dim.DBInstanceIdentifier')}"}
+          ]},
+          {"id": 28, "type": "timeseries", "title": "DB 커넥션 수", "description": "RDS 에 실제로 열린 커넥션. ① 의 서비스별 풀 최대 합계보다 크면 앱 외의 접속(마이그레이션 Job, 복제 구독, 사람)이 있다", "gridPos": {"h": 8, "w": 8, "x": 16, "y": 83}, "datasource": {"type": "cloudwatch", "uid": "cloudwatch"}, "fieldConfig": {"defaults": {"unit": "short", "min": 0, "decimals": 0}, "overrides": []}, "options": {"legend": {"displayMode": "list", "placement": "bottom"}, "tooltip": {"mode": "multi", "sort": "desc"}}, "targets": [
+            {"refId": "A", "datasource": {"type": "cloudwatch", "uid": "cloudwatch"}, "queryMode": "Metrics", "region": "default", "namespace": "AWS/RDS", "metricName": "DatabaseConnections", "dimensions": {"DBInstanceIdentifier": "$rds"}, "matchExact": false, "statistic": "Average", "period": "", "metricQueryType": 0, "metricEditorMode": 0, "id": "", "expression": "", "label": "${PROP('Dim.DBInstanceIdentifier')}"}
+          ]},
+          {"type": "timeseries", "title": "CPU 크레딧 초과 과금 (t4g Unlimited)", "description": "크레딧이 바닥난 뒤에도 기본 성능 이상으로 쓴 만큼 추가 과금되는 크레딧. 0 이 정상, 계속 쌓이면 인스턴스 크기를 올릴 때 (#408)", "datasource": {"type": "cloudwatch", "uid": "cloudwatch"}, "fieldConfig": {"defaults": {"unit": "short"}, "overrides": []}, "options": {"legend": {"displayMode": "list", "placement": "bottom"}, "tooltip": {"mode": "multi", "sort": "desc"}}, "gridPos": {"h": 8, "w": 8, "x": 0, "y": 91}, "id": 29, "targets": [
+            {"refId": "A", "datasource": {"type": "cloudwatch", "uid": "cloudwatch"}, "queryMode": "Metrics", "region": "default", "namespace": "AWS/RDS", "metricName": "CPUSurplusCreditsCharged", "dimensions": {"DBInstanceIdentifier": "$rds"}, "matchExact": false, "statistic": "Sum", "period": "60", "metricQueryType": 0, "metricEditorMode": 0, "id": "", "expression": "", "label": "${PROP('Dim.DBInstanceIdentifier')}"}
+          ]},
+          {"id": 30, "type": "timeseries", "title": "여유 메모리", "description": "줄어들면 캐시가 밀려나 디스크를 더 읽는다 (③ 읽기 IOPS·지연이 함께 오른다)", "gridPos": {"h": 8, "w": 8, "x": 8, "y": 91}, "datasource": {"type": "cloudwatch", "uid": "cloudwatch"}, "fieldConfig": {"defaults": {"unit": "bytes", "min": 0}, "overrides": []}, "options": {"legend": {"displayMode": "list", "placement": "bottom"}, "tooltip": {"mode": "multi", "sort": "desc"}}, "targets": [
+            {"refId": "A", "datasource": {"type": "cloudwatch", "uid": "cloudwatch"}, "queryMode": "Metrics", "region": "default", "namespace": "AWS/RDS", "metricName": "FreeableMemory", "dimensions": {"DBInstanceIdentifier": "$rds"}, "matchExact": false, "statistic": "Average", "period": "", "metricQueryType": 0, "metricEditorMode": 0, "id": "", "expression": "", "label": "${PROP('Dim.DBInstanceIdentifier')}"}
+          ]},
+          {"id": 31, "type": "timeseries", "title": "스왑 사용량 (0 에 가까워야 정상)", "description": "스왑이 늘면 메모리가 모자라 OS 가 디스크를 메모리처럼 쓰는 중 → 쿼리가 크게 느려진다", "gridPos": {"h": 8, "w": 8, "x": 16, "y": 91}, "datasource": {"type": "cloudwatch", "uid": "cloudwatch"}, "fieldConfig": {"defaults": {"unit": "bytes", "min": 0}, "overrides": []}, "options": {"legend": {"displayMode": "list", "placement": "bottom"}, "tooltip": {"mode": "multi", "sort": "desc"}}, "targets": [
+            {"refId": "A", "datasource": {"type": "cloudwatch", "uid": "cloudwatch"}, "queryMode": "Metrics", "region": "default", "namespace": "AWS/RDS", "metricName": "SwapUsage", "dimensions": {"DBInstanceIdentifier": "$rds"}, "matchExact": false, "statistic": "Average", "period": "", "metricQueryType": 0, "metricEditorMode": 0, "id": "", "expression": "", "label": "${PROP('Dim.DBInstanceIdentifier')}"}
+          ]},
+          {"id": 32, "type": "timeseries", "title": "읽기 · 쓰기 IOPS", "description": "원장 적립(쓰기)이 몰리면 쓰기 IOPS 가 오른다", "gridPos": {"h": 8, "w": 8, "x": 0, "y": 99}, "datasource": {"type": "cloudwatch", "uid": "cloudwatch"}, "fieldConfig": {"defaults": {"unit": "iops", "min": 0}, "overrides": []}, "options": {"legend": {"displayMode": "list", "placement": "bottom"}, "tooltip": {"mode": "multi", "sort": "desc"}}, "targets": [
+            {"refId": "A", "datasource": {"type": "cloudwatch", "uid": "cloudwatch"}, "queryMode": "Metrics", "region": "default", "namespace": "AWS/RDS", "metricName": "ReadIOPS", "dimensions": {"DBInstanceIdentifier": "$rds"}, "matchExact": false, "statistic": "Average", "period": "", "metricQueryType": 0, "metricEditorMode": 0, "id": "", "expression": "", "label": "읽기 ${PROP('Dim.DBInstanceIdentifier')}"},
+            {"refId": "B", "datasource": {"type": "cloudwatch", "uid": "cloudwatch"}, "queryMode": "Metrics", "region": "default", "namespace": "AWS/RDS", "metricName": "WriteIOPS", "dimensions": {"DBInstanceIdentifier": "$rds"}, "matchExact": false, "statistic": "Average", "period": "", "metricQueryType": 0, "metricEditorMode": 0, "id": "", "expression": "", "label": "쓰기 ${PROP('Dim.DBInstanceIdentifier')}"}
+          ]},
+          {"id": 33, "type": "timeseries", "title": "읽기 · 쓰기 지연", "description": "요청 하나가 디스크에서 걸린 평균 시간. 수 ms 이상이 계속되면 디스크 병목", "gridPos": {"h": 8, "w": 8, "x": 8, "y": 99}, "datasource": {"type": "cloudwatch", "uid": "cloudwatch"}, "fieldConfig": {"defaults": {"unit": "s", "min": 0}, "overrides": []}, "options": {"legend": {"displayMode": "list", "placement": "bottom"}, "tooltip": {"mode": "multi", "sort": "desc"}}, "targets": [
+            {"refId": "A", "datasource": {"type": "cloudwatch", "uid": "cloudwatch"}, "queryMode": "Metrics", "region": "default", "namespace": "AWS/RDS", "metricName": "ReadLatency", "dimensions": {"DBInstanceIdentifier": "$rds"}, "matchExact": false, "statistic": "Average", "period": "", "metricQueryType": 0, "metricEditorMode": 0, "id": "", "expression": "", "label": "읽기 ${PROP('Dim.DBInstanceIdentifier')}"},
+            {"refId": "B", "datasource": {"type": "cloudwatch", "uid": "cloudwatch"}, "queryMode": "Metrics", "region": "default", "namespace": "AWS/RDS", "metricName": "WriteLatency", "dimensions": {"DBInstanceIdentifier": "$rds"}, "matchExact": false, "statistic": "Average", "period": "", "metricQueryType": 0, "metricEditorMode": 0, "id": "", "expression": "", "label": "쓰기 ${PROP('Dim.DBInstanceIdentifier')}"}
+          ]},
+          {"id": 34, "type": "timeseries", "title": "디스크 대기열 (빨간 선 1)", "description": "디스크 처리를 기다리는 I/O 수. 계속 1 이상이면 디스크가 요청을 못 따라간다", "gridPos": {"h": 8, "w": 8, "x": 16, "y": 99}, "datasource": {"type": "cloudwatch", "uid": "cloudwatch"}, "fieldConfig": {"defaults": {"unit": "short", "min": 0, "thresholds": {"mode": "absolute", "steps": [{"color": "transparent", "value": null}, {"color": "red", "value": 1}]}, "custom": {"thresholdsStyle": {"mode": "line"}}}, "overrides": []}, "options": {"legend": {"displayMode": "list", "placement": "bottom"}, "tooltip": {"mode": "multi", "sort": "desc"}}, "targets": [
+            {"refId": "A", "datasource": {"type": "cloudwatch", "uid": "cloudwatch"}, "queryMode": "Metrics", "region": "default", "namespace": "AWS/RDS", "metricName": "DiskQueueDepth", "dimensions": {"DBInstanceIdentifier": "$rds"}, "matchExact": false, "statistic": "Average", "period": "", "metricQueryType": 0, "metricEditorMode": 0, "id": "", "expression": "", "label": "${PROP('Dim.DBInstanceIdentifier')}"}
+          ]},
+          {"id": 35, "type": "timeseries", "title": "읽기 · 쓰기 처리량", "description": "IOPS 와 같이 본다 — IOPS 는 낮은데 처리량이 크면 큰 쿼리(풀 스캔 등), 반대면 잦은 작은 쿼리", "gridPos": {"h": 8, "w": 12, "x": 0, "y": 107}, "datasource": {"type": "cloudwatch", "uid": "cloudwatch"}, "fieldConfig": {"defaults": {"unit": "Bps", "min": 0}, "overrides": []}, "options": {"legend": {"displayMode": "list", "placement": "bottom"}, "tooltip": {"mode": "multi", "sort": "desc"}}, "targets": [
+            {"refId": "A", "datasource": {"type": "cloudwatch", "uid": "cloudwatch"}, "queryMode": "Metrics", "region": "default", "namespace": "AWS/RDS", "metricName": "ReadThroughput", "dimensions": {"DBInstanceIdentifier": "$rds"}, "matchExact": false, "statistic": "Average", "period": "", "metricQueryType": 0, "metricEditorMode": 0, "id": "", "expression": "", "label": "읽기 ${PROP('Dim.DBInstanceIdentifier')}"},
+            {"refId": "B", "datasource": {"type": "cloudwatch", "uid": "cloudwatch"}, "queryMode": "Metrics", "region": "default", "namespace": "AWS/RDS", "metricName": "WriteThroughput", "dimensions": {"DBInstanceIdentifier": "$rds"}, "matchExact": false, "statistic": "Average", "period": "", "metricQueryType": 0, "metricEditorMode": 0, "id": "", "expression": "", "label": "쓰기 ${PROP('Dim.DBInstanceIdentifier')}"}
+          ]},
+          {"id": 36, "type": "timeseries", "title": "여유 스토리지", "description": "줄어드는 기울기를 본다. 갑자기 줄면 WAL·임시 파일이 쌓이는 중", "gridPos": {"h": 8, "w": 12, "x": 12, "y": 107}, "datasource": {"type": "cloudwatch", "uid": "cloudwatch"}, "fieldConfig": {"defaults": {"unit": "bytes", "min": 0}, "overrides": []}, "options": {"legend": {"displayMode": "list", "placement": "bottom"}, "tooltip": {"mode": "multi", "sort": "desc"}}, "targets": [
+            {"refId": "A", "datasource": {"type": "cloudwatch", "uid": "cloudwatch"}, "queryMode": "Metrics", "region": "default", "namespace": "AWS/RDS", "metricName": "FreeStorageSpace", "dimensions": {"DBInstanceIdentifier": "$rds"}, "matchExact": false, "statistic": "Average", "period": "", "metricQueryType": 0, "metricEditorMode": 0, "id": "", "expression": "", "label": "${PROP('Dim.DBInstanceIdentifier')}"}
+          ]}
+        ]},
+        {"id": 1005, "type": "row", "title": "⑥ Redis · 보상 지급 (ElastiCache · redis-exporter — 위쪽 Redis 로 노드 선택)", "collapsed": true, "gridPos": {"h": 1, "w": 24, "x": 0, "y": 115}, "panels": [
+          {"type": "timeseries", "title": "ElastiCache 엔진 CPU", "description": "Redis 는 명령을 스레드 하나로 처리한다 — 노드 CPU 보다 이 값이 먼저 한계에 닿는다 (Lua 판정 · Stream 기록이 몰릴 때)", "datasource": {"type": "cloudwatch", "uid": "cloudwatch"}, "fieldConfig": {"defaults": {"unit": "percent", "min": 0, "max": 100}, "overrides": []}, "options": {"legend": {"displayMode": "list", "placement": "bottom"}, "tooltip": {"mode": "multi", "sort": "desc"}}, "gridPos": {"h": 8, "w": 8, "x": 0, "y": 116}, "id": 37, "targets": [
+            {"refId": "A", "datasource": {"type": "cloudwatch", "uid": "cloudwatch"}, "queryMode": "Metrics", "region": "default", "namespace": "AWS/ElastiCache", "metricName": "EngineCPUUtilization", "dimensions": {"CacheClusterId": "$redis"}, "matchExact": false, "statistic": "Maximum", "period": "60", "metricQueryType": 0, "metricEditorMode": 0, "id": "", "expression": "", "label": "${PROP('Dim.CacheClusterId')}"}
+          ]},
+          {"type": "timeseries", "title": "ElastiCache 메모리 사용률", "description": "가득 차면 이벤트 판정과 보상 기록이 모두 멈춘다 (알람 대상)", "datasource": {"type": "cloudwatch", "uid": "cloudwatch"}, "fieldConfig": {"defaults": {"unit": "percent", "min": 0, "max": 100}, "overrides": []}, "options": {"legend": {"displayMode": "list", "placement": "bottom"}, "tooltip": {"mode": "multi", "sort": "desc"}}, "gridPos": {"h": 8, "w": 8, "x": 8, "y": 116}, "id": 38, "targets": [
+            {"refId": "A", "datasource": {"type": "cloudwatch", "uid": "cloudwatch"}, "queryMode": "Metrics", "region": "default", "namespace": "AWS/ElastiCache", "metricName": "DatabaseMemoryUsagePercentage", "dimensions": {"CacheClusterId": "$redis"}, "matchExact": false, "statistic": "Maximum", "period": "60", "metricQueryType": 0, "metricEditorMode": 0, "id": "", "expression": "", "label": "${PROP('Dim.CacheClusterId')}"}
+          ]},
+          {"type": "timeseries", "title": "ElastiCache 연결 수 · Evictions", "description": "Evictions 는 0 이 정상 — 1 이상이면 메모리가 부족해 키를 지우고 있다 (알람 대상)", "datasource": {"type": "cloudwatch", "uid": "cloudwatch"}, "fieldConfig": {"defaults": {"unit": "short"}, "overrides": []}, "options": {"legend": {"displayMode": "list", "placement": "bottom"}, "tooltip": {"mode": "multi", "sort": "desc"}}, "gridPos": {"h": 8, "w": 8, "x": 16, "y": 116}, "id": 39, "targets": [
+            {"refId": "A", "datasource": {"type": "cloudwatch", "uid": "cloudwatch"}, "queryMode": "Metrics", "region": "default", "namespace": "AWS/ElastiCache", "metricName": "CurrConnections", "dimensions": {"CacheClusterId": "$redis"}, "matchExact": false, "statistic": "Maximum", "period": "60", "metricQueryType": 0, "metricEditorMode": 0, "id": "", "expression": "", "label": "연결 ${PROP('Dim.CacheClusterId')}"},
+            {"refId": "B", "datasource": {"type": "cloudwatch", "uid": "cloudwatch"}, "queryMode": "Metrics", "region": "default", "namespace": "AWS/ElastiCache", "metricName": "Evictions", "dimensions": {"CacheClusterId": "$redis"}, "matchExact": false, "statistic": "Sum", "period": "60", "metricQueryType": 0, "metricEditorMode": 0, "id": "", "expression": "", "label": "Evictions ${PROP('Dim.CacheClusterId')}"}
+          ]},
+          {"type": "timeseries", "title": "Redis 명령별 처리 (초당, 상위 8)", "description": "redis-exporter. evalsha = Lua 판정, xadd = 보상 Stream 기록, xreadgroup · xack = 보상 반영", "datasource": {"type": "prometheus", "uid": "prometheus"}, "fieldConfig": {"defaults": {"unit": "ops"}, "overrides": []}, "options": {"legend": {"displayMode": "list", "placement": "bottom"}, "tooltip": {"mode": "multi", "sort": "desc"}}, "gridPos": {"h": 8, "w": 8, "x": 0, "y": 124}, "id": 40, "targets": [
+            {"refId": "A", "datasource": {"type": "prometheus", "uid": "prometheus"}, "expr": "topk(8, sum by (cmd) (rate(redis_commands_total[2m])))", "legendFormat": "{{cmd}}"}
+          ]},
+          {"type": "timeseries", "title": "Redis 명령별 평균 처리 시간 (상위 8)", "description": "Redis 안에서 명령 하나를 처리한 시간 (네트워크 제외). 한 명령이 길면 뒤 명령이 모두 기다린다", "datasource": {"type": "prometheus", "uid": "prometheus"}, "fieldConfig": {"defaults": {"unit": "s"}, "overrides": []}, "options": {"legend": {"displayMode": "list", "placement": "bottom"}, "tooltip": {"mode": "multi", "sort": "desc"}}, "gridPos": {"h": 8, "w": 8, "x": 8, "y": 124}, "id": 41, "targets": [
+            {"refId": "A", "datasource": {"type": "prometheus", "uid": "prometheus"}, "expr": "topk(8, sum by (cmd) (rate(redis_commands_duration_seconds_total[2m])) / sum by (cmd) (rate(redis_commands_total[2m])) > 0)", "legendFormat": "{{cmd}}"}
+          ]},
+          {"type": "timeseries", "title": "Redis 클라이언트 연결 수", "description": "앱 파드가 늘면 같이 는다. 갑자기 0 으로 떨어지면 exporter 또는 네트워크 문제", "datasource": {"type": "prometheus", "uid": "prometheus"}, "fieldConfig": {"defaults": {"unit": "short"}, "overrides": []}, "options": {"legend": {"displayMode": "list", "placement": "bottom"}, "tooltip": {"mode": "multi", "sort": "desc"}}, "gridPos": {"h": 8, "w": 8, "x": 16, "y": 124}, "id": 42, "targets": [
+            {"refId": "A", "datasource": {"type": "prometheus", "uid": "prometheus"}, "expr": "max(redis_connected_clients)", "legendFormat": "연결"}
+          ]},
+          {"type": "timeseries", "title": "보상 Stream — 대기(lag) · 처리 중(pending, consumer별)", "description": "대기가 계속 오르면 point-command 가 따라가지 못하는 중. 처리 중이 한 consumer 에만 쌓이면 그 파드가 멈춘 것 (알람 PointRewardBacklog*)", "datasource": {"type": "prometheus", "uid": "prometheus"}, "fieldConfig": {"defaults": {"unit": "short"}, "overrides": []}, "options": {"legend": {"displayMode": "list", "placement": "bottom"}, "tooltip": {"mode": "multi", "sort": "desc"}}, "gridPos": {"h": 8, "w": 12, "x": 0, "y": 132}, "id": 43, "targets": [
+            {"refId": "A", "datasource": {"type": "prometheus", "uid": "prometheus"}, "expr": "sum(redis_stream_group_lag{group=\"point-ledger\"}) or vector(0)", "legendFormat": "대기 (아직 안 꺼냄)"},
+            {"refId": "B", "datasource": {"type": "prometheus", "uid": "prometheus"}, "expr": "sum by (consumer) (redis_stream_group_consumer_messages_pending{group=\"point-ledger\"})", "legendFormat": "처리 중 {{consumer}}"}
+          ]},
+          {"type": "timeseries", "title": "보상 지급 실패 (DLQ 길이)", "description": "0 이 정상. 1 이상이면 포인트를 못 받은 사용자가 있다 (알람 PointRewardDlqNotEmpty)", "datasource": {"type": "prometheus", "uid": "prometheus"}, "fieldConfig": {"defaults": {"unit": "short", "decimals": 0, "min": 0, "thresholds": {"mode": "absolute", "steps": [{"color": "transparent", "value": null}, {"color": "red", "value": 1}]}, "custom": {"thresholdsStyle": {"mode": "line"}}}, "overrides": []}, "options": {"legend": {"displayMode": "list", "placement": "bottom"}, "tooltip": {"mode": "multi", "sort": "desc"}}, "gridPos": {"h": 8, "w": 12, "x": 12, "y": 132}, "id": 44, "targets": [
+            {"refId": "A", "datasource": {"type": "prometheus", "uid": "prometheus"}, "expr": "max(redis_stream_length{stream=\"reward:dlq\"}) or vector(0)", "legendFormat": "DLQ"}
+          ]}
+        ]},
+        {"id": 1006, "type": "row", "title": "⑦ 입구 (ALB · WAF — CloudWatch, 몇 분 늦게 보임)", "collapsed": true, "gridPos": {"h": 1, "w": 24, "x": 0, "y": 140}, "panels": [
+          {"type": "timeseries", "title": "ALB 응답 시간 p95 · p99 (대상 응답까지)", "description": "ALB 가 파드로 보낸 뒤 응답을 받기까지. ① 의 앱 p95 보다 많이 크면 ALB · 네트워크 · 파드 큐 구간이 느린 것. 같은 ALB 의 Grafana · ArgoCD 요청도 섞인다. ALB 변수로 선택", "datasource": {"type": "cloudwatch", "uid": "cloudwatch"}, "fieldConfig": {"defaults": {"unit": "s"}, "overrides": []}, "options": {"legend": {"displayMode": "list", "placement": "bottom"}, "tooltip": {"mode": "multi", "sort": "desc"}}, "gridPos": {"h": 8, "w": 12, "x": 0, "y": 141}, "id": 45, "targets": [
+            {"refId": "A", "datasource": {"type": "cloudwatch", "uid": "cloudwatch"}, "queryMode": "Metrics", "region": "default", "namespace": "AWS/ApplicationELB", "metricName": "TargetResponseTime", "dimensions": {"LoadBalancer": "$alb"}, "matchExact": false, "statistic": "p95", "period": "60", "metricQueryType": 0, "metricEditorMode": 0, "id": "", "expression": "", "label": "p95 ${PROP('Dim.LoadBalancer')}"},
+            {"refId": "B", "datasource": {"type": "cloudwatch", "uid": "cloudwatch"}, "queryMode": "Metrics", "region": "default", "namespace": "AWS/ApplicationELB", "metricName": "TargetResponseTime", "dimensions": {"LoadBalancer": "$alb"}, "matchExact": false, "statistic": "p99", "period": "60", "metricQueryType": 0, "metricEditorMode": 0, "id": "", "expression": "", "label": "p99 ${PROP('Dim.LoadBalancer')}"}
+          ]},
+          {"type": "timeseries", "title": "대상 빠짐 · 연결 거부", "description": "비정상 대상 = 헬스체크에 실패해 ALB 가 트래픽을 보내지 않는 파드 수 (대상 그룹별, 앱 대상만). 연결 거부 = ALB 연결 한도 초과. 둘 다 0 이 정상", "datasource": {"type": "cloudwatch", "uid": "cloudwatch"}, "fieldConfig": {"defaults": {"unit": "short", "decimals": 0, "min": 0}, "overrides": []}, "options": {"legend": {"displayMode": "list", "placement": "bottom"}, "tooltip": {"mode": "multi", "sort": "desc"}}, "gridPos": {"h": 8, "w": 12, "x": 12, "y": 141}, "id": 46, "targets": [
+            {"refId": "A", "datasource": {"type": "cloudwatch", "uid": "cloudwatch"}, "queryMode": "Metrics", "region": "default", "metricQueryType": 0, "metricEditorMode": 1, "id": "", "period": "60", "expression": "SEARCH('{AWS/ApplicationELB,LoadBalancer,TargetGroup} MetricName=\"UnHealthyHostCount\" TargetGroup=point', 'Maximum', 60)", "label": "비정상 대상 ${PROP('Dim.TargetGroup')}"},
+            {"refId": "B", "datasource": {"type": "cloudwatch", "uid": "cloudwatch"}, "queryMode": "Metrics", "region": "default", "namespace": "AWS/ApplicationELB", "metricName": "RejectedConnectionCount", "dimensions": {"LoadBalancer": "$alb"}, "matchExact": false, "statistic": "Sum", "period": "60", "metricQueryType": 0, "metricEditorMode": 0, "id": "", "expression": "", "label": "연결 거부 ${PROP('Dim.LoadBalancer')}"}
+          ]},
+          {"id": 47, "type": "timeseries", "title": "WAF 규칙별 차단 · 한도 초과 (1분 합계)", "description": "rate-limit · scanner-path 등 규칙별. 부하 테스트 IP 가 IP 당 한도에 걸리는지 여기서 본다. 차단 = 403 으로 막음(앱 지표에 안 찍힘), 한도 초과·탐지 = COUNT 모드라 통과. WAF 변수로 Web ACL 선택", "gridPos": {"h": 8, "w": 24, "x": 0, "y": 149}, "datasource": {"type": "cloudwatch", "uid": "cloudwatch"}, "fieldConfig": {"defaults": {"unit": "short", "decimals": 0, "min": 0, "custom": {"drawStyle": "bars", "fillOpacity": 60}}, "overrides": [{"matcher": {"id": "byRegexp", "options": "^차단 .*"}, "properties": [{"id": "color", "value": {"mode": "fixed", "fixedColor": "red"}}]}]}, "options": {"legend": {"displayMode": "list", "placement": "bottom"}, "tooltip": {"mode": "multi"}}, "targets": [
+            {"refId": "A", "datasource": {"type": "cloudwatch", "uid": "cloudwatch"}, "queryMode": "Metrics", "region": "default", "namespace": "AWS/WAFV2", "metricName": "BlockedRequests", "dimensions": {"WebACL": "$waf", "Rule": "*", "Region": "*"}, "matchExact": true, "statistic": "Sum", "period": "60", "metricQueryType": 0, "metricEditorMode": 0, "id": "", "expression": "", "label": "차단 ${PROP('Dim.Rule')}"},
+            {"refId": "B", "datasource": {"type": "cloudwatch", "uid": "cloudwatch"}, "queryMode": "Metrics", "region": "default", "namespace": "AWS/WAFV2", "metricName": "CountedRequests", "dimensions": {"WebACL": "$waf", "Rule": "*", "Region": "*"}, "matchExact": true, "statistic": "Sum", "period": "60", "metricQueryType": 0, "metricEditorMode": 0, "id": "", "expression": "", "label": "한도 초과·탐지 (통과) ${PROP('Dim.Rule')}"}
+          ]}
+        ]},
+        {"id": 1007, "type": "row", "title": "⑧ 로그 — 같은 시간대 원문 (Loki · CloudWatch Logs)", "collapsed": true, "gridPos": {"h": 1, "w": 24, "x": 0, "y": 157}, "panels": [
+          {"id": 48, "type": "logs", "title": "$service 경고 · 오류 로그 (Loki)", "description": "본문 문자열 검색이라 JSON 로그가 아니어도 동작한다. 파드별 원문은 Explore 에서", "gridPos": {"h": 10, "w": 24, "x": 0, "y": 158}, "datasource": {"type": "loki", "uid": "loki"}, "options": {"showTime": true, "wrapLogMessage": true, "sortOrder": "Descending"}, "targets": [
+            {"refId": "A", "expr": "{namespace=\"point\", app=\"$service\"} |~ \"WARN|ERROR|Exception\""}
+          ]},
+          {"id": 49, "type": "timeseries", "title": "RDS 로그 — 종류별 건수 (1분당, RDS 로그 변수로 DB 하나)", "description": "느린 쿼리 = log_min_duration_statement 초과, 락 대기 = deadlock_timeout(1초) 초과 (log_lock_waits). 데드락은 0 이어야 한다. FATAL 은 접속 실패·커넥션 고갈(too many connections) 등", "gridPos": {"h": 8, "w": 24, "x": 0, "y": 168}, "datasource": {"type": "cloudwatch", "uid": "cloudwatch"}, "fieldConfig": {"defaults": {"unit": "short", "min": 0, "decimals": 0}, "overrides": [{"matcher": {"id": "byName", "options": "slow_query"}, "properties": [{"id": "displayName", "value": "느린 쿼리"}]}, {"matcher": {"id": "byName", "options": "lock_wait"}, "properties": [{"id": "displayName", "value": "락 대기"}]}, {"matcher": {"id": "byName", "options": "deadlock"}, "properties": [{"id": "displayName", "value": "데드락"}, {"id": "color", "value": {"mode": "fixed", "fixedColor": "red"}}]}, {"matcher": {"id": "byName", "options": "fatal"}, "properties": [{"id": "displayName", "value": "FATAL (접속 실패 등)"}, {"id": "color", "value": {"mode": "fixed", "fixedColor": "red"}}]}, {"matcher": {"id": "byName", "options": "error"}, "properties": [{"id": "displayName", "value": "ERROR"}]}, {"matcher": {"id": "byRegexp", "options": ".*"}, "properties": [{"id": "custom.drawStyle", "value": "bars"}, {"id": "custom.fillOpacity", "value": 60}]}]}, "options": {"legend": {"displayMode": "list", "placement": "bottom"}, "tooltip": {"mode": "multi", "sort": "desc"}}, "targets": [
+            {"refId": "A", "datasource": {"type": "cloudwatch", "uid": "cloudwatch"}, "queryMode": "Logs", "region": "default", "id": "", "logGroupNames": ["/aws/rds/instance/$rds_log/postgresql"], "expression": "fields strcontains(@message, 'duration:') as slow_query, strcontains(@message, 'still waiting for') as lock_wait, strcontains(@message, 'deadlock detected') as deadlock, strcontains(@message, 'FATAL:') as fatal, strcontains(@message, 'ERROR:') as error | stats sum(slow_query) as slow_query, sum(lock_wait) as lock_wait, sum(deadlock) as deadlock, sum(fatal) as fatal, sum(error) as error by bin(1m)", "statsGroups": []}
+          ]},
+          {"id": 50, "type": "table", "title": "느린 쿼리 · 락 대기 · 데드락 (최근 100건)", "description": "바인드 값은 남기지 않는다(log_parameter_max_length=0) — 쿼리 모양만. 같은 쿼리가 반복되면 인덱스·쿼리 확인", "gridPos": {"h": 10, "w": 24, "x": 0, "y": 176}, "datasource": {"type": "cloudwatch", "uid": "cloudwatch"}, "options": {"showHeader": true, "cellHeight": "sm"}, "fieldConfig": {"defaults": {}, "overrides": []}, "targets": [
+            {"refId": "A", "datasource": {"type": "cloudwatch", "uid": "cloudwatch"}, "queryMode": "Logs", "region": "default", "id": "", "logGroupNames": ["/aws/rds/instance/$rds_log/postgresql"], "expression": "fields @timestamp, @message | filter @message like /duration:|still waiting for|deadlock detected/ | sort @timestamp desc | limit 100", "statsGroups": []}
+          ]},
+          {"id": 51, "type": "table", "title": "FATAL · ERROR (최근 100건)", "description": "FATAL: password authentication failed = 비밀번호·Secret 불일치, too many connections / remaining connection slots = 커넥션 고갈. ERROR: duplicate key = 멱등키 중복(동시 재처리, 원장에는 1번만 반영 — 정상)", "gridPos": {"h": 10, "w": 24, "x": 0, "y": 186}, "datasource": {"type": "cloudwatch", "uid": "cloudwatch"}, "options": {"showHeader": true, "cellHeight": "sm"}, "fieldConfig": {"defaults": {}, "overrides": []}, "targets": [
+            {"refId": "A", "datasource": {"type": "cloudwatch", "uid": "cloudwatch"}, "queryMode": "Logs", "region": "default", "id": "", "logGroupNames": ["/aws/rds/instance/$rds_log/postgresql"], "expression": "fields @timestamp, @message | filter @message like /FATAL:|ERROR:/ | sort @timestamp desc | limit 100", "statsGroups": []}
+          ]},
+          {"id": 52, "type": "timeseries", "title": "DB 관련 오류 로그 (1분당)", "description": "앱이 받은 DB 오류를 종류별로 센다. 커넥션 획득 실패는 ① timeout 과 같은 사건. 중복 키는 멱등 처리로 막힌 것이라 소량은 정상 — 급증하면 보상 재처리가 반복되는 중", "gridPos": {"h": 8, "w": 24, "x": 0, "y": 196}, "datasource": {"type": "loki", "uid": "loki"}, "fieldConfig": {"defaults": {"unit": "short", "min": 0, "decimals": 0}, "overrides": [{"matcher": {"id": "byRegexp", "options": ".*"}, "properties": [{"id": "custom.drawStyle", "value": "bars"}, {"id": "custom.fillOpacity", "value": 60}]}]}, "options": {"legend": {"displayMode": "list", "placement": "bottom"}, "tooltip": {"mode": "multi", "sort": "desc"}}, "targets": [
+            {"refId": "A", "legendFormat": "커넥션 획득 실패", "expr": "sum(count_over_time({namespace=\"point\", app=~\"$service\"} |~ \"Connection is not available|SQLTransientConnectionException\" [1m]))"},
+            {"refId": "B", "legendFormat": "락 · 쿼리 timeout", "expr": "sum(count_over_time({namespace=\"point\", app=~\"$service\"} |~ \"CannotAcquireLockException|QueryTimeoutException|PessimisticLockingFailureException|canceling statement due to\" [1m]))"},
+            {"refId": "C", "legendFormat": "중복 키 (멱등)", "expr": "sum(count_over_time({namespace=\"point\", app=~\"$service\"} |~ \"DataIntegrityViolationException|duplicate key value\" [1m]))"},
+            {"refId": "D", "legendFormat": "DB 연결 끊김 · 그 밖의 PSQLException", "expr": "sum(count_over_time({namespace=\"point\", app=~\"$service\"} |~ \"PSQLException|JDBCConnectionException|CannotCreateTransactionException\" !~ \"duplicate key value|canceling statement due to\" [1m]))"}
+          ]},
+          {"id": 53, "type": "logs", "title": "DB 관련 오류 로그 원문", "description": "위 그래프에서 센 문구가 들어간 로그. 어느 API·어느 파드에서 났는지 본다", "gridPos": {"h": 10, "w": 24, "x": 0, "y": 204}, "datasource": {"type": "loki", "uid": "loki"}, "options": {"showTime": true, "wrapLogMessage": true, "sortOrder": "Descending", "enableLogDetails": true}, "targets": [
+            {"refId": "A", "expr": "{namespace=\"point\", app=~\"$service\"} |~ \"Connection is not available|SQLTransientConnectionException|CannotAcquireLockException|QueryTimeoutException|PessimisticLockingFailureException|DataIntegrityViolationException|PSQLException|JDBCConnectionException|CannotCreateTransactionException|duplicate key value|canceling statement due to\""}
+          ]},
+          {"id": 54, "type": "logs", "title": "DB 마이그레이션 Job (db-migration) 로그", "description": "배포 직후 DB 이상이면 Flyway 마이그레이션 실패부터 확인한다 (ADR-0024). Job 이 돌 때만 로그가 있다 — 시간 범위를 배포 시각으로", "gridPos": {"h": 8, "w": 24, "x": 0, "y": 214}, "datasource": {"type": "loki", "uid": "loki"}, "options": {"showTime": true, "wrapLogMessage": true, "sortOrder": "Descending", "enableLogDetails": true}, "targets": [
+            {"refId": "A", "expr": "{namespace=\"point\", app=\"db-migration\"}"}
+          ]}
+        ]}
       ]
     }
 ---

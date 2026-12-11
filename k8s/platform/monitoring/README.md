@@ -63,7 +63,7 @@ kubectl -n monitoring port-forward ds/alloy 12345:12345
 
 ## 메인 대시보드 (`Point / DEV Main` · `Point / PROD Main`, #241 · #339)
 
-장애·이벤트 피크 때 먼저 여는 한 화면. request 가 지나가는 순서(WAF → ALB → 앱 → DB·Redis → 보상 지급)로 위에서 아래로 본다. 원인 분석은 위쪽 **Point 상세**(`Point / 서비스 개요`)·**Kubernetes** 링크로 넘어간다.
+장애·이벤트 피크 때 먼저 여는 한 화면. request 가 지나가는 순서(WAF → ALB → 앱 → DB·Redis → 보상 지급)로 위에서 아래로 본다. 원인 분석은 위쪽 **Point 상세**(`Point / 상세 (실험)` · `Point / DB`)·**Kubernetes** 링크로 넘어간다.
 
 | 줄 | 타일 | 출처 |
 |---|---|---|
@@ -89,7 +89,7 @@ kubectl -n monitoring port-forward ds/alloy 12345:12345
 - **파드 수** 는 HPA·KEDA 가 있는 서비스가 나온다.
 - **보상 지급 대기** 의 "대기" 는 redis-exporter 의 `redis_stream_group_lag` 다 (아직 꺼내지 않은 건수). 알람도 같은 값(대기 + 처리 중, 기록 규칙 `point:reward_backlog`)과 같은 기준(1천 · 1만)을 쓴다 (#342).
 - **Redis 최대치 선** 은 exporter 가 `maxmemory` 를 읽을 수 있을 때만 그려진다 (ElastiCache 는 `CONFIG` 명령 제한).
-- 파드 CPU·노드 수·Pending 파드는 메인에서 뺐다 → `Point / 서비스 개요` 와 Kubernetes 기본 대시보드에서 본다.
+- 파드 CPU·노드 수·Pending 파드는 메인에서 뺐다 → `Point / 상세 (실험)` ② · ③ 줄과 Kubernetes 기본 대시보드에서 본다.
 
 ## DB 세부 대시보드 (`Point / DB`, #359)
 
@@ -106,12 +106,29 @@ kubectl -n monitoring port-forward ds/alloy 12345:12345
 - 위쪽 변수: `서비스`(①⑤, DB 를 쓰는 서비스만), `RDS`(②③, 여러 개), `RDS 로그`(④, 하나만). dev·prod 가 같은 AWS 계정이라 RDS 는 두 환경 것이 모두 보인다 → `point-<env>-pg` 를 고른다
 - 넣지 않은 것: DR 복제(slot lag · WAL, 논리 복제 연결 후), Top SQL(Performance Insights 필요), 테이블·인덱스 통계(postgres_exporter 필요), EBS 버스트 잔량(`EBSIOBalance%` · `EBSByteBalance%`, 수집 확인 후)
 
-## RDS 패널
+## 상세 대시보드 — 실험 (`Point / 상세 (실험)`, uid `point-overview`, #413)
 
-`Point / 서비스 개요` 아래쪽 RDS 행은 CloudWatch(`AWS/RDS`)를 조회한다 — CPU·CPU 크레딧·커넥션·여유 메모리·여유 스토리지·읽기·쓰기 지연.
+"메인 1개 + 보조 1개" 의 보조 대시보드 시안. 메인에서 이상을 본 뒤 원인을 끝까지 따라간다. 지우기로 한 `Point / 서비스 개요` 자리(uid `point-overview`)에서 먼저 써 보고, 확정되면 `Point / DB` 와 합친다 (그때까지 `Point / DB` 는 그대로).
 
-- 1분 단위 지표지만 CloudWatch 반영이 몇 분 늦다. 실시간 확인은 앱 지표(HikariCP)로 한다.
-- dev·prod 가 같은 AWS 계정이라 두 환경의 RDS 가 모두 조회된다 → 위쪽 **RDS** 변수로 볼 DB(`point-<env>-pg`)를 고른다. 기본값은 전체.
+request 가 지나가는 순서로 줄을 놓았다. **①④ 만 펼쳐 두고 나머지는 접혀 있다** — 접힌 줄은 펼칠 때만 조회한다 (화면 부담 · CloudWatch 조회 비용 감소).
+
+| 줄 | 패널 | 데이터 |
+|---|---|---|
+| ① 서비스 · API | 서비스별 요청 · 5xx 비율 · p95, `$service` URI별 요청 · p95 · 4xx/5xx(URI · 상태코드별) | 앱 지표, 기록 규칙 `_5m` (메인과 같은 값) |
+| ② 확장 · 노드 | 레플리카 현재 · 목표 · 최대 · 최소(HPA · KEDA), 준비됨 · 준비 안 됨 파드, 노드 수(노드 풀 · On-Demand/Spot), 대기 파드, **Alloy 메모리**(개요에서 옮김) | kube-state-metrics, cAdvisor |
+| ③ 파드 · JVM | 파드별 CPU(requests 점선) · throttling(25% 선) · 메모리(limit 점선), 재시작(1시간), 마지막 종료 원인, heap · GC 멈춤 비율 · Tomcat 요청 처리 스레드 | cAdvisor, kube-state-metrics, 앱 지표 |
+| ④ DB 연결 | `Point / DB` ① Hikari 패널 + **커넥션 예산**(앱 풀 최대 합계 · 앱 풀 연결 · RDS 실제 연결) | 앱 지표 + CloudWatch (Mixed) |
+| ⑤ RDS 부하 · 디스크 | `Point / DB` ②③ + **CPU 크레딧 초과 과금**(`CPUSurplusCreditsCharged`, #408) | CloudWatch `AWS/RDS` |
+| ⑥ Redis · 보상 지급 | ElastiCache 엔진 CPU · 메모리 사용률 · 연결 · Evictions, Redis 명령별 처리 · 평균 처리 시간, 클라이언트 연결, 보상 Stream 대기(lag) · 처리 중(consumer별), DLQ | CloudWatch `AWS/ElastiCache`, redis-exporter |
+| ⑦ 입구 | ALB 응답 시간 p95 · p99, 비정상 대상(앱 대상 그룹) · 연결 거부, WAF 규칙별 차단 · 한도 초과 | CloudWatch `AWS/ApplicationELB` · `AWS/WAFV2` |
+| ⑧ 로그 | `$service` WARN · ERROR · Exception 원문, `Point / DB` ④⑤ (RDS 로그 · 앱 DB 오류 로그 · db-migration) | Loki, CloudWatch Logs |
+
+- 위쪽 변수: `서비스`(하나), `파드`, `RDS`(④⑤), `RDS 로그`(⑧, 하나만), `Redis`(⑥, 노드 `point-<env>-redis-00N`), `WAF` · `ALB`(⑦). dev · prod 가 같은 AWS 계정이라 CloudWatch 변수는 두 환경 것이 모두 보인다 → 볼 것을 고른다
+- **커넥션 예산**: 확장으로 파드가 늘면 앱 풀 최대 합계가 오른다. 이 값이 RDS `max_connections`(인스턴스 크기로 정해짐 — 파라미터 그룹에서 확인)에 가까워지면 새 파드가 DB 에 붙지 못한다. 부하 테스트 때 먼저 본다
+- **ALB 응답 시간 · 연결 거부** 는 ALB 전체라 같은 ALB 의 Grafana · ArgoCD 요청도 섞인다. 비정상 대상은 `SEARCH` 의 `TargetGroup=point` 로 앱 대상만 센다 (메인 ALB 타일과 같은 이유)
+- **⑥ Redis 명령별** 은 exporter 가 `INFO commandstats` 를 읽을 수 있을 때만 나온다. `evalsha` = Lua 판정, `xadd` = 보상 기록, `xreadgroup` · `xack` = 보상 반영
+- `서비스` 에서 Hikari 가 없는 서비스(DB 를 쓰지 않는 서비스)를 고르면 ④ 가 비어 있다
+- 아직 없는 것 (수집 설정 필요, 별도 이슈): KEDA 스케일러 값 · Karpenter 노드 생성 시간 · Spot 중단, EBS 버스트 잔량, K8s 이벤트(OOMKilled · FailedScheduling · Evicted)
 
 ## 알람 받기 — Slack (#200, prod 만)
 
