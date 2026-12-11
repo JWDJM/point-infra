@@ -29,6 +29,12 @@ variable "glacier_ir_after_days" {
   default     = null
 }
 
+variable "allow_aws_log_delivery" {
+  description = "AWS 로그 전달 서비스(delivery.logs.amazonaws.com — VPC Flow Logs·Route 53 Resolver 쿼리 로그 등)가 AWSLogs/<계정 ID>/ 에 쓰는 것을 허용 (#459)"
+  type        = bool
+  default     = false
+}
+
 variable "extra_policy_documents" {
   description = "버킷 정책에 합칠 추가 문서(JSON) — 서비스별 로그 전달 허용 (Flow Logs·CloudTrail·ELB 등, #459~#461 에서 추가)"
   type        = list(string)
