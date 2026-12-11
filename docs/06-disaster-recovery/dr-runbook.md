@@ -6,7 +6,7 @@
 - [ ] 복제 Lag p99 ≤ 5초, RDS slot `dr_subscription` 활성·`OldestReplicationSlotLag` 정상
 - [ ] Artifact Registry에 최신 db-migration·user-service·point-command·point-query 이미지 존재 (ECR과 태그 일치)
 - [ ] GCP Secret Manager 시크릿 최신화 (§6 — JWT 키·DB 비밀번호가 AWS 와 같은 값인지 해시 비교)
-- [ ] Cloud SQL 에 `scripts/dr/promote-prep.sql` 적용 — `point_migrator` 에 앱 계정 LOGIN 전환 권한(CREATEROLE·app role ADMIN) 부여 (상시 superuser 불필요, 설계 C, point-infra#279). 구독 해제 권한은 Cloud SQL 이 막아(42501, 2026-12-10 실측) **폴백**: 승격 때 구독 해제만 운영자가 cloudsqlsuperuser 로 수동. 구독을 다시 만든 뒤(Failback 7단계)마다 재적용
+- [ ] Cloud SQL 에 `scripts/dr/promote-prep.sql` 적용 — `point_migrator` 에 앱 계정 LOGIN 전환 권한(CREATEROLE·app role ADMIN) 부여 (상시 superuser 불필요, 설계 C, point-infra#279). 구독 해제 권한은 Cloud SQL 이 막아(42501, 2026-12-10 실측) **폴백**: 승격 때 구독 해제만 운영자가 cloudsqlsuperuser 로 수동 — `scripts/dr/teardown-subscription.sh` (GKE 임시 파드, 장애 중에도 AWS 경로 불필요). 구독을 다시 만든 뒤(Failback 7단계)마다 재적용
 - [ ] `gcp-dr-compute` plan 성공 (GCS state 접근 확인)
 - [ ] Route 53 Secondary 레코드 = GCP Static IP
 - [ ] 온콜·승인자 연락망 최신
@@ -88,7 +88,7 @@ AWS 장애 공지: 있음 / 없음
 | 4 | 컴퓨팅 생성 | `terraform apply envs/gcp-dr-compute` | GKE RUNNING | 재시도 1회 → 존(zone) 변경 변수 |
 | 5 | GitOps 부트스트랩 | Terraform helm_release (ArgoCD + root-gcp-dr + apps-gcp-dr — AR 주소 주입, #122) — `envs/gcp-dr-compute` 의 `module "argocd"` 가 `module "gke"` 다음에 실행된다 (#247) | ArgoCD Apps Healthy | Terraform 재실행. apps-gcp-dr 는 Git 에 없어서(프로젝트 ID 주입) `kubectl apply -k` 로 대신할 수 없다 |
 | 6 | 복제 종료 확인 · RPO 근거 기록 | 클러스터 내부 Pod: `record-rpo.sh` → `last_replicated_at`(heartbeat `ts`), `last_ledger_at`(`max(point_ledger.created_at)`) | 값 기록 | 기록만 하고 진행 |
-| 7 | Cloud SQL 승격 | 클러스터 내부 Job: `promote-cloudsql.sh promote` → 구독 해제(`DISABLE` → `SET (slot_name = NONE)` → `DROP SUBSCRIPTION`), 앱 계정 LOGIN(`point_migrator`·`user_service`·`point_command`·`point_query`), `fix-sequences.sql`, `reconcile-wallet.sql` | 앱 계정 접속 성공, drift 건수 기록 | 같은 SQL 을 `kubectl run` 으로 수동 실행 |
+| 7 | Cloud SQL 승격 | 클러스터 내부 Job: `promote-cloudsql.sh promote` → 구독 해제 시도(migrator 는 42501 로 실패 = 예상) → **구독 해제 게이트**: `dr_subscription` 이 남아 있으면 최대 20분(`DR_SUB_WAIT`) 대기 — 그 사이 운영자가 `scripts/dr/teardown-subscription.sh` 실행(GKE 임시 파드, cloudsqlsuperuser, AGENTS §4.1 ③) → 앱 계정 LOGIN(`user_service`·`point_command`·`point_query`), `fix-sequences.sql`, `reconcile-wallet.sql` | 게이트 통과(구독 0), 앱 계정 접속 성공, drift 건수 기록 | 같은 SQL 을 `kubectl run` 으로 수동 실행 |
 | 8 | 앱 기동 | ArgoCD 자동 동기화 — wave -1: ExternalSecret(Secret Manager → Secret, Ready 여야 다음 wave. ESO 가 늦게 뜨면 여기서 실패 → retry, #166), wave 0: maintenance·Gateway + `db-migration` Job (승격 후 성공), wave 1: user-service·point-command·point-query, wave 2: HTTPRoute(경로 전환) | Job Complete, readiness OK | `kubectl -n point logs job/db-migration`, 이미지 태그/시크릿 확인 |
 | 9 | 트래픽 전환 | `scripts/dr/switch-dns.sh to-gcp` | `dig` 결과 GCP IP | §4 DNS 전환 시나리오 |
 | 10 | 스모크 테스트 | `smoke-test.sh` (`DR_BASE_URL` = GitHub Variables) — 로그인 → 잔액 조회 → 내역 조회 | 200 OK | 롤백 판단 |
@@ -97,6 +97,8 @@ AWS 장애 공지: 있음 / 없음
 > **왜 이 순서인가:** Cloud SQL 은 Private IP(`10.30.0.0/20`) 전용이라 GitHub-hosted runner 에서는 `psql` 로 접속할 수 없다. runner 는 GCP API(gcloud, Terraform)만 쓰고, SQL 이 필요한 6·7단계는 GKE 생성 직후 클러스터 내부(같은 VPC)의 일회성 Pod/Job 으로 실행한다. Gateway·maintenance 는 5단계 직후 바로 뜨고(LB 생성 시작), `db-migration` Job 은 7단계(앱 계정 LOGIN) 전까지 접속 실패로 재시도한다(Job backoff + ArgoCD sync retry). 승격 후 Job 이 성공하면 user-service·point-command·point-query(wave 1)가 배포된다 (ADR-0024).
 >
 > **RPO 기록 주의:** 장애 후 `now() - ts` 는 "장애 발생 후 경과 시간" 이지 RPO 가 아니다. 복제 지연(`replication_lag`)은 평시·드릴 지표로만 쓰고, 실제 RPO = (Main 중단 시각, AWS 기록으로 사후 확정) − `last_replicated_at`.
+>
+> **구독 해제를 승격 전에 끝내야 하는 이유:** 구독이 남은 채 승격하면 AWS 가 복구되는 순간 구독이 다시 붙어, 승격된 Cloud SQL 에 AWS 변경이 섞인다. 실제 장애에는 EKS·VPN 이 죽어 평시 경로(EKS 임시 파드)를 못 쓰므로 해제는 DR 쪽 GKE 에서 한다 (ADR-0010). 그래서 승격 Job 이 구독이 없어질 때까지 기다린다.
 >
 > **구독 해제 순서:** AWS 가 응답하지 않을 때 바로 `DROP SUBSCRIPTION` 하면 RDS 의 slot 을 지우려다 멈춘다. 드릴(클론)에서는 반대로 RDS 가 살아 있어 **원본 구독이 쓰는 slot 을 지워 평시 복제가 끊긴다.** 그래서 항상 `slot_name = NONE` 으로 연결을 먼저 끊는다 (ADR-0020).
 >
