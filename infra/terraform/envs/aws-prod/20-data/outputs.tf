@@ -79,3 +79,8 @@ output "log_archive_bucket_arn" {
   description = "AWS 로그 아카이브 버킷 ARN (#458) — Firehose 역할·Athena 권한"
   value       = module.log_archive.bucket_arn
 }
+
+output "audit_trail_arn" {
+  description = "계정 감사 trail ARN — 쓰기 관리 이벤트만, 로그 아카이브 S3 (#460)"
+  value       = aws_cloudtrail.audit.arn
+}
