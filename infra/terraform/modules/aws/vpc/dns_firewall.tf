@@ -12,6 +12,7 @@ locals {
   dns_firewall_base_domains = [
     # AWS 서비스(엔드포인트·EKS·ECR·S3·STS·SSM·RDS·ElastiCache 등), VPC 내부 이름
     "amazonaws.com", "*.amazonaws.com", "*.aws",
+    "time.aws.com", # 노드 NTP (chrony) — dev ALERT 로그에서 확인 (#255)
     "*.compute.internal", "*.ec2.internal",
     "*.cluster.local", # 노드 resolv.conf search 확장이 VPC Resolver 로 새는 경우
     # GitHub (ArgoCD 저장소, Helm 차트 github.io, ghcr 이미지 blob)
@@ -76,6 +77,11 @@ resource "aws_route53_resolver_firewall_rule" "allow" {
   firewall_domain_list_id = aws_route53_resolver_firewall_domain_list.allowed[0].id
   firewall_rule_group_id  = aws_route53_resolver_firewall_rule_group.this[0].id
   priority                = 100
+
+  # 허용한 이름에서 시작한 CNAME 대상(CDN: cloudfront.net·edgesuite.net·googleusercontent.com 등)은 다시 검사하지 않는다.
+  # 기본값(INSPECT)이면 quay·docker·pkg.dev 가 CDN 주소로 이어져 나머지 규칙에 걸린다 — dev ALERT 로그에서 확인 (#255).
+  # CDN 도메인을 목록에 직접 넣으면 *.cloudfront.net 처럼 남의 배포까지 열리므로 이 방식을 쓴다
+  firewall_domain_redirection_action = "TRUST_REDIRECTION_DOMAIN"
 }
 
 resource "aws_route53_resolver_firewall_rule" "others" {
