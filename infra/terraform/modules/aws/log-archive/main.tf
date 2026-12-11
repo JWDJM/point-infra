@@ -113,10 +113,14 @@ data "aws_iam_policy_document" "this" {
   dynamic "statement" {
     for_each = var.allow_aws_log_delivery ? [1] : []
     content {
-      sid       = "AWSLogDeliveryWrite"
-      effect    = "Allow"
-      actions   = ["s3:PutObject"]
-      resources = ["${aws_s3_bucket.this.arn}/AWSLogs/${data.aws_caller_identity.current.account_id}/*"]
+      sid     = "AWSLogDeliveryWrite"
+      effect  = "Allow"
+      actions = ["s3:PutObject"]
+      # VPC Flow Logs 의 hive 경로(hive_compatible_partitions)는 AWSLogs/aws-account-id=<계정 ID>/ 로 시작한다 (#459)
+      resources = [
+        "${aws_s3_bucket.this.arn}/AWSLogs/${data.aws_caller_identity.current.account_id}/*",
+        "${aws_s3_bucket.this.arn}/AWSLogs/aws-account-id=${data.aws_caller_identity.current.account_id}/*",
+      ]
       principals {
         type        = "Service"
         identifiers = ["delivery.logs.amazonaws.com"]
