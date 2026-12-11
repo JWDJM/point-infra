@@ -84,3 +84,8 @@ output "audit_trail_arn" {
   description = "계정 감사 trail ARN — 쓰기 관리 이벤트만, 로그 아카이브 S3 (#460)"
   value       = aws_cloudtrail.audit.arn
 }
+
+output "alb_logs_bucket_name" {
+  description = "ALB 접근 로그 버킷 이름 (#461) — k8s Gateway access_logs.s3.bucket·Athena 테이블 위치"
+  value       = module.alb_logs.bucket_name
+}

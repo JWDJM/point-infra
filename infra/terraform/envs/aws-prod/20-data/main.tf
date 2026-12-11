@@ -106,3 +106,17 @@ module "log_archive" {
   expiration_days       = 365
   tags                  = local.tags
 }
+
+# ALB 접근 로그 버킷 (goal #457, #461) — 로그 아카이브와 나눈다
+#   k8s Gateway(LoadBalancerConfiguration)에 버킷 이름을 적어야 해서 계정 ID 없는 이름을 쓴다 (Public 레포, #100)
+#   Object Lock 은 켜지 않는다 — ALB 로그 전달이 Object Lock 버킷을 지원하는지 확인되지 않았다 (#458)
+module "alb_logs" {
+  source                 = "../../../modules/aws/log-archive"
+  name                   = local.name
+  bucket_name            = "point-platform-${local.env}-alb-logs" # k8s/overlays/aws-prod 의 access_logs.s3.bucket 과 같아야 한다
+  object_lock_days       = null
+  glacier_ir_after_days  = 30 # 로그 아카이브와 같은 정책 (Athena 조회 가능 등급)
+  expiration_days        = 365
+  allow_elb_log_delivery = true
+  tags                   = local.tags
+}

@@ -59,3 +59,8 @@ output "log_archive_bucket_arn" {
   description = "AWS 로그 아카이브 버킷 ARN (#458) — Firehose 역할·Athena 권한"
   value       = module.log_archive.bucket_arn
 }
+
+output "alb_logs_bucket_name" {
+  description = "ALB 접근 로그 버킷 이름 (#461) — k8s Gateway access_logs.s3.bucket·Athena 테이블 위치"
+  value       = module.alb_logs.bucket_name
+}
