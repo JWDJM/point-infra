@@ -1,6 +1,6 @@
 # 기록 규칙(SLO 계산) + 알람 규칙. 기준: docs/05-operations/observability.md 2장(SLO), 4장(알람)
 # job 라벨 = 서비스 이름 (podmonitors.yaml 의 jobLabel: app)
-# 알람 받는 곳은 아직 없다 → Alertmanager 화면에서 확인. severity: critical(P1) / warning(P2) / info(P3)
+# 알람 받는 곳: prod Alertmanager → Slack #point-alert (kube-prometheus-stack/values-aws-prod.yaml, #200). severity: critical(P1) / warning(P2) / info(P3)
 #
 # ⚠️ p95 는 앱이 http.server.requests 히스토그램(_bucket)을 내보내야 계산된다.
 #    point-backend 각 서비스 application.yml 에서 켠다 (point-backend#63, observability.md 1장 주석) → 그 설정이 없는 이미지에서는 job:http_server_requests:p95_5m 이 비어 있다

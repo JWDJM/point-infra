@@ -4,6 +4,7 @@ kind: Kustomization
 resources:
   - ../../base
   - dashboard-env.yaml
+  - alertmanager-slack-secret.yaml   # Alertmanager Slack 웹훅 (#200, prod 만)
 patches:
   - target: { kind: ExternalSecret, name: redis-exporter-addr }
     patch: |-
