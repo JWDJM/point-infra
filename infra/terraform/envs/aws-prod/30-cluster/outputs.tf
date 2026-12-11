@@ -59,3 +59,8 @@ output "loki_application_name" {
   description = "Loki Application 이름 — 버킷 이름을 Terraform 이 넣는다 (#100)"
   value       = module.observability.loki_application_name
 }
+
+output "eks_logs_delivery_stream_arn" {
+  description = "EKS 컨트롤 플레인 로그 → S3 Firehose 전달 스트림 ARN (#464)"
+  value       = module.eks_logs.delivery_stream_arn
+}

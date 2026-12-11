@@ -130,3 +130,15 @@ module "alb_logs" {
   allow_elb_log_delivery = true
   tags                   = local.tags
 }
+
+# AWS 로그 조회 — Athena (goal #457, #465). 워크그룹 point-prod-logs → DB point_prod_logs
+#   테이블: vpc_flow_logs · dns_query_logs · alb_access_logs · cwlogs(RDS·WAF·EKS) · cloudtrail. 쿼리 예시는 docs/05-operations/observability.md
+module "log_athena" {
+  source             = "../../../modules/aws/log-athena"
+  name               = local.name
+  log_archive_bucket = module.log_archive.bucket_name
+  alb_logs_bucket    = module.alb_logs.bucket_name
+  vpc_id             = data.terraform_remote_state.network.outputs.vpc_id
+  cloudtrail_enabled = true # 계정 감사 trail(cloudtrail.tf) 이 이 버킷에 쓴다 (#460)
+  tags               = local.tags
+}

@@ -6,7 +6,7 @@
 | Script | 목적 | 부하 |
 |---|---|---|
 | `00-create-accounts.js` | 테스트 계정 일괄 생성 (`loadtest-001@example.com` …). 한 번만 | 초당 `RATE`(기본 10) 가입 |
-| `01-event-read-ramp.js` | 조회 단계 한계 — 잔액 · 거래 내역 · 퀴즈 상태 1/3 씩 (point-query 2 : event-service 1) | `STEPS` RPS 단계 (기본 100 → 1000), token 은 setup 에서 50개 |
+| `01-event-read-ramp.js` | 조회 단계 한계 — 잔액 · 거래 내역 · 퀴즈 상태 1/3 씩 (point-query 2 : event-service 1) | `STEPS` RPS 단계 (기본 100 → 1000), token 은 setup 에서 50개. GCP DR: `APIS=balance,history` + `HOST_IP=<DR Gateway IP>` (DNS 그대로). 결과 파일은 `--summary-export` |
 | `02-login-ramp.js` | 로그인 처리량 한계 (bcrypt CPU) — 95% 로그인 + 5% probe | 10 → 100 logins/s, 단계 3분 |
 | `03-event-day.js` | 이벤트 참여 — 90% 미리 로그인 + 10% 그때 로그인, 정답 1번 + 조회 | `USERS` 명, 기본 8분 |
 | `04-event-timeline.js` | **이벤트 하루를 시간 순서로** — 로그인 몰림 → 이벤트(정답 + 홈 화면 2초마다 3건) | `TARGET_RPS`, 20분 |

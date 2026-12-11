@@ -24,12 +24,19 @@
 //   ACCOUNTS      token 을 받을 테스트 계정 수 (기본 50 — loadtest-001 ~ loadtest-050)
 //   EVENT_ID      퀴즈 상태를 볼 이벤트 id (기본 evt-test)
 //   CREATE_ACCOUNTS=1  시작 전에 계정을 만든다 (이미 있으면 409, 그대로 통과)
+//   APIS          보낼 API, 쉼표로 (기본 balance,history,status). GCP DR 에는 event-service 가 없다 (ADR-0004)
+//                 → APIS=balance,history
+//   HOST_IP       BASE_URL 의 도메인을 이 IP 로 보낸다 (k6 hosts). DNS 를 바꾸지 않고 GCP DR Gateway 를 시험할 때.
+//                 TLS SNI·Host 는 도메인 그대로라 인증서 검증도 그대로 된다
+//
+// 요약 화면은 k6 기본 요약을 쓴다. 결과 파일은 --summary-export 로 남긴다:
+//   k6 run --summary-export results/01-<이름>.json 01-event-read-ramp.js
+//   (외부 jslib.k6.io import 를 쓰지 않는다 — prod VPC DNS Firewall 이 허용 목록 밖 도메인을 막는다, #255)
 
 import http from 'k6/http';
 import exec from 'k6/execution';
 import { check } from 'k6';
 import { Counter, Rate, Trend } from 'k6/metrics';
-import { textSummary } from 'https://jslib.k6.io/k6-summary/0.1.0/index.js';
 
 // ---------- 설정 ----------
 // prod 전용 (dev 는 최소 사양이라 RPS 를 올리면 어차피 전부 오류 — 보내지 않는다)
@@ -45,6 +52,13 @@ const RAMP_SECONDS = 15; // 다음 단계로 올라가는 데 쓰는 시간 (나
 const ACCOUNTS = Number(__ENV.ACCOUNTS || 50);
 const EVENT_ID = __ENV.EVENT_ID || 'evt-test';
 const CREATE = __ENV.CREATE_ACCOUNTS === '1';
+const KNOWN_APIS = ['balance', 'history', 'status'];
+const APIS = (__ENV.APIS || KNOWN_APIS.join(',')).split(',').map((a) => a.trim()).filter(Boolean);
+for (const api of APIS) {
+  if (!KNOWN_APIS.includes(api)) throw new Error(`Unknown API in APIS: ${api} (use ${KNOWN_APIS.join(',')})`);
+}
+const HOST_IP = __ENV.HOST_IP;
+const HOSTNAME = BASE.replace(/^https?:\/\//, '').split('/')[0].split(':')[0];
 const JSON_REQ = { headers: { 'Content-Type': 'application/json' }, timeout: '10s' };
 
 // access token 수명 15분 → 테스트가 그보다 길면 중간부터 전부 401 이 된다
@@ -75,7 +89,7 @@ for (const rate of STEPS) {
 const thresholds = {};
 for (const rate of STEPS) {
   thresholds[`read_failed{step:${rate}}`] = [{ threshold: 'rate<0.01', abortOnFail: true, delayAbortEval: '30s' }];
-  for (const api of ['balance', 'history', 'status']) {
+  for (const api of APIS) {
     thresholds[`read_time{step:${rate},api:${api}}`] = ['p(95)>=0'];
   }
 }
@@ -94,6 +108,8 @@ export const options = {
     },
   },
   thresholds,
+  // HOST_IP 가 있으면 도메인 이름 풀이 대신 이 IP 로 접속한다
+  ...(HOST_IP ? { hosts: { [HOSTNAME]: HOST_IP } } : {}),
 };
 
 // ---------- 도우미 ----------
@@ -140,7 +156,7 @@ export function setup() {
   return { tokens };
 }
 
-// ---------- 요청: 잔액 · 거래 내역 · 퀴즈 상태를 1/3 씩 ----------
+// ---------- 요청: APIS 에 있는 API 를 같은 비율로 (기본: 잔액 · 거래 내역 · 퀴즈 상태 1/3 씩) ----------
 function read(api, step, token) {
   const tags = { step, api };
   const params = { timeout: '10s', tags };
@@ -166,18 +182,5 @@ function read(api, step, token) {
 export default function (data) {
   const step = currentStep();
   const token = data.tokens[Math.floor(Math.random() * data.tokens.length)];
-  const roll = Math.random();
-  if (roll < 1 / 3) read('balance', step, token);
-  else if (roll < 2 / 3) read('history', step, token);
-  else read('status', step, token);
-}
-
-// ---------- 끝나고 1번: 화면 요약 + 파일 저장 ----------
-// 결과 파일: load-test/k6/results/01-event-read-ramp-prod-<시각>.json
-export function handleSummary(data) {
-  const stamp = new Date().toISOString().slice(0, 19).replace(/:/g, '-');
-  return {
-    stdout: textSummary(data, { indent: ' ', enableColors: true }),
-    [`results/01-event-read-ramp-prod-${stamp}.json`]: JSON.stringify(data, null, 2),
-  };
+  read(APIS[Math.floor(Math.random() * APIS.length)], step, token);
 }

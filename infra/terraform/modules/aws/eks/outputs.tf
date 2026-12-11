@@ -37,3 +37,8 @@ output "cluster_security_group_id" {
   description = "클러스터 SG (private 엔드포인트 ENI 에 붙는다) — 공용 작업 서버 443 허용 대상 (#232)"
   value       = module.eks.cluster_security_group_id
 }
+
+output "cloudwatch_log_group_name" {
+  description = "컨트롤 플레인 로그(api·audit·authenticator) CloudWatch 로그 그룹 — S3 사본은 modules/aws/log-firehose (#464)"
+  value       = module.eks.cloudwatch_log_group_name
+}
