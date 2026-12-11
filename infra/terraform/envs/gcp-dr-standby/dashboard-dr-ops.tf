@@ -307,46 +307,45 @@ resource "google_monitoring_dashboard" "dr_ops" {
             }
           }
         },
-        # ④ Cloud SQL — 연결 수 · point DB commit/s (승격 뒤 앱 쓰기량)
+        # ④ Cloud SQL — DB 세션 종류별 (평시 상황판 "읽는 법" 과 같은 구분). 앱 세션 = 파드 수 × 10 → 한도에 닿으면 앱이 연결을 못 얻는다 (#392)
         {
-          xPos = 0, yPos = 19, width = 12, height = 4
+          xPos = 0, yPos = 19, width = 6, height = 4
           widget = {
-            title = "④ Cloud SQL 연결 수 · point DB commit/s (승격 뒤 = 앱 쓰기량)"
+            title = "④ DB 세션 — 종류별 (앱 = 파드 수 × 10, 승격 뒤 복제 구독은 0 이 정상)"
             xyChart = {
               dataSets = [
                 {
-                  plotType       = "LINE"
-                  legendTemplate = "연결 수"
-                  targetAxis     = "Y1"
-                  timeSeriesQuery = {
-                    timeSeriesFilter = {
-                      filter = "${local.dr_sql_filter} metric.type=\"cloudsql.googleapis.com/database/postgresql/num_backends\""
-                      aggregation = {
-                        alignmentPeriod    = "60s"
-                        perSeriesAligner   = "ALIGN_MEAN"
-                        crossSeriesReducer = "REDUCE_SUM"
-                      }
-                    }
-                  }
+                  plotType        = "STACKED_AREA"
+                  legendTemplate  = "앱 (JDBC 커넥션 풀)"
+                  timeSeriesQuery = { prometheusQuery = local.dr_prom_app_sessions }
                 },
                 {
-                  plotType       = "LINE"
-                  legendTemplate = "point DB commit/s"
-                  targetAxis     = "Y2"
-                  timeSeriesQuery = {
-                    timeSeriesFilter = {
-                      filter = "${local.dr_sql_filter} metric.type=\"cloudsql.googleapis.com/database/postgresql/transaction_count\" metric.label.\"database\"=\"point\""
-                      aggregation = {
-                        alignmentPeriod    = "60s"
-                        perSeriesAligner   = "ALIGN_RATE"
-                        crossSeriesReducer = "REDUCE_SUM"
-                      }
-                    }
-                  }
+                  plotType        = "STACKED_AREA"
+                  legendTemplate  = "복제 구독"
+                  timeSeriesQuery = { prometheusQuery = local.dr_prom_sub_sessions }
+                },
+                {
+                  plotType        = "STACKED_AREA"
+                  legendTemplate  = "GCP 관리 (cloudsqladmin)"
+                  timeSeriesQuery = { prometheusQuery = "sum(cloudsql_googleapis_com:database_postgresql_num_backends{${local.dr_prom_sql}, database=\"cloudsqladmin\"})" }
                 }
               ]
-              yAxis  = { label = "connections", scale = "LINEAR" }
-              y2Axis = { label = "commit/s", scale = "LINEAR" }
+              yAxis = { label = "세션 수", scale = "LINEAR" }
+            }
+          }
+        },
+        # ④ Cloud SQL — 앱 쓰기량 (승격 뒤 point DB commit/s)
+        {
+          xPos = 6, yPos = 19, width = 6, height = 4
+          widget = {
+            title = "④ point DB commit/s — 승격 뒤 = 앱 쓰기량"
+            xyChart = {
+              dataSets = [{
+                plotType        = "LINE"
+                legendTemplate  = "commit/s"
+                timeSeriesQuery = { prometheusQuery = local.dr_prom_commit_rate }
+              }]
+              yAxis = { label = "commit/s", scale = "LINEAR" }
             }
           }
         }
