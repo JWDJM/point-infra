@@ -89,3 +89,8 @@ output "alb_logs_bucket_name" {
   description = "ALB 접근 로그 버킷 이름 (#461) — k8s Gateway access_logs.s3.bucket·Athena 테이블 위치"
   value       = module.alb_logs.bucket_name
 }
+
+output "rds_logs_delivery_stream_arn" {
+  description = "RDS postgresql 로그 → S3 Firehose 전달 스트림 ARN (#463)"
+  value       = module.rds_logs.delivery_stream_arn
+}

@@ -83,7 +83,7 @@ module "log_archive" {
 }
 
 # RDS postgresql 로그 → Firehose → 로그 아카이브 (goal #457, #463). CloudWatch 로그 그룹은 그대로 (Grafana 조회)
-#   dev 먼저 — Firehose 가 Object Lock 버킷에 쓸 수 있는지 여기서 확인한 뒤 prod
+#   Firehose → Object Lock 버킷 전달을 dev 에서 먼저 확인했다 (2026-12-11 KST, 객체에 GOVERNANCE 잠금 적용)
 module "rds_logs" {
   source          = "../../../modules/aws/log-firehose"
   name            = "${local.name}-rds-logs"
