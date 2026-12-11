@@ -69,3 +69,13 @@ output "dr_archive_glue_database" {
   description = "DR 아카이브 Glue 데이터베이스 이름 — 테이블 gcp_logs (#455)"
   value       = aws_glue_catalog_database.dr_archive.name
 }
+
+output "log_archive_bucket_name" {
+  description = "AWS 로그 아카이브 버킷 이름 (#458) — 로그 전달 대상·Athena 테이블 위치"
+  value       = module.log_archive.bucket_name
+}
+
+output "log_archive_bucket_arn" {
+  description = "AWS 로그 아카이브 버킷 ARN (#458) — Firehose 역할·Athena 권한"
+  value       = module.log_archive.bucket_arn
+}

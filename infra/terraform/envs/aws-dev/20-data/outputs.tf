@@ -49,3 +49,13 @@ output "alerts_topic_arn" {
   description = "AWS 알림 SNS 토픽 ARN (CloudWatch 알람·Budgets·Backup 알림 대상)"
   value       = module.alerting.topic_arn
 }
+
+output "log_archive_bucket_name" {
+  description = "AWS 로그 아카이브 버킷 이름 (#458) — 로그 전달 대상·Athena 테이블 위치"
+  value       = module.log_archive.bucket_name
+}
+
+output "log_archive_bucket_arn" {
+  description = "AWS 로그 아카이브 버킷 ARN (#458) — Firehose 역할·Athena 권한"
+  value       = module.log_archive.bucket_arn
+}
