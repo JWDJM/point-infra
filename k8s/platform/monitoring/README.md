@@ -116,8 +116,8 @@ request 가 지나가는 순서로 줄을 놓았다. **①④ 만 펼쳐 두고 
 |---|---|---|
 | ① 서비스 · API | 서비스별 요청 · 5xx 비율 · p95, `$service` URI별 요청 · p95 · 4xx/5xx(URI · 상태코드별) | 앱 지표, 기록 규칙 `_5m` (메인과 같은 값) |
 | ② 확장 · 노드 | 레플리카 현재 · 목표 · 최대 · 최소(HPA · KEDA), 준비됨 · 준비 안 됨 파드, 노드 수(노드 풀 · On-Demand/Spot), 대기 파드, **Alloy 메모리**(개요에서 옮김) | kube-state-metrics, cAdvisor |
-| ③ 파드 · JVM | 파드별 CPU(requests 점선) · throttling(25% 선) · 메모리(limit 점선), 재시작(1시간), 마지막 종료 원인, heap · GC 멈춤 비율 · Tomcat 요청 처리 스레드 | cAdvisor, kube-state-metrics, 앱 지표 |
-| ④ DB 연결 | `Point / DB` ① Hikari 패널 + **커넥션 예산**(앱 풀 최대 합계 · 앱 풀 연결 · RDS 실제 연결) | 앱 지표 + CloudWatch (Mixed) |
+| ③ 파드 · JVM | 파드별 CPU(requests 점선) · CPU 사용률(requests 대비, 60% · 70% 선 = 확장 기준) · 메모리(limit 점선), 재시작(1시간), 마지막 종료 원인, heap · GC 멈춤 비율 · Tomcat 요청 처리 스레드 | cAdvisor, kube-state-metrics, 앱 지표 |
+| ④ DB 연결 | `Point / DB` ① Hikari 패널(DB 를 쓰는 서비스 전체, `서비스` 변수와 무관) + **커넥션 예산**(앱 풀 최대 합계 · 앱 풀 연결 · RDS 실제 연결 · prod 연결 알람 330 선) | 앱 지표 + CloudWatch (Mixed) |
 | ⑤ RDS 부하 · 디스크 | `Point / DB` ②③ + **CPU 크레딧 초과 과금**(`CPUSurplusCreditsCharged`, #408) | CloudWatch `AWS/RDS` |
 | ⑥ Redis · 보상 지급 | ElastiCache 엔진 CPU · 메모리 사용률 · 연결 · Evictions, Redis 명령별 처리 · 평균 처리 시간, 클라이언트 연결, 보상 Stream 대기(lag) · 처리 중(consumer별), DLQ | CloudWatch `AWS/ElastiCache`, redis-exporter |
 | ⑦ 입구 | ALB 응답 시간 p95 · p99, 비정상 대상(앱 대상 그룹) · 연결 거부, WAF 규칙별 차단 · 한도 초과 | CloudWatch `AWS/ApplicationELB` · `AWS/WAFV2` |
@@ -127,7 +127,8 @@ request 가 지나가는 순서로 줄을 놓았다. **①④ 만 펼쳐 두고 
 - **커넥션 예산**: 확장으로 파드가 늘면 앱 풀 최대 합계가 오른다. 이 값이 RDS `max_connections`(인스턴스 크기로 정해짐 — 파라미터 그룹에서 확인)에 가까워지면 새 파드가 DB 에 붙지 못한다. 부하 테스트 때 먼저 본다
 - **ALB 응답 시간 · 연결 거부** 는 ALB 전체라 같은 ALB 의 Grafana · ArgoCD 요청도 섞인다. 비정상 대상은 `SEARCH` 의 `TargetGroup=point` 로 앱 대상만 센다 (메인 ALB 타일과 같은 이유)
 - **⑥ Redis 명령별** 은 exporter 가 `INFO commandstats` 를 읽을 수 있을 때만 나온다. `evalsha` = Lua 판정, `xadd` = 보상 기록, `xreadgroup` · `xack` = 보상 반영
-- `서비스` 에서 Hikari 가 없는 서비스(DB 를 쓰지 않는 서비스)를 고르면 ④ 가 비어 있다
+- ④ 는 `서비스` 변수를 따르지 않는다 — 변수 기본값이 DB 를 쓰지 않는 event-service 라 ④ 가 비어 보였다. 범례로 서비스를 구분한다
+- **CPU throttling 패널은 두지 않는다** — 앱 컨테이너에 CPU limit 이 없어(burst 허용) throttling 지표가 생기지 않는다. 대신 확장 기준과 같은 requests 대비 사용률을 본다
 - 아직 없는 것 (수집 설정 필요, 별도 이슈): KEDA 스케일러 값 · Karpenter 노드 생성 시간 · Spot 중단, EBS 버스트 잔량, K8s 이벤트(OOMKilled · FailedScheduling · Evicted)
 
 ## 알람 받기 — Slack (#200, prod 만)
