@@ -17,7 +17,9 @@ module "vpc" {
   flow_log_retention_days  = 30      # VPC Flow Logs (#252)
   enable_private_endpoints = true    # Interface 엔드포인트 + S3 엔드포인트 정책 (#256) — AZ 마다 (interface_endpoint_subnet_count 기본 3)
   dns_firewall_mode        = "block" # DNS Firewall: 허용 목록 밖은 NODATA — dev ALERT 관찰·BLOCK 확인 후 같은 목록으로 (#255)
-  tags                     = local.tags
+  # 서비스 자체 도메인 — VPC 안의 부하 발생기(k6)가 ALB 로 요청하려면 이름이 풀려야 한다 (#372)
+  dns_firewall_extra_domains = ["alliwant.store", "*.alliwant.store"]
+  tags                       = local.tags
 }
 
 # 팀 공용 Terraform 작업 서버 (#232) — 30-cluster plan·apply 를 SSM 으로 접속해 이 서버에서 한다
