@@ -21,6 +21,11 @@ spec:
   listenerConfigurations:
     - protocolPort: HTTPS:443
       sslPolicy: ELBSecurityPolicy-TLS13-1-2-2021-06
+  # 접근 로그 → S3 (#461). 버킷은 Terraform envs/aws-<env>/20-data 의 module.alb_logs (계정 ID 없는 이름이라 Git 에 적을 수 있다)
+  # 버킷·전달 정책이 먼저 있어야 한다 — 없으면 ELB 가 속성 변경을 거부하고 LBC 가 Gateway 반영에 계속 실패한다
+  loadBalancerAttributes:
+    - { key: access_logs.s3.enabled, value: "true" }
+    - { key: access_logs.s3.bucket, value: ALB_LOG_BUCKET }   # overlays/aws-<env> 가 point-platform-<env>-alb-logs 로 patch (loadBalancerAttributes/1)
 ---
 apiVersion: gateway.networking.k8s.io/v1
 kind: Gateway
