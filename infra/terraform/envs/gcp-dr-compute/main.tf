@@ -45,7 +45,7 @@ module "gke" {
   pods_range_name      = local.standby.pods_range_name
   services_range_name  = local.standby.services_range_name
   master_ipv4_cidr     = "10.20.16.0/28"
-  node_count           = 2
+  node_count           = 3               # 2,000 RPS 조회에 point-query 약 11개(×500m) + 앱·시스템 pod → 2개(할당 약 7.8 core)로는 부족 (2026-12-11 DR 부하 테스트, #489)
   machine_type         = "e2-standard-4" # 4 vCPU / 16GB
   node_service_account = local.standby.gke_node_sa_email
 
