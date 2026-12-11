@@ -17,6 +17,7 @@
 | Route 53 Health Check 대상 경로를 실패시키기 (Inverted) | 트래픽 관점 리전 장애 |
 | EKS 노드그룹 0 + ALB 리스너 삭제 | 컴퓨팅 장애 |
 | AWS FIS로 RDS Multi-AZ Failover / 네트워크 차단 | 부분 장애 |
+| **AWS FIS 서브넷 전체 차단** (`modules/aws/dr-fault-injection`, aws-prod 10-network, #438) — public·app·data 서브넷 출입 트래픽 차단, `duration` 후 자동 복구. 시작·중지는 사람만 (AGENTS §4.1, #442) | **리전 장애** (사용자 접속 불가 + 앱 다운 + GCP→RDS 복제 중단) → 전체 훈련에서 RTO·RPO 실측 |
 | AWS 측 VPN 연결 비활성화 | 복제 경로 단절 → RPO 측정 |
 
 ## 3. 측정 항목 & 결과 기록

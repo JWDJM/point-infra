@@ -66,3 +66,8 @@ output "load_generator_instance_ids" {
   description = "부하 발생기 SSM 접속 대상 — aws ssm start-session --target <id>"
   value       = module.load_generator.instance_ids
 }
+
+output "fis_region_outage_template_id" {
+  description = "DR 리전 장애 주입 FIS 템플릿 ID (#438) — 시작·중지는 사람만 (AGENTS §4.1)"
+  value       = module.dr_fault_injection.experiment_template_id
+}
