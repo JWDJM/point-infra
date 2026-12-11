@@ -82,3 +82,8 @@ output "dr_dns_flag_url" {
   description = "DR DNS 깃발 공개 URL — Route 53 헬스체크 대상, switch-dns.sh 가 내용을 aws/gcp 로 바꾼다 (#279)"
   value       = "https://storage.googleapis.com/${google_storage_bucket.dr_dns_flag.name}/${google_storage_bucket_object.dr_dns_flag.name}"
 }
+
+output "dr_obs_archive_bucket" {
+  description = "DR 기간 로그 아카이브 GCS 버킷 — Failback 후 이관 워크플로가 읽는다 (#448)"
+  value       = google_storage_bucket.dr_obs_archive.name
+}

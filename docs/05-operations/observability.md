@@ -15,6 +15,7 @@
 
 - 배치: 모니터링 스택은 monitoring 노드 풀(On-Demand, ADR-0022)에 뜬다. dev 는 general 노드 (ADR-0028)
 - GCP DR: 모니터링 스택을 두지 않는다 (Pilot Light). DR 중 확인은 Cloud Console 의 GKE·Cloud SQL 지표
+  - DR 때 볼 로그(point 앱 컨테이너 · DR Cloud SQL · Cloud NAT 오류)는 Cloud Logging sink 로 GCS `point-platform-dr-obs-archive` 에도 모은다 — 60일 뒤 삭제, Failback 뒤 AWS S3 로 옮겨 장기 보관 (#448, `envs/gcp-dr-standby/dr-obs-archive.tf`)
 - p95 계산에 쓰는 히스토그램(`http_server_requests_seconds_bucket`)과 Tomcat 스레드 지표(`tomcat_threads_busy_threads`·`tomcat_threads_config_max_threads`)는 point-backend 4개 서비스의 `application.yml` 에서 켠다 (point-backend#63·#64). 환경 변수가 아니라 yml 이라 AWS·GCP(DR) 어디서 떠도 같은 지표가 나온다.
 
 ## 2. SLO
