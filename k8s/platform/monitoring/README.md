@@ -113,6 +113,29 @@ kubectl -n monitoring port-forward ds/alloy 12345:12345
 - 1분 단위 지표지만 CloudWatch 반영이 몇 분 늦다. 실시간 확인은 앱 지표(HikariCP)로 한다.
 - dev·prod 가 같은 AWS 계정이라 두 환경의 RDS 가 모두 조회된다 → 위쪽 **RDS** 변수로 볼 DB(`point-<env>-pg`)를 고른다. 기본값은 전체.
 
+## 알람 받기 — Slack (#200, prod 만)
+
+Prometheus 알람은 **Alertmanager → Slack Incoming Webhook** 으로 `#point-alert` 에 온다. CloudWatch 알람(RDS·ALB·WAF·Redis·Backup)은 SNS → Amazon Q 로 같은 채널에 오지만 경로가 따로다 (`modules/aws/alerting`). dev 는 Alertmanager 가 없어 받지 않는다.
+
+| 무엇 | 어디 |
+|---|---|
+| 경로·수신처·메시지 모양 | `kube-prometheus-stack/values-aws-prod.yaml` 의 `alertmanager.config` · `templateFiles` |
+| 웹훅 URL | Secrets Manager `point-prod/alertmanager` (`slack-webhook-url`) → ExternalSecret `alertmanager-slack`(`manifests/overlays/aws-prod`) → `/etc/alertmanager/secrets/alertmanager-slack/` |
+| 나가는 길 | DNS Firewall 허용 목록에 `hooks.slack.com` (`modules/aws/vpc/dns_firewall.tf`) |
+
+| 등급 | 보내는 것 | 다시 알림 |
+|---|---|---|
+| P1 critical | 전부 (Point 알람 + 차트 기본 알람) | 1시간 |
+| P2 warning | 전부 | 4시간 |
+| P3 info | `Point*` 알람만 (DLQ) — 차트 기본 info 알람은 양이 많아 버린다 | 12시간 |
+| — | `Watchdog`·`InfoInhibitor` 는 보내지 않는다 | — |
+
+- 묶음: `alertname` + `namespace` 로 묶어 30초 기다린 뒤 1개 메시지로 보낸다. 해결(resolved)도 보낸다 (초록)
+- 시각은 KST 로 찍는다 (UTC + 9시간 — Alertmanager 이미지에 tzdata 가 없을 수 있어 `tz` 함수를 쓰지 않는다)
+- **처음 켤 때 순서**: ① Slack 앱에서 `#point-alert` Incoming Webhook 만들기 → ② 사람이 `point-prod/alertmanager` 에 `{"slack-webhook-url":"..."}` 를 `put-secret-value` (AGENTS §4.1 ③, URL 은 명령줄·셸 기록에 남기지 않는다) → ③ 머지. **Secret 이 없으면 Alertmanager 파드가 볼륨을 기다리며 뜨지 않는다** — 값을 먼저 넣는다
+- 수신 확인: 머지 뒤 Grafana 메인 ① 알람 목록에 떠 있는 P1·P2 알람이 몇 분 안에 Slack 에 오는지 본다 (Alertmanager 화면 port-forward 9093 에서도 같은 목록). 울리는 알람이 없으면 웹훅 자체는 Slack 앱의 Incoming Webhook 화면 예시처럼 개인 PC 에서 `curl -X POST -H 'Content-type: application/json' --data '{"text":"test"}' <URL>` 로 확인한다. 클러스터 Alertmanager 에 시험 알람을 직접 넣는 것(`amtool alert add`)은 AGENTS §4.1 표에 없는 작업이라 하지 않는다
+- 알람이 너무 많으면 규칙을 끄지 말고 경로(`routes`)나 `repeat_interval` 을 조정한다. 특정 알람만 잠시 멈추려면 Alertmanager silence
+
 ## 알람 규칙 (`manifests/base/rules.yaml`, #325)
 
 수집·평가는 30초. 1건이 곧 문제인 것은 **즉시**(for 없음), 가끔 나올 수 있는 것은 **2분 기준 + 짧은 for** 로 확인한다. 등급은 `runbooks/incident-response.md` 1장 — P1 critical 즉시 대응 / P2 warning 확인 필요 / P3 info 원인 분석 후 처리.

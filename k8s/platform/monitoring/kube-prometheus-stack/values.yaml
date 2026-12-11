@@ -3,7 +3,7 @@
 #
 # - 배치: monitoring 노드 풀 (ADR-0022) — nodeSelector + toleration. DaemonSet(node-exporter)만 모든 노드
 # - 저장소: 기본은 emptyDir (dev, ADR-0028). prod 는 values-aws-prod.yaml 에서 PVC(gp3-encrypted, #269)
-# - 알람 받는 곳(receiver) 없음: Alertmanager 화면에서 확인 (Slack 등은 별도 이슈)
+# - 알람 받는 곳: prod 만 Slack #point-alert (values-aws-prod.yaml alertmanager.config, #200). dev 는 Alertmanager 없음
 
 fullnameOverride: kps # 서비스 이름을 짧게: kps-prometheus, kps-alertmanager, kps-operator
 

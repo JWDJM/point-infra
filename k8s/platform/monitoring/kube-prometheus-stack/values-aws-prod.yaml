@@ -21,6 +21,63 @@ alertmanager:
           storageClassName: gp3-encrypted
           accessModes: ["ReadWriteOnce"]
           resources: { requests: { storage: 1Gi } }
+    # Slack Incoming Webhook URL (#200). /etc/alertmanager/secrets/alertmanager-slack/slack-webhook-url 로 마운트된다
+    # 원본: Secrets Manager point-prod/alertmanager → ExternalSecret alertmanager-slack (manifests/overlays/aws-prod)
+    # 주의: Secret 이 없으면 Alertmanager 파드가 뜨지 않는다 (볼륨 마운트 대기) → Secrets Manager 값을 먼저 넣고 머지한다
+    secrets: [alertmanager-slack]
+  # 알람 받는 곳 (#200): Slack #point-alert (CloudWatch 알람 · SNS 와 같은 채널, 경로는 다르다 — modules/aws/alerting)
+  #   - critical(P1)·warning(P2) 은 모두 보낸다 (차트 기본 알람 포함). info(P3) 는 Point 알람(DLQ)만 — 차트 기본 info 는 양이 많다
+  #   - Watchdog(항상 울림)·InfoInhibitor(억제용)는 보내지 않는다
+  #   - 해결(resolved)도 보낸다. 다시 알림 간격: P1 1시간 · P2 4시간 · P3 12시간
+  # 이 블록은 values.yaml(차트 기본)의 route·receivers 를 통째로 바꾼다 (Helm 은 목록을 합치지 않는다). inhibit_rules 는 차트 기본 그대로
+  config:
+    global:
+      resolve_timeout: 5m
+      slack_api_url_file: /etc/alertmanager/secrets/alertmanager-slack/slack-webhook-url
+    route:
+      receiver: 'null'   # 아래 어느 경로에도 안 맞으면 버린다 (차트 기본 info 알람)
+      group_by: [alertname, namespace]   # 같은 알람이 파드 여러 개에서 울려도 메시지 1개
+      group_wait: 30s
+      group_interval: 5m
+      repeat_interval: 12h
+      routes:
+        - receiver: 'null'
+          matchers: ['alertname =~ "Watchdog|InfoInhibitor"']
+        - receiver: slack
+          matchers: ['severity = "critical"']
+          repeat_interval: 1h
+        - receiver: slack
+          matchers: ['severity = "warning"']
+          repeat_interval: 4h
+        - receiver: slack
+          matchers: ['severity = "info"', 'alertname =~ "Point.*"']
+          repeat_interval: 12h
+    receivers:
+      - name: 'null'
+      - name: slack
+        slack_configs:
+          - send_resolved: true
+            color: '{{ template "point.slack.color" . }}'
+            title: '{{ template "point.slack.title" . }}'
+            title_link: https://alliwant.store/grafana/d/point-main   # 메인 대시보드 (알람 목록)
+            text: '{{ template "point.slack.text" . }}'
+  # Slack 메시지 모양. config.templates 기본값(/etc/alertmanager/config/*.tmpl)이 이 파일을 읽는다
+  #   시각은 UTC + 9시간(32400000000000ns)으로 KST 를 만든다 — 이미지(busybox)에 tzdata 가 없을 수 있어 tz "Asia/Seoul" 을 쓰지 않는다
+  templateFiles:
+    point-slack.tmpl: |-
+      {{ define "point.slack.severity" }}{{ if eq . "critical" }}P1 긴급{{ else if eq . "warning" }}P2 주의{{ else if eq . "info" }}P3 참고{{ else }}{{ . }}{{ end }}{{ end }}
+      {{ define "point.slack.color" }}{{ if eq .Status "resolved" }}good{{ else if eq .CommonLabels.severity "critical" }}danger{{ else }}warning{{ end }}{{ end }}
+      {{ define "point.slack.title" }}{{ if eq .Status "resolved" }}[해결]{{ else }}[{{ template "point.slack.severity" .CommonLabels.severity }}]{{ end }} {{ .CommonLabels.alertname }}{{ if .CommonLabels.namespace }} ({{ .CommonLabels.namespace }}){{ end }}{{ if eq .Status "firing" }} — {{ len .Alerts.Firing }}건 발생 중{{ end }}{{ end }}
+      {{ define "point.slack.text" }}{{ range .Alerts }}
+      {{ if eq .Status "resolved" }}✅{{ else }}🔥{{ end }} *{{ if .Annotations.summary }}{{ .Annotations.summary }}{{ else }}{{ .Annotations.description }}{{ end }}*
+      {{- if and .Annotations.summary .Annotations.description }}
+      > {{ .Annotations.description }}{{ end }}
+      {{- if or .Labels.job .Labels.pod }}
+      {{ if .Labels.job }}서비스 `{{ .Labels.job }}` {{ end }}{{ if .Labels.pod }}파드 `{{ .Labels.pod }}`{{ end }}{{ end }}
+      시작 {{ (.StartsAt.UTC.Add 32400000000000).Format "2006-01-02 15:04" }} KST{{ if eq .Status "resolved" }} · 해결 {{ (.EndsAt.UTC.Add 32400000000000).Format "15:04" }} KST{{ end }}
+      {{- if .Annotations.runbook_url }}
+      런북 {{ .Annotations.runbook_url }}{{ end }}
+      {{ end }}{{ end }}
 grafana:
   grafana.ini:
     server:
