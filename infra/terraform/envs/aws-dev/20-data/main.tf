@@ -82,6 +82,17 @@ module "log_archive" {
   tags             = local.tags
 }
 
+# RDS postgresql 로그 → Firehose → 로그 아카이브 (goal #457, #463). CloudWatch 로그 그룹은 그대로 (Grafana 조회)
+#   dev 먼저 — Firehose 가 Object Lock 버킷에 쓸 수 있는지 여기서 확인한 뒤 prod
+module "rds_logs" {
+  source          = "../../../modules/aws/log-firehose"
+  name            = "${local.name}-rds-logs"
+  bucket_arn      = module.log_archive.bucket_arn
+  prefix          = "cwlogs/rds/"
+  log_group_names = [module.rds.log_group_name]
+  tags            = local.tags
+}
+
 # ALB 접근 로그 버킷 (goal #457, #461) — 로그 아카이브와 나눈다
 #   k8s Gateway(LoadBalancerConfiguration)에 버킷 이름을 적어야 해서 계정 ID 없는 이름을 쓴다 (Public 레포, #100)
 #   Object Lock 은 켜지 않는다 — ALB 로그 전달이 Object Lock 버킷을 지원하는지 확인되지 않았다 (#458)
