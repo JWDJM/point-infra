@@ -8,9 +8,9 @@
 |---|---|---|---|---|
 | Metrics | Prometheus (kube-prometheus-stack) — PodMonitor 로 앱 `/actuator/prometheus`(Micrometer), node-exporter, kube-state-metrics, redis-exporter(보상 Stream) | Prometheus TSDB — prod PVC 20Gi·보존 7일 (#269), dev emptyDir 12시간 (ADR-0028) | Grafana | 기록 규칙으로 p95·5xx 비율을 미리 계산 (`manifests/base/rules.yaml`) |
 | Logs | Grafana Alloy (노드마다 DaemonSet, 파드 stdout) | Loki → S3 (`modules/aws/loki-storage`), 보존 7일 | Grafana (LogQL) | `level`·`traceId` 는 앱 로그가 JSON 일 때만 |
-| RDS 로그 S3 사본 | RDS postgresql 로그 (CloudWatch Logs `/aws/rds/instance/<name>-pg/postgresql`) | 구독 필터 → Firehose `point-<env>-rds-logs` → 로그 아카이브 `cwlogs/rds/YYYY/MM/DD/` (JSON Lines gzip, UTC 날짜) — 버킷 보관 규칙을 따른다 (`modules/aws/log-firehose`, #463) | Athena (#465) | CloudWatch 로그 그룹은 그대로 (Grafana 조회). 전달 실패 원인은 `/aws/kinesisfirehose/<스트림>` |
+| CloudWatch 로그 S3 사본 (RDS·WAF·EKS) | RDS postgresql 로그 `/aws/rds/instance/<name>-pg/postgresql` · WAF 로그 `aws-waf-logs-point-<env>` · EKS 컨트롤 플레인 로그 `/aws/eks/<cluster>/cluster` (api·audit·authenticator) | 구독 필터 → Firehose `point-<env>-{rds,waf,eks}-logs` → 로그 아카이브 `cwlogs/{rds,waf,eks}/YYYY/MM/DD/` (JSON Lines gzip, UTC 날짜) — 버킷 보관 규칙을 따른다 (`modules/aws/log-firehose`, #463·#462·#464) | Athena `cwlogs` (§5) | CloudWatch 로그 그룹은 그대로 (Grafana 조회·알람). 전달 실패 원인은 `/aws/kinesisfirehose/<스트림>`. EKS 스트림은 30-cluster — 클러스터를 지우면 같이 지워진다 (S3 객체는 남는다) |
 | 관리형 지표 | CloudWatch (RDS, ElastiCache, ALB) | CloudWatch | Grafana CloudWatch 데이터소스 (Pod Identity, 조회만) | RDS `OldestReplicationSlotLag`·`TransactionLogsDiskUsage` 포함. 1분 단위, 몇 분 늦게 보인다 |
-| ALB 접근 로그 | ALB (요청마다 1줄, 5분 단위 파일) | S3 `point-platform-<env>-alb-logs` — dev 30일 삭제, prod 30일 뒤 Glacier Instant Retrieval·365일 삭제 (`envs/aws-<env>/20-data` `module.alb_logs`, #461) | Athena (#465) | Gateway `LoadBalancerConfiguration` 의 `loadBalancerAttributes` 로 켠다. 장애·스캔 조사용 장기 보관 — 실시간 지표는 CloudWatch |
+| ALB 접근 로그 | ALB (요청마다 1줄, 5분 단위 파일) | S3 `point-platform-<env>-alb-logs` — dev 30일 삭제, prod 30일 뒤 Glacier Instant Retrieval·365일 삭제 (`envs/aws-<env>/20-data` `module.alb_logs`, #461) | Athena `alb_access_logs` (§5) | Gateway `LoadBalancerConfiguration` 의 `loadBalancerAttributes` 로 켠다. 장애·스캔 조사용 장기 보관 — 실시간 지표는 CloudWatch |
 | 알람 | Prometheus 알람 규칙 | Alertmanager (prod 만, 2개·AZ 분산·PDB #449, PVC 1Gi) | Slack `#point-alert` (Alertmanager Incoming Webhook, prod 만, #200) · Alertmanager 화면 · Grafana `ALERTS` | P1·P2 전부, P3 는 Point 알람만. 웹훅 URL 은 Secrets Manager `point-prod/alertmanager` → ExternalSecret `alertmanager-slack`. CloudWatch 알람(아래 행)과 채널은 같고 경로는 다르다 |
 | AWS 알림 | CloudWatch 알람 · AWS Budgets · AWS Backup 등 (규칙은 각 이슈) | SNS 토픽 `point-<env>-alerts` (KMS 고객 관리형 키) | Slack — Amazon Q Developer in chat applications (`modules/aws/alerting`, #355) | Slack 워크스페이스 승인은 콘솔에서 사람이 1회. 리전 장애 때는 오지 않을 수 있다 → DR 판정은 GCP 경로 (#303) |
 | DR 판정 알림 (GCP 경로) | Cloud Monitoring — Uptime Check(prod 주소 `/api/health`, 3개 지역), Cloud SQL·VPN 지표 | Cloud Monitoring 알림 정책 4개 (`envs/gcp-dr-standby/alerts.tf`, #303) | Slack `#point-alert` (Cloud Monitoring Slack 채널 — 봇 토큰 GitHub Secrets `DR_SLACK_BOT_TOKEN`) · 이메일 (GitHub Secrets `DR_ALERT_EMAILS`) · 콘솔 Monitoring → Alerting | P1: 외부 접속 실패(2개 이상 지역 3분) · 복제 멈춤(point DB commit 2분 정지) / P2: VPN 터널 전부 끊김 · Cloud SQL 디스크 80%. AWS 를 거치지 않는다 (ADR-0010) — 2026-12-11 KST 훈련에서 리전 장애 60분 동안 AWS 경로 알림 0건 |
@@ -83,3 +83,60 @@ Grafana 대시보드는 `manifests/base/dashboards.yaml` 이 원본이다 (화�
 - ALB 알람(#404)의 요청 수·4xx·5xx 에는 같은 ALB 뒤의 Grafana·ArgoCD 도 섞인다 (#357) → 건수 기준을 여유 있게 잡았다. 기준값은 `infra/terraform/global/aws/waf/locals.tf`
 - ❌ 는 아직 규칙이 없다. AWS 서비스 이벤트(Backup 등)는 EventBridge 규칙 → 같은 SNS 토픽 (#419). CloudWatch 지표 알람은 CloudWatch Alarm(Terraform) → SNS `point-<env>-alerts` → Slack 으로 만든다 (#140·#355). prod 만, dev 는 끔
 - dev 는 Alertmanager 가 없어 알림 상태 관리가 없다. 발생 중 알람은 Grafana `ALERTS` 지표로 dev 에서도 보인다
+
+## 5. 로그 장기 보관·조회 — S3 + Athena (goal #457)
+
+AWS 로그는 S3 에 장기 보관하고 Athena(SQL)로 조회한다. Grafana·CloudWatch 는 최근 로그(보관 7~30일), 그보다 오래된 로그·감사 조사는 Athena.
+
+| 보관 위치 | 로그 | 보관 |
+|---|---|---|
+| 로그 아카이브 `point-<env>-log-archive-<계정ID>` (`modules/aws/log-archive`, #458) | VPC Flow Logs·DNS 쿼리 로그(#459), CloudTrail 쓰기 관리 이벤트(prod 만, #460), `cwlogs/`(RDS·WAF·EKS) | Object Lock GOVERNANCE (위변조 방지) — prod 365일(30일 뒤 Glacier Instant Retrieval), dev 1일·30일 뒤 삭제 |
+| ALB 로그 `point-platform-<env>-alb-logs` (#461) | ALB 접근 로그 | Object Lock 없음 — prod 365일(30일 뒤 Glacier IR), dev 30일 |
+
+**조회:** Athena 콘솔 → 워크그룹 `point-<env>-logs` → 데이터베이스 `point_<env>_logs` (`modules/aws/log-athena`, #465). DR 기간 GCP 로그는 prod 의 별도 워크그룹 `point-prod-dr-archive` (dr-runbook 5-1).
+
+| 테이블 | 로그 | 파티션 (WHERE 에 꼭 넣는다) |
+|---|---|---|
+| `vpc_flow_logs` | VPC Flow Logs (Parquet) | `year`·`month`·`day`·`hour` (문자열, `'2026'`·`'12'`·`'11'`·`'08'`) |
+| `dns_query_logs` | Route 53 Resolver 쿼리 로그 | `dt` (`'2026/12/11'`) |
+| `alb_access_logs` | ALB 접근 로그 | `dt` |
+| `cwlogs` | RDS·WAF·EKS (`source` = `rds`·`waf`·`eks`) | `source`, `dt` |
+| `cloudtrail` | CloudTrail (prod 만) | `region` (`ap-northeast-2`, 전역 서비스 IAM 등은 `us-east-1`), `dt` |
+
+- **날짜 파티션은 UTC 다.** KST 오전 9시 이전 사건은 전날 `dt` 에 있다 → 하루를 볼 때는 `dt IN ('전날', '당일')` 처럼 두 날을 넣는다
+- 쿼리 한 번에 10GB 까지만 스캔한다 (워크그룹 한도). 파티션 조건을 빼면 한도에 걸려 실패한다 — 서울 약 $5/TB
+- 결과 파일은 워크그룹 결과 버킷에 30일 뒤 삭제 (로그 원문이 들어 있다)
+
+```sql
+-- ALB: 특정 날 5xx 응답 경로 상위 (UTC 날짜)
+SELECT request_url, elb_status_code, count(*) AS n
+FROM alb_access_logs
+WHERE dt = '2026/12/11' AND elb_status_code >= 500
+GROUP BY 1, 2 ORDER BY n DESC LIMIT 20;
+
+-- RDS·WAF·EKS: 로그 줄 풀어 보기 (logevents 를 UNNEST, CONTROL_MESSAGE 는 제외)
+SELECT from_unixtime(e.timestamp / 1000) AT TIME ZONE 'Asia/Seoul' AS kst, loggroup, e.message
+FROM cwlogs CROSS JOIN UNNEST(logevents) AS t(e)
+WHERE source = 'rds' AND dt = '2026/12/11' AND messagetype = 'DATA_MESSAGE'
+  AND e.message LIKE '%ERROR%'
+ORDER BY kst DESC LIMIT 100;
+
+-- CloudTrail: 누가 무엇을 바꿨나 (쓰기 이벤트만 쌓인다)
+SELECT eventtime, useridentity.arn, eventsource, eventname, sourceipaddress, errorcode
+FROM cloudtrail
+WHERE region = 'ap-northeast-2' AND dt = '2026/12/11'
+  AND eventsource = 'ec2.amazonaws.com'
+ORDER BY eventtime DESC LIMIT 50;
+
+-- VPC Flow Logs: 거부된 트래픽 상위 출발지 (한 시간)
+SELECT srcaddr, dstport, count(*) AS n
+FROM vpc_flow_logs
+WHERE year = '2026' AND month = '12' AND day = '11' AND hour = '08' AND action = 'REJECT'
+GROUP BY 1, 2 ORDER BY n DESC LIMIT 20;
+
+-- DNS: 특정 도메인을 조회한 출발지
+SELECT query_timestamp, srcaddr, query_name, rcode
+FROM dns_query_logs
+WHERE dt = '2026/12/11' AND query_name LIKE '%amazonaws.com.'
+LIMIT 50;
+```
