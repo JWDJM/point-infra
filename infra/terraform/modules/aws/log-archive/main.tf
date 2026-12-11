@@ -1,0 +1,117 @@
+# AWS 로그 장기 보관 버킷 (goal #457, #458) — 설명은 README.md
+# 계정 ID 는 apply 시점에 읽는다 — 코드·Git 에 쓰지 않는다 (#100)
+data "aws_caller_identity" "current" {}
+
+resource "aws_s3_bucket" "this" {
+  #checkov:skip=CKV_AWS_18:접근 로그 불필요 — 이 버킷 자체가 로그 아카이브, 위변조는 Object Lock 으로 막는다 (#458)
+  bucket = "${var.name}-log-archive-${data.aws_caller_identity.current.account_id}"
+
+  object_lock_enabled = true  # 버킷 생성 때만 켤 수 있다
+  force_destroy       = false # 감사 기록 — 객체가 남아 있으면 destroy 가 실패한다
+
+  tags = merge(var.tags, { Name = "${var.name}-log-archive" })
+}
+
+# Object Lock 은 버전 관리가 켜져 있어야 한다 (켜면 AWS 가 자동으로 켜지만 코드에 드러나게 명시)
+resource "aws_s3_bucket_versioning" "this" {
+  bucket = aws_s3_bucket.this.id
+  versioning_configuration {
+    status = "Enabled"
+  }
+}
+
+resource "aws_s3_bucket_object_lock_configuration" "this" {
+  bucket = aws_s3_bucket.this.id
+  rule {
+    default_retention {
+      mode = "GOVERNANCE" # s3:BypassGovernanceRetention 권한이 있는 관리자만 예외로 지울 수 있다
+      days = var.object_lock_days
+    }
+  }
+  depends_on = [aws_s3_bucket_versioning.this]
+}
+
+resource "aws_s3_bucket_server_side_encryption_configuration" "this" {
+  bucket = aws_s3_bucket.this.id
+  rule {
+    apply_server_side_encryption_by_default {
+      sse_algorithm = "AES256" # SSE-S3 — 팀 규칙 (.checkov.yaml CKV_AWS_145). 로그 전달 서비스가 KMS 키 권한 없이 쓸 수 있다
+    }
+  }
+}
+
+resource "aws_s3_bucket_public_access_block" "this" {
+  bucket                  = aws_s3_bucket.this.id
+  block_public_acls       = true
+  block_public_policy     = true
+  ignore_public_acls      = true
+  restrict_public_buckets = true
+}
+
+resource "aws_s3_bucket_lifecycle_configuration" "this" {
+  bucket = aws_s3_bucket.this.id
+
+  rule {
+    id     = "archive-then-expire"
+    status = "Enabled"
+    filter {}
+
+    dynamic "transition" {
+      for_each = var.glacier_ir_after_days == null ? [] : [var.glacier_ir_after_days]
+      content {
+        days          = transition.value
+        storage_class = "GLACIER_IR"
+      }
+    }
+    # 버전 관리 버킷이라 먼저 삭제 마커가 생기고, 이전 버전이 된 객체를 1일 뒤 지운다
+    expiration {
+      days = var.expiration_days
+    }
+    noncurrent_version_expiration {
+      noncurrent_days = 1
+    }
+    abort_incomplete_multipart_upload {
+      days_after_initiation = 7
+    }
+  }
+
+  # 이전 버전까지 지워진 뒤 남는 삭제 마커 정리 (expiration days 와 같은 rule 에 둘 수 없다)
+  rule {
+    id     = "cleanup-delete-markers"
+    status = "Enabled"
+    filter {}
+
+    expiration {
+      expired_object_delete_marker = true
+    }
+  }
+
+  depends_on = [aws_s3_bucket_versioning.this]
+}
+
+# HTTPS 가 아닌 접근 거부 + 서비스별 로그 전달 허용(extra_policy_documents)
+data "aws_iam_policy_document" "this" {
+  source_policy_documents = var.extra_policy_documents
+
+  statement {
+    sid       = "DenyInsecureTransport"
+    effect    = "Deny"
+    actions   = ["s3:*"]
+    resources = [aws_s3_bucket.this.arn, "${aws_s3_bucket.this.arn}/*"]
+    principals {
+      type        = "*"
+      identifiers = ["*"]
+    }
+    condition {
+      test     = "Bool"
+      variable = "aws:SecureTransport"
+      values   = ["false"]
+    }
+  }
+}
+
+resource "aws_s3_bucket_policy" "this" {
+  bucket     = aws_s3_bucket.this.id
+  policy     = data.aws_iam_policy_document.this.json
+  depends_on = [aws_s3_bucket_public_access_block.this]
+}

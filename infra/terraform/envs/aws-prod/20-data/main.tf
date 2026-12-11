@@ -91,3 +91,14 @@ module "alerting" {
   slack_channel_id = lookup(var.slack_channel_ids, local.env, "")
   tags             = local.tags
 }
+
+# AWS 로그 장기 보관 (goal #457, #458) — Flow Logs·DNS·CloudTrail·ALB·WAF·RDS·EKS 를 S3 에 남기고 Athena 로 조회한다
+module "log_archive" {
+  source = "../../../modules/aws/log-archive"
+  name   = local.name
+  # prod: Object Lock 365일, 30일 뒤 Glacier Instant Retrieval(Athena 조회 가능), 365일 뒤 삭제 — DR 아카이브와 같은 정책
+  object_lock_days      = 365
+  glacier_ir_after_days = 30
+  expiration_days       = 365
+  tags                  = local.tags
+}
