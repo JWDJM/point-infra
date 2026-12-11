@@ -140,6 +140,33 @@ AWS 장애 공지: 있음 / 없음
 
 > **지급 원칙 (ADR-0018):** DB 에 반영된 지급은 유지하고, 반영되지 않은 지급만 AWS Redis Stream 에 남은 항목으로 반영한다. 경계 조건 세 가지 — ① RDS 에만 커밋된 원장(복제 지연)은 Stream 에서 이미 `XACK` 돼 2단계 동기화로 지워지면 다시 오지 않는다 → 6-1 위치 되감기 ② DR 기간이 Stream 보존 기간(7일, `XTRIM MINID`)을 넘기면 항목이 정리된다 → 정리 작업을 멈추거나 만료 전 백업 ③ ElastiCache 까지 소실되면 미반영 명단은 복원할 수 없다 (ADR-0019).
 
+### 5-1. DR 기간 로그 조회 — Athena (#455)
+
+8-1 로 이관한 로그를 S3 에서 바로 SQL 로 조회한다. Athena 콘솔 → 워크그룹 `point-prod-dr-archive` → 데이터베이스 `point_prod_dr_archive`, 테이블 `gcp_logs`.
+
+- **`log` 조건은 필수다** (partition projection `injected`). 값은 S3 `gcp-logs/` 아래 폴더 이름 — 예: `cloudsql.googleapis.com/postgres.log`, `stdout`, `stderr`
+- `dt` 는 UTC 날짜 `yyyy/MM/dd` — KST 기간이면 시작일 하루 전부터 넣는다
+- 쿼리 한 번에 10GB 까지만 스캔한다 (워크그룹 한도). 결과는 30일 뒤 지워진다
+
+```sql
+-- DR 기간 Cloud SQL 에러
+SELECT timestamp, severity, textpayload
+FROM gcp_logs
+WHERE log = 'cloudsql.googleapis.com/postgres.log'
+  AND dt BETWEEN '2026/12/10' AND '2026/12/11'
+  AND severity IN ('ERROR', 'CRITICAL')
+ORDER BY timestamp
+LIMIT 100;
+
+-- 앱 컨테이너 로그 — 서비스(컨테이너)별 심각도 건수
+SELECT resource.labels['container_name'] AS container, severity, count(*) AS n
+FROM gcp_logs
+WHERE log = 'stdout'
+  AND dt BETWEEN '2026/12/10' AND '2026/12/11'
+GROUP BY 1, 2
+ORDER BY n DESC;
+```
+
 ## 6. GCP Secret Manager 등록 (평시 준비, #122)
 
 DR 앱이 쓸 시크릿을 **AWS 와 같은 값으로** GCP Secret Manager 에 미리 넣어 둔다. Failover 때는 AWS 에 접근하지 못할 수 있으므로(ADR-0010) 장애가 난 뒤가 아니라 평시에 한다.
