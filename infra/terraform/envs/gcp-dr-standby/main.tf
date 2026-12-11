@@ -13,6 +13,7 @@ locals {
     "sqladmin.googleapis.com",           # Cloud SQL
     "certificatemanager.googleapis.com", # Certificate Manager (#282)
     "container.googleapis.com",          # GKE — gcp-dr-compute 에서 이동 (#295)
+    "logging.googleapis.com",            # DR 로그 아카이브 sink (#448)
   ]
   labels = {
     project     = "point-platform"
