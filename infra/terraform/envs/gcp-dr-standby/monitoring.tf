@@ -114,12 +114,7 @@ resource "google_monitoring_dashboard" "dr_standby" {
           widget = {
             title = "지금 열린 DR 알림"
             incidentList = {
-              policyNames = [
-                google_monitoring_alert_policy.site_down.name,
-                google_monitoring_alert_policy.replication_stalled.name,
-                google_monitoring_alert_policy.vpn_all_down.name,
-                google_monitoring_alert_policy.sql_disk_high.name,
-              ]
+              policyNames = local.dr_alert_policy_names
             }
           }
         },

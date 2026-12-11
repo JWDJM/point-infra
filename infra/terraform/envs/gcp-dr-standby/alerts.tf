@@ -39,7 +39,16 @@ locals {
     google_monitoring_notification_channel.dr_slack[*].id,
   )
   dr_sql_alert_filter = "resource.type=\"cloudsql_database\" AND resource.label.database_id=\"${local.dr_sql_database_id}\""
-  dr_runbook_url      = "https://github.com/JWDJM/point-infra/blob/main/docs/06-disaster-recovery/dr-runbook.md"
+  # 대시보드 "열린 알림" 위젯(incidentList)은 alertPolicies/{id} 형식만 받는다 — .name 은 projects/<id>/alertPolicies/{id}
+  dr_alert_policy_names = [
+    for p in [
+      google_monitoring_alert_policy.site_down,
+      google_monitoring_alert_policy.replication_stalled,
+      google_monitoring_alert_policy.vpn_all_down,
+      google_monitoring_alert_policy.sql_disk_high,
+    ] : replace(p.name, "/^projects/[^/]+//", "")
+  ]
+  dr_runbook_url = "https://github.com/JWDJM/point-infra/blob/main/docs/06-disaster-recovery/dr-runbook.md"
 }
 
 # ---------- ① 외부 접속 확인 (Uptime Check) ----------
