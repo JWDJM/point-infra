@@ -74,6 +74,8 @@ module "alerting" {
 module "log_archive" {
   source = "../../../modules/aws/log-archive"
   name   = local.name
+  # VPC Flow Logs·Resolver 쿼리 로그가 이 버킷에 쓸 수 있게 (#459)
+  allow_aws_log_delivery = true
   # dev: Object Lock 1일 — 서비스별 로그 전달이 Object Lock 버킷에서 되는지 시험하는 곳 (#458). 30일 뒤 삭제
   object_lock_days = 1
   expiration_days  = 30

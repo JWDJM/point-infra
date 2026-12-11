@@ -1,6 +1,8 @@
 # AWS 로그 장기 보관 버킷 (goal #457, #458) — 설명은 README.md
 # 계정 ID 는 apply 시점에 읽는다 — 코드·Git 에 쓰지 않는다 (#100)
 data "aws_caller_identity" "current" {}
+data "aws_region" "current" {}
+data "aws_partition" "current" {}
 
 resource "aws_s3_bucket" "this" {
   #checkov:skip=CKV_AWS_18:접근 로그 불필요 — 이 버킷 자체가 로그 아카이브, 위변조는 Object Lock 으로 막는다 (#458)
@@ -92,6 +94,60 @@ resource "aws_s3_bucket_lifecycle_configuration" "this" {
 # HTTPS 가 아닌 접근 거부 + 서비스별 로그 전달 허용(extra_policy_documents)
 data "aws_iam_policy_document" "this" {
   source_policy_documents = var.extra_policy_documents
+
+  # AWS 로그 전달 서비스 — 우리 계정의 로그 전달만, AWSLogs/<계정 ID>/ 아래에만 쓴다 (AWS 공식 정책 형식, #459)
+  dynamic "statement" {
+    for_each = var.allow_aws_log_delivery ? [1] : []
+    content {
+      sid       = "AWSLogDeliveryWrite"
+      effect    = "Allow"
+      actions   = ["s3:PutObject"]
+      resources = ["${aws_s3_bucket.this.arn}/AWSLogs/${data.aws_caller_identity.current.account_id}/*"]
+      principals {
+        type        = "Service"
+        identifiers = ["delivery.logs.amazonaws.com"]
+      }
+      condition {
+        test     = "StringEquals"
+        variable = "s3:x-amz-acl"
+        values   = ["bucket-owner-full-control"]
+      }
+      condition {
+        test     = "StringEquals"
+        variable = "aws:SourceAccount"
+        values   = [data.aws_caller_identity.current.account_id]
+      }
+      condition {
+        test     = "ArnLike"
+        variable = "aws:SourceArn"
+        values   = ["arn:${data.aws_partition.current.partition}:logs:${data.aws_region.current.region}:${data.aws_caller_identity.current.account_id}:*"]
+      }
+    }
+  }
+
+  dynamic "statement" {
+    for_each = var.allow_aws_log_delivery ? [1] : []
+    content {
+      sid       = "AWSLogDeliveryAclCheck"
+      effect    = "Allow"
+      actions   = ["s3:GetBucketAcl", "s3:ListBucket"]
+      resources = [aws_s3_bucket.this.arn]
+      principals {
+        type        = "Service"
+        identifiers = ["delivery.logs.amazonaws.com"]
+      }
+      condition {
+        test     = "StringEquals"
+        variable = "aws:SourceAccount"
+        values   = [data.aws_caller_identity.current.account_id]
+      }
+      condition {
+        test     = "ArnLike"
+        variable = "aws:SourceArn"
+        values   = ["arn:${data.aws_partition.current.partition}:logs:${data.aws_region.current.region}:${data.aws_caller_identity.current.account_id}:*"]
+      }
+    }
+  }
 
   statement {
     sid       = "DenyInsecureTransport"
