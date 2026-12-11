@@ -139,3 +139,56 @@ spec:
     group: gateway.networking.k8s.io
     kind: Gateway
     name: point
+---
+# Cloud Armor WAF 연결 (#230) — 정책 point-dr-armor 는 gcp-dr-standby 에 미리 있다 (cloud-armor.tf)
+#   백엔드 서비스마다 붙인다 (Gateway 단위 연결은 없다). 규칙에 걸린 요청은 LB 요청 로그에 남으므로 로깅을 켠다
+#   sampleRate 1000000 = 100% — DR 동안만 쓰는 LB 라 전부 남긴다
+apiVersion: networking.gke.io/v1
+kind: GCPBackendPolicy
+metadata:
+  name: user-service
+spec:
+  default:
+    securityPolicy: point-dr-armor
+    logging: { enabled: true, sampleRate: 1000000 }
+  targetRef: { group: "", kind: Service, name: user-service }
+---
+apiVersion: networking.gke.io/v1
+kind: GCPBackendPolicy
+metadata:
+  name: point-command
+spec:
+  default:
+    securityPolicy: point-dr-armor
+    logging: { enabled: true, sampleRate: 1000000 }
+  targetRef: { group: "", kind: Service, name: point-command }
+---
+apiVersion: networking.gke.io/v1
+kind: GCPBackendPolicy
+metadata:
+  name: point-query
+spec:
+  default:
+    securityPolicy: point-dr-armor
+    logging: { enabled: true, sampleRate: 1000000 }
+  targetRef: { group: "", kind: Service, name: point-query }
+---
+apiVersion: networking.gke.io/v1
+kind: GCPBackendPolicy
+metadata:
+  name: web
+spec:
+  default:
+    securityPolicy: point-dr-armor
+    logging: { enabled: true, sampleRate: 1000000 }
+  targetRef: { group: "", kind: Service, name: web }
+---
+apiVersion: networking.gke.io/v1
+kind: GCPBackendPolicy
+metadata:
+  name: maintenance
+spec:
+  default:
+    securityPolicy: point-dr-armor
+    logging: { enabled: true, sampleRate: 1000000 }
+  targetRef: { group: "", kind: Service, name: maintenance }
