@@ -69,3 +69,13 @@ output "rds_logs_delivery_stream_arn" {
   description = "RDS postgresql 로그 → S3 Firehose 전달 스트림 ARN (#463)"
   value       = module.rds_logs.delivery_stream_arn
 }
+
+output "log_athena_workgroup" {
+  description = "AWS 로그 조회 Athena 워크그룹 (#465)"
+  value       = module.log_athena.workgroup_name
+}
+
+output "log_athena_database" {
+  description = "AWS 로그 조회 Glue 데이터베이스 (#465)"
+  value       = module.log_athena.database_name
+}
