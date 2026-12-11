@@ -1,21 +1,101 @@
 # DR Runbook — Failover / Failback
 
-> 원칙: **승인 1회 이후 사람이 콘솔에서 하는 작업은 0개.** 모든 단계는 `.github/workflows/dr-failover.yml` 이 수행하고, 이 문서는 각 단계의 의미와 실패 시 수동 대응을 기록한다.
+> **이 문서는 인프라를 처음 맡은 사람도 장애 때 혼자 따라 할 수 있게 쓴 절차서다.**
+> 위에서 아래로 순서대로 읽고, 명령은 그대로 복사해 실행한다. `<...>` 는 실행할 때 채우는 값이다 (커밋·이슈·Slack 에 쓰지 않는다).
+> 각 단계는 **실행 → 정상이면 보이는 것 → 아니면 할 일** 순서다. "정상이면 보이는 것"과 다르면 다음 단계로 넘어가지 말고 그 칸의 "아니면" 을 따른다.
+> 시간은 모두 KST. 소요 시간은 2026-12-11 전체 훈련(FIS 리전 장애, #279) 실측값이다.
+> 설계 근거(왜 이 순서인가)는 문서 끝 **부록 A** 에 있다. 장애 중에는 읽지 않아도 된다.
 
-## 0. 전제 조건 (평시 점검 — 월 1회)
-- [ ] 복제 Lag p99 ≤ 5초, RDS slot `dr_subscription` 활성·`OldestReplicationSlotLag` 정상
-- [ ] Artifact Registry에 최신 db-migration·user-service·point-command·point-query 이미지 존재 (ECR과 태그 일치)
-- [ ] GCP Secret Manager 시크릿 최신화 (§6 — JWT 키·DB 비밀번호가 AWS 와 같은 값인지 해시 비교)
-- [ ] Cloud SQL 에 `scripts/dr/promote-prep.sql` 적용 — `point_migrator` 에 앱 계정 LOGIN 전환 권한(CREATEROLE·app role ADMIN) 부여 (상시 superuser 불필요, 설계 C, point-infra#279). 구독 해제 권한은 Cloud SQL 이 막아(42501, 2026-12-10 실측) **폴백**: 승격 때 구독 해제만 운영자가 cloudsqlsuperuser 로 수동 — `scripts/dr/teardown-subscription.sh` (GKE 임시 파드, 장애 중에도 AWS 경로 불필요). 구독을 다시 만든 뒤(Failback 7단계)마다 재적용
-- [ ] `gcp-dr-compute` plan 성공 (GCS state 접근 확인)
-- [ ] Route 53 Secondary 레코드 = GCP Static IP
-- [ ] 온콜·승인자 연락망 최신
-- [ ] 로그 이관 준비 (#448) — GitHub environment `dr-archive-export`(배포 브랜치 main, 승인자), Variable `GCP_DR_ARCHIVE_SA`, Secret `AWS_DR_ARCHIVE_ROLE_ARN` 등록. GCS `point-platform-dr-obs-archive` 에 Cloud SQL 로그 파일이 쌓이는지
+## 0. 처음 읽는 사람 · 준비 · 평시 점검
+
+### 0-1. 한 장 요약
+
+```
+평시   사용자 → alliwant.store → AWS (ALB → EKS → RDS)
+                                  │ 논리 복제 (VPN, 1초 안팎 지연)
+                                  ▼
+                        GCP standby: Cloud SQL (구독자), Static IP, 대시보드·알림   ← 항상 켜져 있음
+장애   사용자 → alliwant.store → GCP (Global LB + Cloud Armor → GKE → Cloud SQL)   ← 장애 때만 만든다
+```
+
+- 평시 GCP 에는 **DB(Cloud SQL)와 IP 등 "불씨"만** 켜 둔다 (Pilot Light). 서버(GKE)는 장애가 나면 그때 만든다 → 약 7분 걸린다.
+- DR 로 복구하는 기능: **로그인 · 잔액 조회 · 내역 조회 · 포인트 사용.** 출석·퀴즈 이벤트는 DR 중 "점검 중"(503)이다 (ADR-0004).
+- 목표: 승인 후 **30분 안에** GCP 에서 서비스 정상 (RTO ≤ 30분), 잃는 데이터 **5초 이내** (RPO ≤ 5초). 실측 RTO 약 19분, RPO 약 0.8초 (부하 없음).
+
+### 0-2. 용어
+
+| 용어 | 뜻 |
+|---|---|
+| Failover | AWS → GCP 로 서비스를 옮기는 것 (§2) |
+| Failback | 장애가 끝난 뒤 GCP → AWS 로 되돌리는 것 (§5) |
+| RTO / RPO | 복구에 걸린 시간 / 잃어버린 데이터의 시간 폭 |
+| standby / compute | GCP 의 상시 부분(`envs/gcp-dr-standby`) / 장애 때 만드는 부분(`envs/gcp-dr-compute` — GKE·ArgoCD) |
+| 구독(subscription) · 슬롯(slot) | Cloud SQL 이 RDS 의 변경을 받아 오는 연결(`dr_subscription`). RDS 쪽 받는 자리가 슬롯. 슬롯이 남아 있는데 아무도 안 가져가면 RDS 디스크에 WAL 이 쌓인다 |
+| 승격(promote) | Cloud SQL 을 "복제 받는 쪽"에서 "직접 쓰는 주 DB" 로 바꾸는 것 |
+| 깃발(DNS flag) | GCS 에 있는 파일 하나(`aws` / `gcp`). 이 값으로 Route 53 이 AWS 와 GCP 중 어디로 보낼지 정한다 (§4) |
+| IC | 장애 대응 총괄 (§1-1) |
+| 등급 ①~⑥ | AGENTS.md §4.1 의 운영 작업 등급. ③ 은 이슈에 **사전 계획** 댓글을 먼저 남긴다 |
+
+### 0-3. 준비물 — 평시에 미리 해 둔다 (장애 때 하면 늦다)
+
+| 준비 | 확인 방법 | 없으면 |
+|---|---|---|
+| GitHub `JWDJM` 조직 멤버 + **`dr-production` 환경 Reviewer** (승인자) | 레포 Settings → Environments → dr-production | 관리자에게 요청 |
+| GCP 프로젝트 접근 (GKE·Cloud SQL·Monitoring 보기, GKE 접속) | `gcloud projects list` 에 DR 프로젝트가 보인다 | 프로젝트 관리자에게 IAM 요청 |
+| Cloud SQL 관리자 계정(`postgres`) 비밀번호 | 팀 비밀번호 보관 위치 (**확인 필요** — 레포에 두지 않는다) | 구독 해제(§2-3)를 못 한다 → 승격이 20분 뒤 실패 |
+| 도구 설치 | 아래 명령이 모두 버전을 출력한다 | 설치 |
+| 이 문서의 PDF 사본 (GitHub 가 안 열릴 때 대비) | 각자 PC 에 보관 | — |
+
+```bash
+# 도구 — Windows 는 Git Bash 에서 실행 (scripts/dr/*.sh 는 bash 스크립트)
+gcloud --version                  # Google Cloud CLI
+gke-gcloud-auth-plugin --version  # 없으면: gcloud components install gke-gcloud-auth-plugin
+kubectl version --client
+gh --version                      # GitHub CLI (gh auth login)
+git clone https://github.com/JWDJM/point-infra.git   # 이미 있으면 git pull
+
+# 로그인 (한 번만)
+gcloud auth login
+gcloud config set project <GCP 프로젝트 ID>    # 값: GitHub 레포 Variables 의 GCP_PROJECT_ID
+```
+
+**접속 확인 (월 1회 §0-5 점검 때 같이):**
+
+```bash
+gcloud sql instances list --format="table(name,state)"      # point-dr-pg  RUNNABLE
+gcloud compute addresses list --global --format="table(name,status)"   # dr-ingress-ip
+gcloud container clusters list                               # 평시에는 비어 있는 것이 정상
+```
+
+### 0-4. 어디를 보는가 (북마크해 둔다)
+
+| 무엇 | 어디 | 언제 |
+|---|---|---|
+| 장애 알림 | Slack `#point-alert` + DR 알림 메일 | 항상. **AWS 장애 때는 AWS 쪽 알림이 안 올 수 있다 → GCP 쪽 알림(제목에 `[P1]`·`[P2]`, §1-2)을 기준으로 본다** |
+| 평시 상황판 | GCP 콘솔 → Monitoring → Dashboards → **"Point DR - 평시 상황판 (standby)"** | 판정(§1) — 복제·VPN·Cloud SQL |
+| 운영 상황판 | 같은 곳 → **"Point DR - 운영 상황판 (전환 후)"** | Failover 후(§3). 평시에는 비어 있는 칸이 있는 것이 정상 |
+| Failover 실행·진행 | GitHub → point-infra → Actions → **dr-failover** | §2 |
+| Failback 실행 | Actions → **dr-failback** | §5 |
+| 기록 | 그 장애·훈련의 GitHub 이슈 (없으면 먼저 만든다) | 계속 |
+
+### 0-5. 평시 점검 (월 1회, Ops)
+
+| # | 확인 | 방법 | 정상 |
+|---|---|---|---|
+| 1 | 복제가 돌고 있다 | 평시 상황판 "복제 신호(commit/s)", "복제 구독 세션" | 초록. 복제 구독 세션 ≥ 1 |
+| 2 | RDS 슬롯이 쌓이지 않는다 | AWS CloudWatch → RDS `point-prod-pg` → `OldestReplicationSlotLag` | 수 MB 이하. **GB 단위로 늘고 있으면** 구독이 끊긴 것 → §5 1단계의 슬롯 정리·재구독 필요 |
+| 3 | VPN 터널 4개 | 평시 상황판 "VPN UP" | 4 |
+| 4 | 이미지가 GCP 에도 있다 | Artifact Registry `point-apps` 에 user-service·point-command·point-query·db-migration·web 최신 태그 (ECR 과 같은 태그) | 같다 |
+| 5 | DR 시크릿이 AWS 와 같다 | §6 의 해시 비교 | 모두 "같음" |
+| 6 | 구독 해제 준비 | Cloud SQL 에 `scripts/dr/promote-prep.sql` 적용됨 (재구독할 때마다 다시 적용) — `point_migrator` 에 앱 계정 LOGIN 전환 권한 | 적용 기록이 이슈에 있다 |
+| 7 | 스모크 테스트 계정 | `DR_SMOKE_EMAIL` 계정이 **AWS prod 에 가입돼 있다** (복제로 Cloud SQL 에도 생긴다) | 있다. DR 에서 새로 가입한 계정은 리셋 때 지워진다 |
+| 8 | DNS 대기 | Route 53 `alliwant.store` Secondary 레코드 = `dr-ingress-ip`, 깃발 값 `aws` | 맞다 |
+| 9 | 로그 이관 준비 (#448) | GitHub environment `dr-archive-export`, Variable `GCP_DR_ARCHIVE_SA`, Secret `AWS_DR_ARCHIVE_ROLE_ARN` | 있다 |
+| 10 | 연락망 | §1-1 역할의 정·부 담당자 | 최신 |
 
 ## 1. 장애 선언 기준
 
 > 원칙: DR 가동은 **사람의 감이 아니라 아래 신호와 조건**으로 정한다. 조건이 충족되면 선언하고, 충족되지 않으면 선언하지 않는다.
-> ⚠️ 표에서 "구축 전"인 신호는 #303 에서 만든다. 그 전까지는 해당 칸을 콘솔에서 직접 확인한다.
 
 ### 1-1. 역할
 
@@ -23,25 +103,35 @@
 |---|---|
 | **IC** (Incident Commander, 장애 대응 총괄) | 신호 확인, 장애 위치 판별, DR 선언, 단계 진행 지휘, 중단 판단. **직접 조치하지 않는다** |
 | 승인자 | `dr-production` 환경 승인 (ADR-0011). IC 와 다른 사람 |
-| 기록자 | 시각·신호 값·결정을 장애 채널에 기록 (1-5 양식) |
+| 운영자 (Ops) | 워크플로 실행·관찰, 구독 해제(§2-3) 같은 수동 단계 |
+| 기록자 | 시각·신호 값·결정을 장애 채널과 이슈에 기록 (1-5 양식) |
+
+- 정 담당자가 **15분 안에** 응답하지 않으면 부 담당자가 맡는다.
 
 ### 1-2. 판정 신호
 
 AWS 장애 중에는 AWS 경로 알림이 늦거나 오지 않을 수 있다 → **GCP 경로 알림을 기준으로 판단한다.** AWS 장애 공지는 늦게 올라오는 경우가 많으므로, 공지가 없다고 판정을 미루지 않는다.
 
-| 신호 | 경로 | 실패 조건 | 뜻 | 상태 |
-|---|---|---|---|---|
-| 외부 접속 확인 (Uptime Check) | GCP | 2개 이상 지역에서 3분 연속 실패 | 바깥에서 서비스에 접속이 안 된다 | 구축 전 |
-| Route 53 상태 확인 (ALB 직접) | AWS | 3분 연속 Unhealthy | AWS 로드밸런서·앱이 응답하지 않는다 | 구축 전 |
-| ALB 오류율 · 정상 대상 수 | AWS | 5xx 50% 초과 또는 정상 대상 0, 3분 | 앱이 오류를 내거나 모두 내려갔다 | 구축 전 |
-| 헬스체크 DB 항목 | 위 두 확인의 응답 내용 | DB 항목만 DOWN | 앱은 살아 있고 DB 연결이 안 된다 | - |
-| 복제 신호 (Cloud SQL 쓰기량) | GCP | 2분 이상 쓰기 0 | AWS → GCP 복제가 멈췄다 | 구축 전 |
-| VPN 터널 | GCP | 4개 모두 Down | 두 클라우드 사이 네트워크가 끊겼다 | 구축 전 |
-| AWS Health 이벤트 (서울: EC2·EKS·ELB·RDS·ElastiCache) | AWS | 이벤트 발생 | AWS 가 장애를 공식 인정했다 | 구축 전 |
+| 신호 | 경로 | 실패 조건 | 알림 (Slack·메일 제목) | 뜻 | 상태 |
+|---|---|---|---|---|---|
+| 외부 접속 확인 (Uptime Check `point-site-health`, `/api/health`, 서울·오레곤·유럽) | GCP | 2개 이상 지역 3분 연속 실패 | `[P1] 서비스 외부 접속 실패 — 2개 이상 지역 3분` | 바깥에서 서비스에 접속이 안 된다 | 구축 (#303) |
+| ALB 직접 확인 | AWS | 3분 연속 응답 없음 | 없음 — 아래 명령으로 직접 확인 | AWS 로드밸런서·앱이 응답하지 않는다 | 구축 전 (지금 Route 53 헬스체크는 DR 깃발용, §4) |
+| ALB 오류율 | AWS | 5xx 급증 | AWS CloudWatch 알람 (#404) | 앱이 오류를 내거나 모두 내려갔다 | 구축 — AWS 경로라 리전 장애 때는 안 올 수 있다 |
+| 헬스체크 DB 항목 | 위 응답 내용 | DB 항목만 DOWN | — | 앱은 살아 있고 DB 연결이 안 된다 | - |
+| 복제 신호 (Cloud SQL `point` DB 쓰기량) | GCP | 2분 이상 commit/s < 0.2 | `[P1] DR 복제 멈춤 — Cloud SQL point DB commit 2분 정지` | AWS → GCP 복제가 멈췄다 | 구축 (#303) |
+| VPN 터널 | GCP | 4개 모두 Down 3분 | `[P2] DR VPN 터널 전부 끊김 — 3분` | 두 클라우드 사이 네트워크가 끊겼다 | 구축 (#303) |
+| AWS Health 이벤트 (서울: EC2·EKS·ELB·RDS·ElastiCache) | AWS | 이벤트 발생 | — AWS Health Dashboard 직접 확인 | AWS 가 장애를 공식 인정했다 | 구축 전 |
+
+```bash
+# ALB 직접 확인 — 응답 코드와 시간. 000 또는 timeout 이면 실패
+curl -s -o /dev/null -w "%{http_code} %{time_total}s\n" --max-time 10 https://alliwant.store/api/health
+```
+
+> 평시 상황판의 "복제 신호"·"복제 구독 세션" 카드는 **승격한 뒤에는 빨간색이 정상**이다 (더 이상 복제를 받지 않음).
 
 ### 1-3. 장애 위치 판별 (✕ 실패, ○ 정상, - 무관)
 
-| 판정 | 외부 접속 | Route 53 | ALB 오류 | DB 항목 | 복제 신호 | VPN | 할 일 |
+| 판정 | 외부 접속 | ALB 직접 | ALB 오류 | DB 항목 | 복제 신호 | VPN | 할 일 |
 |---|---|---|---|---|---|---|---|
 | **AWS 리전 장애** | ✕ | ✕ | ✕ 또는 지표 없음 | - | ✕ | ✕ | **1-4 조건 판정** |
 | 앱 장애 | ✕ | ✕ | ✕ | - | ○ | ○ | 최근 배포 확인 → ArgoCD 롤백 |
@@ -52,7 +142,7 @@ AWS 장애 중에는 AWS 경로 알림이 늦거나 오지 않을 수 있다 →
 
 ### 1-4. 가동 조건 — 아래 **모두** 충족 시 선언
 
-1. 외부 접속 확인(2개 이상 지역)과 Route 53 상태 확인이 **둘 다** 실패한다.
+1. 외부 접속 확인(2개 이상 지역)과 ALB 직접 확인이 **둘 다** 실패한다.
 2. 1-3 판정이 **AWS 리전 장애**다.
 3. 첫 실패 시각(**T0**)부터 **15분** 동안 1번 상태가 계속된다. 중간에 회복되면 T0 를 다시 잡는다.
 4. 아래 제외 상황에 해당하지 않는다.
@@ -60,7 +150,7 @@ AWS 장애 중에는 AWS 경로 알림이 늦거나 오지 않을 수 있다 →
 | 제외 상황 | 대신 할 일 |
 |---|---|
 | **직전 변경**: T0 전 30분 안에 배포·인프라 변경이 있었다 (ArgoCD 동기화 이력, Terraform apply 이력) | 먼저 롤백. 롤백 후 10분 안에 회복되지 않으면 제외를 풀고 3번을 다시 판정 |
-| **외부 접속만 실패**: Route 53 상태 확인은 정상 | 1-3 의 도메인(DNS) 문제 또는 감시 쪽 문제로 처리 |
+| **외부 접속만 실패**: ALB 직접 확인은 정상 | 1-3 의 도메인(DNS) 문제 또는 감시 쪽 문제로 처리 |
 | **데이터 오류**: 잘못된 삭제·수정 | RDS 시점 복구(PITR). DR 로 해결되지 않는다 (오류도 그대로 복제됨) |
 
 - **단축:** AWS Health 이벤트가 있으면 3번의 15분을 **5분**으로 줄인다.
@@ -71,7 +161,7 @@ AWS 장애 중에는 AWS 경로 알림이 늦거나 오지 않을 수 있다 →
 ```
 [DR 선언] 시각 HH:MM KST  IC ___  승인자 ___
 T0 HH:MM KST (경과 __분)
-외부 접속 실패 지역 __/__, Route 53 Unhealthy (HH:MM~)
+외부 접속 실패 지역 __/3, ALB 직접 확인 실패 (HH:MM~)
 판정: AWS 리전 장애 — 복제 신호 __, VPN __, ALB 오류 __
 직전 30분 변경: 없음 (ArgoCD/Terraform 이력 확인)
 AWS 장애 공지: 있음 / 없음
@@ -81,31 +171,138 @@ AWS 장애 공지: 있음 / 없음
 
 ## 2. Failover 절차
 
-| # | 단계 | 실행 | 검증 | 실패 시 |
+> 전체 흐름: **실행(1분) → 승인 → GKE 생성(약 7분) → RPO 기록(약 1분) → 구독 해제 (사람, 1분) → 승격(10초) → 앱 Ready → DNS 전환(약 2분) → 외부 접속 확인(약 2분) → 스모크**
+> 2026-12-11 실측: 선언·실행까지 4분 30초, 실행부터 외부 접속 정상까지 약 15분.
+
+### 2-1. 워크플로 실행 (운영자) · 승인 (승인자)
+
+1. GitHub → point-infra → **Actions → dr-failover → Run workflow** (브랜치 `main`)
+    - `reason`: 1-5 기록의 첫 줄
+    - `drill`: **실전이면 체크 해제(false)**. 체크(true) 하면 훈련 모드 — 실 DB 대신 복제본(클론)을 쓰고 DNS 를 바꾸지 않는다
+2. 승인자: 실행 화면의 **Review deployments → dr-production → Approve**
+3. 기록자: 승인 시각 기록 (RTO 기준점)
+
+명령으로 하려면: `gh workflow run dr-failover.yml -R JWDJM/point-infra --ref main -f reason="<1-5 첫 줄>" -f drill=false`
+
+### 2-2. 단계별 확인 — 워크플로 화면에서 각 단계가 초록이 되는지 본다
+
+| # | 워크플로 단계 | 실측 소요 | 정상이면 보이는 것 | 아니면 할 일 |
 |---|---|---|---|---|
-| 1 | 워크플로 실행 | `dr-failover.yml` (workflow_dispatch, reason 입력) | 승인 요청 도착 | - |
-| 2 | 승인 | `dr-production` 환경 Reviewer | 승인 기록 | - |
-| 3 | Cloud SQL 준비 | runner: `promote-cloudsql.sh prepare` (gcloud API — 드릴이면 클론 생성) | 인스턴스 RUNNABLE | `gcloud sql` 수동 실행 |
-| 4 | 컴퓨팅 생성 | `terraform apply envs/gcp-dr-compute` | GKE RUNNING | 재시도 1회 → 존(zone) 변경 변수 |
-| 5 | GitOps 부트스트랩 | Terraform helm_release (ArgoCD + root-gcp-dr + apps-gcp-dr — AR 주소 주입, #122) — `envs/gcp-dr-compute` 의 `module "argocd"` 가 `module "gke"` 다음에 실행된다 (#247) | ArgoCD Apps Healthy | Terraform 재실행. apps-gcp-dr 는 Git 에 없어서(프로젝트 ID 주입) `kubectl apply -k` 로 대신할 수 없다 |
-| 6 | 복제 종료 확인 · RPO 근거 기록 | 클러스터 내부 Pod: `record-rpo.sh` → `last_replicated_at`(heartbeat `ts`), `last_ledger_at`(`max(point_ledger.created_at)`) | 값 기록 | 기록만 하고 진행 |
-| 7 | Cloud SQL 승격 | 클러스터 내부 Job: `promote-cloudsql.sh promote` → 구독 해제 시도(migrator 는 42501 로 실패 = 예상) → **구독 해제 게이트**: `dr_subscription` 이 남아 있으면 최대 20분(`DR_SUB_WAIT`) 대기 — 그 사이 운영자가 `scripts/dr/teardown-subscription.sh` 실행(GKE 임시 파드, cloudsqlsuperuser, AGENTS §4.1 ③) → 앱 계정 LOGIN(`user_service`·`point_command`·`point_query`), `fix-sequences.sql`, `reconcile-wallet.sql` | 게이트 통과(구독 0), 앱 계정 접속 성공, drift 건수 기록 | 같은 SQL 을 `kubectl run` 으로 수동 실행 |
-| 8 | 앱 기동 | ArgoCD 자동 동기화 — wave -1: ExternalSecret(Secret Manager → Secret, Ready 여야 다음 wave. ESO 가 늦게 뜨면 여기서 실패 → retry, #166), wave 0: maintenance·Gateway + `db-migration` Job (승격 후 성공), wave 1: user-service·point-command·point-query, wave 2: HTTPRoute(경로 전환) | Job Complete, readiness OK | `kubectl -n point logs job/db-migration`, 이미지 태그/시크릿 확인 |
-| 9 | 트래픽 전환 | `scripts/dr/switch-dns.sh to-gcp` | `dig` 결과 GCP IP | §4 DNS 전환 시나리오 |
-| 10 | 스모크 테스트 | `smoke-test.sh` (`DR_BASE_URL` = GitHub Variables) — 로그인 → 잔액 조회 → 내역 조회 | 200 OK | 롤백 판단 |
-| 11 | 공지 | 이벤트 점검 공지, 상태 페이지. **"이벤트 보상은 서비스 정상화 후 지급"** (미반영 당첨은 Failback 6단계에서 반영, ADR-0018) | - | - |
+| 3 | `[3] Cloud SQL 준비` | 수 초 | 로그 `state=RUNNABLE` | Cloud SQL 이 RUNNABLE 이 아니다 → GCP 콘솔 Cloud SQL `point-dr-pg` 상태 확인. 유지보수 중이면 끝날 때까지 기다렸다가 Re-run |
+| 4-5 | `[4-5] GKE + ArgoCD 생성` | 약 7분 | `Apply complete!` | 같은 워크플로를 **Re-run failed jobs** 1회 (Terraform 은 이미 만든 것은 건너뛴다). 또 실패하면 오류 문구를 IC 에 보고하고 장애 이슈에 붙인다 |
+| 6 | `[6] 마지막 복제 시각 기록` | 약 1분 | `last_replicated_at` 값 출력 | 값을 못 얻어도 기록만 하고 진행해도 된다 (RPO 는 사후 계산 가능) |
+| 7 | `[7] Cloud SQL 승격` | 대기 + 10초 | 요약(Summary)에 **"⏸ 구독 해제 대기"** 가 뜬다 → **§2-3 을 바로 한다** → 로그 `[gate]` 통과, 앱 계정 LOGIN, drift 건수 | 20분(`DR_SUB_WAIT`) 안에 구독이 없어지지 않으면 승격이 중단된다 → §2-3 을 끝낸 뒤 Re-run failed jobs |
+| 8 | `[8] ... Ready 대기` | 수 초~3분 | 3개 서비스 rollout 완료 | `kubectl -n point get pods` 로 상태 확인 (§3-2). `ImagePullBackOff` = 이미지 없음(§0-5 4번), `CreateContainerConfigError` = 시크릿 없음(§6) |
+| 9 | `[9] DNS 전환` | 약 2분 | 로그에 GCP IP 로 바뀐 결과 | §4. 수동: `./scripts/dr/switch-dns.sh to-gcp` |
+| 10 | `[10] 스모크 테스트` | — | 로그인·잔액·내역 200, 이벤트 503 | **지금은 실패하는 것이 알려진 문제다** — DNS 전환 직후 1~2분은 GCP LB 인증서·라우팅이 퍼지는 중이라 TLS 오류·404 가 난다. §2-4 로 직접 확인한다 |
 
-> **왜 이 순서인가:** Cloud SQL 은 Private IP(`10.30.0.0/20`) 전용이라 GitHub-hosted runner 에서는 `psql` 로 접속할 수 없다. runner 는 GCP API(gcloud, Terraform)만 쓰고, SQL 이 필요한 6·7단계는 GKE 생성 직후 클러스터 내부(같은 VPC)의 일회성 Pod/Job 으로 실행한다. Gateway·maintenance 는 5단계 직후 바로 뜨고(LB 생성 시작), `db-migration` Job 은 7단계(앱 계정 LOGIN) 전까지 접속 실패로 재시도한다(Job backoff + ArgoCD sync retry). 승격 후 Job 이 성공하면 user-service·point-command·point-query(wave 1)가 배포된다 (ADR-0024).
->
-> **RPO 기록 주의:** 장애 후 `now() - ts` 는 "장애 발생 후 경과 시간" 이지 RPO 가 아니다. 복제 지연(`replication_lag`)은 평시·드릴 지표로만 쓰고, 실제 RPO = (Main 중단 시각, AWS 기록으로 사후 확정) − `last_replicated_at`.
->
-> **구독 해제를 승격 전에 끝내야 하는 이유:** 구독이 남은 채 승격하면 AWS 가 복구되는 순간 구독이 다시 붙어, 승격된 Cloud SQL 에 AWS 변경이 섞인다. 실제 장애에는 EKS·VPN 이 죽어 평시 경로(EKS 임시 파드)를 못 쓰므로 해제는 DR 쪽 GKE 에서 한다 (ADR-0010). 그래서 승격 Job 이 구독이 없어질 때까지 기다린다.
->
-> **구독 해제 순서:** AWS 가 응답하지 않을 때 바로 `DROP SUBSCRIPTION` 하면 RDS 의 slot 을 지우려다 멈춘다. 드릴(클론)에서는 반대로 RDS 가 살아 있어 **원본 구독이 쓰는 slot 을 지워 평시 복제가 끊긴다.** 그래서 항상 `slot_name = NONE` 으로 연결을 먼저 끊는다 (ADR-0020).
->
-> **지갑 잔액 보정:** 논리 복제는 트랜잭션 단위로 적용하므로 원장과 지갑이 어긋나지 않는 것이 정상이다. `reconcile-wallet.sql` 은 안전장치로 유지하고, drift 가 나오면 불일치 내역을 Failback 대사 자료로 남긴다 (드릴에서 drift 0 이 반복 확인되면 재검토).
+### 2-3. 구독 해제 (운영자, 등급 ③) — 7단계에서 요약에 "구독 해제 대기" 가 뜨면 바로
 
-**완료 시 기록:** 승인 시각, 각 단계 소요 시간, 최종 RTO, 실제 RPO → `dr-drill-plan.md` 결과 표
+Cloud SQL 은 일반 계정으로 복제 구독을 지울 수 없어서(ADR-0029) 사람이 관리자 계정으로 지운다. 지우지 않으면 승격이 시작되지 않는다.
+
+```bash
+cd point-infra && git pull
+gcloud auth login                     # 이미 했으면 생략
+./scripts/dr/teardown-subscription.sh
+```
+
+1. 스크립트가 GKE 접속 정보를 받고 임시 파드(`dr-sub-teardown`)를 띄운다.
+2. **`Password:` 가 화면에 안 보여도** Cloud SQL `postgres` 비밀번호를 입력하고 Enter. (명령줄에 비밀번호를 쓰지 않는다)
+3. 정상이면 마지막에 `remaining_subscriptions = 0` 이 나오고 파드는 자동으로 지워진다. 실측 33초.
+4. 워크플로 7단계 로그가 `[gate]` 대기를 끝내고 승격으로 넘어가는지 본다 (최대 1분).
+5. 기록자: 시각·결과를 장애 이슈에 댓글로 (AGENTS §4.1 ③ 사후 기록).
+
+| 증상 | 할 일 |
+|---|---|
+| `클러스터 point-dr-gke 를 찾을 수 없다` | 4-5 단계가 아직 안 끝났다. 끝난 뒤 다시 실행 |
+| `password authentication failed` | 비밀번호 오타. 다시 실행 |
+| `subscription "dr_subscription" does not exist` | 이미 지워졌다. 워크플로가 넘어가는지만 확인 |
+| 파드가 안 지워지고 남았다 | `kubectl -n point delete pod dr-sub-teardown` |
+
+### 2-4. 외부 접속 확인 · 스모크 (운영자)
+
+DNS 전환 뒤 **약 2분** 기다렸다가:
+
+```bash
+curl -s -o /dev/null -w "%{http_code}\n" https://alliwant.store/              # 200
+curl -s -o /dev/null -w "%{http_code}\n" https://alliwant.store/api/health    # 200
+curl -s -o /dev/null -w "%{http_code}\n" https://alliwant.store/api/events/attendance   # 503 (이벤트는 DR 중 점검, 정상)
+```
+
+- 200 이 나오면 브라우저로 **로그인 → 잔액 → 내역** 을 직접 확인한다.
+- 스모크 스크립트를 다시 돌리려면 워크플로의 `[10]` 만 Re-run 하거나, 로컬에서 `DR_BASE_URL=https://alliwant.store SMOKE_EMAIL=<계정> SMOKE_PASSWORD=<비밀번호> ./scripts/dr/smoke-test.sh` (비밀번호는 셸 기록에 남지 않게 `read -s SMOKE_PASSWORD` 로 넣는다).
+- 로그인이 **401** 이면 스모크 계정이 Cloud SQL 에 없는 것이다 (§0-5 7번). 서비스 장애가 아니다.
+- 5분이 지나도 `/` 가 200 이 아니면 §3-2 로 파드·Gateway 상태를 본다.
+
+### 2-5. 공지 · 완료 기록
+
+- 공지: 이벤트 점검 공지, 상태 페이지. **"이벤트 보상은 서비스 정상화 후 지급"** (미반영 당첨은 Failback 6단계에서 반영, ADR-0018)
+- 완료 기록 (기록자, 장애 이슈): 승인 시각, 각 단계 소요 시간, 외부 접속 정상 시각, 최종 RTO, `last_replicated_at`(RPO 근거) → 훈련이면 `dr-drill-plan.md` 결과 표에도
+- **RPO 계산:** 장애 후 `now() - ts` 는 "장애 발생 후 경과 시간" 이지 RPO 가 아니다. 실제 RPO = (AWS 중단 시각 T0, AWS 기록으로 사후 확정) − `last_replicated_at`.
+
+## 3. 전환 중 운영 (DR 상태로 서비스하는 동안)
+
+### 3-1. 상황판 — GCP 콘솔 → Monitoring → Dashboards → "Point DR - 운영 상황판 (전환 후)"
+
+위에서 아래, 왼쪽에서 오른쪽(Z 순서)으로 본다.
+
+| 순서 | 칸 | 정상 | 이상이면 |
+|---|---|---|---|
+| ① | 외부 접속 성공 %, 열린 알림 | 100%, 열린 알림 없음 | §2-4 확인, 알림 내용 확인 |
+| ② | 5xx %, p95 응답 시간, 응답 코드별 요청 수 | 5xx 0% 근처, p95 수십 ms | 3번에서 원인 서비스 찾기 |
+| ③ | 파드 CPU·메모리·재시작, 노드 CPU | 재시작 0, 노드 CPU 여유 | 재시작 → `kubectl -n point describe pod <이름>` 의 Last State |
+| ④ | Cloud SQL CPU·디스크 %, DB 세션 종류, commit/s | CPU·디스크 80% 미만 | 디스크 80% 초과 알림(`[P2]`)이 오면 디스크 늘리기 검토 |
+
+### 3-2. 클러스터 접속 · 상태 보기 (읽기만, 등급 ①)
+
+```bash
+gcloud container clusters get-credentials point-dr-gke --location=<존, 예: asia-northeast3-a> --dns-endpoint
+kubectl -n point get pods                      # 전부 Running (db-migration 은 Completed)
+kubectl -n point get gateway,httproute         # gateway PROGRAMMED True
+kubectl -n point get gcpbackendpolicy          # 5개 모두 Attached (Cloud Armor 연결)
+kubectl -n point logs deploy/point-query --tail=50
+```
+
+> 조회만 한다. `kubectl apply/delete/edit/scale` 은 하지 않는다 (AGENTS §4.1 ④ — 바꿀 것은 Git → ArgoCD).
+
+### 3-3. ArgoCD 화면 (선택)
+
+DR 의 ArgoCD 는 인터넷에 노출하지 않는다 (AWS 처럼 IP 로 막을 장치가 없다). 자기 PC 에서 port-forward 로 연다.
+
+```bash
+kubectl -n argocd get secret argocd-initial-admin-secret -o jsonpath='{.data.password}' | base64 -d; echo   # 비밀번호 (화면에만)
+kubectl -n argocd port-forward svc/argocd-server 18443:443
+```
+
+- 브라우저 **https://localhost:18443** (http 가 아니다). 인증서 경고는 "고급 → 계속". 아이디 `admin`.
+- 클러스터를 새로 만들 때마다 비밀번호가 바뀐다.
+- Cloud Shell 의 웹 미리보기로는 열리지 않는다 (ArgoCD 가 HTTP 를 HTTPS 로 돌려보낸다).
+
+### 3-4. 로그 · 보안 차단 확인 — GCP 콘솔 → Logging → 로그 탐색기
+
+| 보고 싶은 것 | 쿼리 |
+|---|---|
+| 앱 오류 | `resource.type="k8s_container" AND resource.labels.namespace_name="point" AND severity>=ERROR` |
+| LB 요청 중 실패 | `resource.type="http_load_balancer" AND httpRequest.status>=500` |
+| 응답 전에 끊긴 요청 | `resource.type="http_load_balancer" AND jsonPayload.statusDetails="client_disconnected_before_any_response"` |
+| Cloud Armor 가 막은 요청 | `resource.type="http_load_balancer" AND jsonPayload.enforcedSecurityPolicy.outcome="DENY"` |
+| Cloud Armor 가 막을 뻔한 요청 (preview) | `resource.type="http_load_balancer" AND jsonPayload.previewSecurityPolicy.outcome="DENY"` |
+| DB 연결 한도 초과 | `resource.type="cloudsql_database" AND textPayload:"remaining connection slots"` |
+
+- Cloud Armor 정책은 `point-dr-armor` (`envs/gcp-dr-standby/cloud-armor.tf`, #230). 정상 사용자가 막히면 로그의 규칙(priority)을 확인하고 IC 에 보고한다 — 규칙 변경은 PR → CI.
+
+### 3-5. 용량 한계 — 알고 있어야 하는 것
+
+- 2026-12-11 DR 부하 테스트(#452): 조회 약 **600 RPS 까지 p95 10ms 대**. 그 이상에서 point-query 가 늘어나며 Cloud SQL 연결 한도(`max_connections` 100)에 닿아 응답이 끊겼다.
+- 조치 (#489): DR 앱 DB 연결 수를 파드당 5개로 줄이고 point-query 최대 파드를 14개로 늘렸다. 재측정 결과와 노드 수는 #489 를 본다.
+- DB 연결 한도 초과 로그(§3-4)가 보이면 IC 에 보고한다.
+
+### 3-6. DR 중 하지 않는 것
+
+- event-service 를 DR 에 올리지 않는다 (ADR-0004).
+- AWS 가 살아나도 **Failback 절차(§5) 없이 DNS 를 AWS 로 되돌리지 않는다** — DR 기간에 GCP 에 쓴 데이터가 AWS 에 없다.
+- AWS 의 보상 Stream consumer(point-command) 를 켜지 않는다 (§5 1단계).
+- 콘솔에서 리소스를 직접 고치지 않는다 (AGENTS §4.1 ④).
 
 ## 4. DNS 전환 시나리오 (ADR-0016, Proposed)
 
@@ -223,3 +420,11 @@ check point-query   DB_USERNAME DB_PASSWORD JWT_PUBLIC_KEY
 
 - 이전 버전은 확인 후 `gcloud secrets versions disable` 로 끈다 (ESO 는 `latest` 를 읽는다)
 - 클러스터에서 읽는 쪽: ClusterSecretStore `gcp-sm`(auth·projectID 없음 — ESO 컨트롤러 KSA 의 Workload Identity) + `overlays/gcp-dr/external-secrets.yaml` (#142). Failover 8단계에서 Secret 이 안 생기면 `kubectl -n point get externalsecret` 의 상태(권한·칸 이름)부터 본다
+
+## 부록 A. 설계 근거 — Failover 순서는 왜 이렇게 되어 있나
+
+- **왜 이 순서인가:** Cloud SQL 은 Private IP(`10.30.0.0/20`) 전용이라 GitHub-hosted runner 에서는 `psql` 로 접속할 수 없다. runner 는 GCP API(gcloud, Terraform)만 쓰고, SQL 이 필요한 6·7단계는 GKE 생성 직후 클러스터 내부(같은 VPC)의 일회성 Pod/Job 으로 실행한다. Gateway·maintenance 는 5단계 직후 바로 뜨고(LB 생성 시작), `db-migration` Job 은 7단계(앱 계정 LOGIN) 전까지 접속 실패로 재시도한다(Job backoff + ArgoCD sync retry). 승격 후 Job 이 성공하면 user-service·point-command·point-query(wave 1)가 배포된다 (ADR-0024).
+- **RPO 기록 주의:** 장애 후 `now() - ts` 는 "장애 발생 후 경과 시간" 이지 RPO 가 아니다. 복제 지연(`replication_lag`)은 평시·드릴 지표로만 쓰고, 실제 RPO = (Main 중단 시각, AWS 기록으로 사후 확정) − `last_replicated_at`.
+- **구독 해제를 승격 전에 끝내야 하는 이유:** 구독이 남은 채 승격하면 AWS 가 복구되는 순간 구독이 다시 붙어, 승격된 Cloud SQL 에 AWS 변경이 섞인다. 실제 장애에는 EKS·VPN 이 죽어 평시 경로(EKS 임시 파드)를 못 쓰므로 해제는 DR 쪽 GKE 에서 한다 (ADR-0010). 그래서 승격 Job 이 구독이 없어질 때까지 기다린다.
+- **구독 해제 순서:** AWS 가 응답하지 않을 때 바로 `DROP SUBSCRIPTION` 하면 RDS 의 slot 을 지우려다 멈춘다. 드릴(클론)에서는 반대로 RDS 가 살아 있어 **원본 구독이 쓰는 slot 을 지워 평시 복제가 끊긴다.** 그래서 항상 `slot_name = NONE` 으로 연결을 먼저 끊는다 (ADR-0020).
+- **지갑 잔액 보정:** 논리 복제는 트랜잭션 단위로 적용하므로 원장과 지갑이 어긋나지 않는 것이 정상이다. `reconcile-wallet.sql` 은 안전장치로 유지하고, drift 가 나오면 불일치 내역을 Failback 대사 자료로 남긴다 (드릴에서 drift 0 이 반복 확인되면 재검토).
