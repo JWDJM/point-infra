@@ -35,6 +35,12 @@ variable "allow_aws_log_delivery" {
   default     = false
 }
 
+variable "cloudtrail_trail_name" {
+  description = "이 버킷에 쓸 CloudTrail trail 이름 — 지정하면 그 trail 만 AWSLogs/<계정 ID>/ 에 쓸 수 있게 버킷 정책에 허용한다 (#460). null 이면 허용하지 않는다"
+  type        = string
+  default     = null
+}
+
 variable "extra_policy_documents" {
   description = "버킷 정책에 합칠 추가 문서(JSON) — 서비스별 로그 전달 허용 (Flow Logs·CloudTrail·ELB 등, #459~#461 에서 추가)"
   type        = list(string)

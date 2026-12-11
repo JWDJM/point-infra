@@ -4,6 +4,11 @@ data "aws_caller_identity" "current" {}
 data "aws_region" "current" {}
 data "aws_partition" "current" {}
 
+locals {
+  # trail 은 홈 리전(이 리전)에 만든다 — 멀티 리전 trail 도 ARN 은 홈 리전 기준
+  cloudtrail_arn = var.cloudtrail_trail_name == null ? null : "arn:${data.aws_partition.current.partition}:cloudtrail:${data.aws_region.current.region}:${data.aws_caller_identity.current.account_id}:trail/${var.cloudtrail_trail_name}"
+}
+
 resource "aws_s3_bucket" "this" {
   #checkov:skip=CKV_AWS_18:접근 로그 불필요 — 이 버킷 자체가 로그 아카이브, 위변조는 Object Lock 으로 막는다 (#458)
   bucket = "${var.name}-log-archive-${data.aws_caller_identity.current.account_id}"
@@ -145,6 +150,50 @@ data "aws_iam_policy_document" "this" {
         test     = "ArnLike"
         variable = "aws:SourceArn"
         values   = ["arn:${data.aws_partition.current.partition}:logs:${data.aws_region.current.region}:${data.aws_caller_identity.current.account_id}:*"]
+      }
+    }
+  }
+
+  # CloudTrail — 지정한 trail 만 (aws:SourceArn), AWSLogs/<계정 ID>/ 아래에만 (AWS 공식 정책 형식, #460)
+  dynamic "statement" {
+    for_each = var.cloudtrail_trail_name == null ? [] : [1]
+    content {
+      sid       = "CloudTrailAclCheck"
+      effect    = "Allow"
+      actions   = ["s3:GetBucketAcl"]
+      resources = [aws_s3_bucket.this.arn]
+      principals {
+        type        = "Service"
+        identifiers = ["cloudtrail.amazonaws.com"]
+      }
+      condition {
+        test     = "StringEquals"
+        variable = "aws:SourceArn"
+        values   = [local.cloudtrail_arn]
+      }
+    }
+  }
+
+  dynamic "statement" {
+    for_each = var.cloudtrail_trail_name == null ? [] : [1]
+    content {
+      sid       = "CloudTrailWrite"
+      effect    = "Allow"
+      actions   = ["s3:PutObject"]
+      resources = ["${aws_s3_bucket.this.arn}/AWSLogs/${data.aws_caller_identity.current.account_id}/*"]
+      principals {
+        type        = "Service"
+        identifiers = ["cloudtrail.amazonaws.com"]
+      }
+      condition {
+        test     = "StringEquals"
+        variable = "s3:x-amz-acl"
+        values   = ["bucket-owner-full-control"]
+      }
+      condition {
+        test     = "StringEquals"
+        variable = "aws:SourceArn"
+        values   = [local.cloudtrail_arn]
       }
     }
   }
