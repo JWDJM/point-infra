@@ -10,6 +10,7 @@
 - [ ] `gcp-dr-compute` plan 성공 (GCS state 접근 확인)
 - [ ] Route 53 Secondary 레코드 = GCP Static IP
 - [ ] 온콜·승인자 연락망 최신
+- [ ] 로그 이관 준비 (#448) — GitHub environment `dr-archive-export`(배포 브랜치 main, 승인자), Variable `GCP_DR_ARCHIVE_SA`, Secret `AWS_DR_ARCHIVE_ROLE_ARN` 등록. GCS `point-platform-dr-obs-archive` 에 Cloud SQL 로그 파일이 쌓이는지
 
 ## 1. 장애 선언 기준
 
@@ -134,6 +135,7 @@ AWS 장애 공지: 있음 / 없음
 | 6-5 | 장애 시점에 열려 있던 이벤트를 닫은 뒤 event-service 재개 | Failback 후 새 참여 방지 |
 | 7 | 정방향 복제 재구성 | 역방향 구독(RDS)·발행(Cloud SQL) 제거 → Cloud SQL 대상 테이블을 비운 뒤 `cdc/subscription.sql` 로 재구독 (초기 복사, RDS 에 slot 재생성) |
 | 8 | `terraform destroy envs/gcp-dr-compute` | 비용 원복 |
+| 8-1 | DR 기간 로그 이관 — GCS → S3 (#448) | `gh workflow run dr-archive-export.yml -R JWDJM/point-infra -f start_date=<DR 시작일 KST> -f end_date=<Failback 완료일 KST> -f issue=<DR 기록 이슈>` → environment `dr-archive-export` 승인. 결과(파일 수·sha256 대조)가 이슈 댓글로 남는다. GCS 아카이브는 60일 뒤 삭제되므로 그 전에 실행 — DR 이 길어지면 `envs/gcp-dr-standby/dr-obs-archive.tf` 의 `age` 를 늘려 apply. GCS 아카이브는 standby 에 있어 8단계 destroy 와 무관 |
 | 9 | Postmortem 작성 | |
 
 > **지급 원칙 (ADR-0018):** DB 에 반영된 지급은 유지하고, 반영되지 않은 지급만 AWS Redis Stream 에 남은 항목으로 반영한다. 경계 조건 세 가지 — ① RDS 에만 커밋된 원장(복제 지연)은 Stream 에서 이미 `XACK` 돼 2단계 동기화로 지워지면 다시 오지 않는다 → 6-1 위치 되감기 ② DR 기간이 Stream 보존 기간(7일, `XTRIM MINID`)을 넘기면 항목이 정리된다 → 정리 작업을 멈추거나 만료 전 백업 ③ ElastiCache 까지 소실되면 미반영 명단은 복원할 수 없다 (ADR-0019).

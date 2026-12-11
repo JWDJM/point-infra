@@ -54,3 +54,26 @@ resource "google_storage_bucket_iam_member" "dr_obs_archive_writer" {
   role   = "roles/storage.objectCreator"
   member = google_logging_project_sink.dr_obs_archive.writer_identity
 }
+
+# --- 이관 워크플로 (.github/workflows/dr-archive-export.yml, #448 PR ③) --------------------------
+# Failback 뒤 이 버킷을 읽어 AWS S3 아카이브로 옮기는 SA. 이 버킷 읽기만 — 쓰기·삭제 없음 (WIF, 키 없음)
+resource "google_service_account" "dr_archive_export" {
+  account_id   = "gha-dr-archive-export"
+  display_name = "GitHub Actions dr-archive-export (GCP)"
+  description  = "point-infra dr-archive-export.yml (environment dr-archive-export 승인) 의 DR 로그 아카이브 읽기 (#448)"
+
+  depends_on = [google_project_service.wif]
+}
+
+resource "google_storage_bucket_iam_member" "dr_obs_archive_reader" {
+  bucket = google_storage_bucket.dr_obs_archive.name
+  role   = "roles/storage.objectViewer" # 객체 목록·읽기만
+  member = google_service_account.dr_archive_export.member
+}
+
+# environment dr-archive-export 를 지정한 job 만 가장할 수 있다 (environment 설정에서 배포 브랜치를 main 으로 제한)
+resource "google_service_account_iam_member" "dr_archive_export_wif" {
+  service_account_id = google_service_account.dr_archive_export.name
+  role               = "roles/iam.workloadIdentityUser"
+  member             = "principal://iam.googleapis.com/${google_iam_workload_identity_pool.github.name}/subject/${local.terraform_subject_prefix}:environment:dr-archive-export"
+}

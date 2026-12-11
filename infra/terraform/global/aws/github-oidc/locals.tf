@@ -39,6 +39,9 @@ locals {
   # global/aws/ecr 의 repositories 와 같은 목록이어야 한다
   ecr_repositories = toset(["db-migration", "user-service", "point-command", "point-query", "event-service", "web"])
 
+  # envs/aws-prod/20-data/dr-archive.tf 의 버킷 이름 규칙과 같아야 한다 (#448)
+  dr_archive_bucket_arn = "arn:${data.aws_partition.current.partition}:s3:::point-prod-dr-archive-${data.aws_caller_identity.current.account_id}"
+
   ecr_repository_arns = [
     for name in local.ecr_repositories :
     "arn:${data.aws_partition.current.partition}:ecr:${var.region}:${data.aws_caller_identity.current.account_id}:repository/${name}"
