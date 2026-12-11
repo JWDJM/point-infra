@@ -51,16 +51,17 @@ resource "aws_route53_resolver_query_log_config_association" "this" {
 }
 
 resource "aws_route53_resolver_firewall_domain_list" "allowed" {
-  count   = local.dns_firewall_enabled ? 1 : 0
-  name    = "${var.name}-dns-allowed"
-  domains = distinct(concat(local.dns_firewall_base_domains, var.dns_firewall_extra_domains))
+  count = local.dns_firewall_enabled ? 1 : 0
+  name  = "${var.name}-dns-allowed"
+  # AWS 는 도메인 끝에 "." 을 붙여 저장한다 → 코드도 맞춰야 plan 이 매번 변경으로 나오지 않는다 (#255)
+  domains = distinct([for d in concat(local.dns_firewall_base_domains, var.dns_firewall_extra_domains) : endswith(d, ".") ? d : "${d}."])
   tags    = var.tags
 }
 
 resource "aws_route53_resolver_firewall_domain_list" "all" {
   count   = local.dns_firewall_enabled ? 1 : 0
   name    = "${var.name}-dns-all"
-  domains = ["*"]
+  domains = ["*."] # AWS 저장 형식 (끝 ".")
   tags    = var.tags
 }
 
