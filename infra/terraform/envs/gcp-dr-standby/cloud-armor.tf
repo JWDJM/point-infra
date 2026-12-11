@@ -27,9 +27,9 @@ locals {
     sqli              = { priority = 2000, key = "common", set = "sqli-v33-stable", desc = "A03 Injection - SQL" }
     xss               = { priority = 2010, key = "common", set = "xss-v33-stable", desc = "A03 Injection - XSS" }
     lfi               = { priority = 2020, key = "common", set = "lfi-v33-stable", desc = "A01 local file inclusion" }
-    rfi               = { priority = 2030, key = "common", set = "rfi-v33-stable", desc = "A10 remote file inclusion" }
+    rfi               = { priority = 2030, key = "common", set = "rfi-v33-stable", desc = "A03 remote file inclusion" }
     rce               = { priority = 2040, key = "common", set = "rce-v33-stable", desc = "A03 Injection - command" }
-    methodenforcement = { priority = 2050, key = "common", set = "methodenforcement-v33-stable", desc = "A05 disallowed HTTP method" }
+    methodenforcement = { priority = 2050, key = "common", set = "methodenforcement-v33-stable", desc = "A05 disallowed HTTP method" } # 허용 GET·HEAD·POST·OPTIONS — 우리 API 는 GET·POST 만
     scannerdetection  = { priority = 2060, key = "common", set = "scannerdetection-v33-stable", desc = "A05 security scanner" }
     protocolattack    = { priority = 2070, key = "common", set = "protocolattack-v33-stable", desc = "A05 HTTP protocol attack" }
     php               = { priority = 2080, key = "common", set = "php-v33-stable", desc = "A03 Injection - PHP" }
@@ -70,9 +70,11 @@ resource "google_compute_security_policy" "dr" {
   }
 
   # IP 별 요청 수 제한 — 이벤트 매크로 방어. 넘은 요청만 429 (IP 전체 차단(ban)은 하지 않는다)
+  #   반드시 기본 규칙 바로 앞(가장 뒤)에 둔다: throttle 은 한도 안의 요청을 conform_action(allow)으로 끝내므로
+  #   enforce 로 바꾸면 이보다 뒤의 규칙은 평가되지 않는다 (AWS rate-based 는 한도 안이면 다음 규칙으로 넘어가는 것과 다름)
   rule {
     action      = "throttle"
-    priority    = 3000
+    priority    = 9000
     description = "rate limit per IP, same as AWS 2000/300s"
     preview     = local.armor_rule_actions.rate_limit == "preview"
     match {
@@ -95,8 +97,8 @@ resource "google_compute_security_policy" "dr" {
   # 스캔 경로 탐지 — 우리 앱이 쓰지 않는데 스캐너가 흔히 찔러 보는 경로. %2e·대문자 우회를 막으려고 디코드·소문자 후 검사
   #   GKE LB 헬스 체크는 Cloud Armor 를 거치지 않는다 (/actuator/health/readiness 는 막히지 않음)
   rule {
-    action      = "deny(404)"
-    priority    = 4000
+    action      = "deny(403)" # AWS WAF 차단 응답과 같은 403
+    priority    = 1100
     description = "scanner path probe"
     preview     = local.armor_rule_actions.scanner_path == "preview"
     match {
