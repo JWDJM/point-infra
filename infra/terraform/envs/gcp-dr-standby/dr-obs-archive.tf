@@ -38,6 +38,7 @@ resource "google_storage_bucket" "dr_obs_archive" {
 }
 
 resource "google_logging_project_sink" "dr_obs_archive" {
+  #checkov:skip=CKV2_GCP_4:보존 잠금 미적용 — 되돌릴 수 없고 기간 중 삭제 불가. 60일 수명 정책 + S3 이관으로 보관 (#448)
   name                   = "point-dr-obs-archive"
   description            = "DR 기간 로그 보관 — GCS 아카이브 (#448)"
   destination            = "storage.googleapis.com/${google_storage_bucket.dr_obs_archive.name}"
