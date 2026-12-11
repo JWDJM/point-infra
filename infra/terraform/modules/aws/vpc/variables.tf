@@ -106,3 +106,9 @@ variable "vpn_amazon_side_asn" {
   type        = string
   default     = "64512"
 }
+
+variable "log_archive_to_s3" {
+  description = "VPC Flow Logs·Resolver 쿼리 로그를 로그 아카이브 S3(<name>-log-archive-<계정 ID>, 20-data modules/aws/log-archive)에도 보낸다. CloudWatch 전달은 그대로 (#459)"
+  type        = bool
+  default     = false
+}
