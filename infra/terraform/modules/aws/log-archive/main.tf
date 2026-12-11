@@ -5,18 +5,20 @@ data "aws_region" "current" {}
 data "aws_partition" "current" {}
 
 locals {
+  bucket_name = coalesce(var.bucket_name, "${var.name}-log-archive-${data.aws_caller_identity.current.account_id}")
+
   # trail 은 홈 리전(이 리전)에 만든다 — 멀티 리전 trail 도 ARN 은 홈 리전 기준
   cloudtrail_arn = var.cloudtrail_trail_name == null ? null : "arn:${data.aws_partition.current.partition}:cloudtrail:${data.aws_region.current.region}:${data.aws_caller_identity.current.account_id}:trail/${var.cloudtrail_trail_name}"
 }
 
 resource "aws_s3_bucket" "this" {
   #checkov:skip=CKV_AWS_18:접근 로그 불필요 — 이 버킷 자체가 로그 아카이브, 위변조는 Object Lock 으로 막는다 (#458)
-  bucket = "${var.name}-log-archive-${data.aws_caller_identity.current.account_id}"
+  bucket = local.bucket_name
 
-  object_lock_enabled = true  # 버킷 생성 때만 켤 수 있다
-  force_destroy       = false # 감사 기록 — 객체가 남아 있으면 destroy 가 실패한다
+  object_lock_enabled = var.object_lock_days != null # 버킷 생성 때만 정할 수 있다 — 바꾸면 버킷을 다시 만든다
+  force_destroy       = false                        # 감사 기록 — 객체가 남아 있으면 destroy 가 실패한다
 
-  tags = merge(var.tags, { Name = "${var.name}-log-archive" })
+  tags = merge(var.tags, { Name = coalesce(var.bucket_name, "${var.name}-log-archive") })
 }
 
 # Object Lock 은 버전 관리가 켜져 있어야 한다 (켜면 AWS 가 자동으로 켜지만 코드에 드러나게 명시)
@@ -28,6 +30,7 @@ resource "aws_s3_bucket_versioning" "this" {
 }
 
 resource "aws_s3_bucket_object_lock_configuration" "this" {
+  count  = var.object_lock_days == null ? 0 : 1
   bucket = aws_s3_bucket.this.id
   rule {
     default_retention {
@@ -36,6 +39,12 @@ resource "aws_s3_bucket_object_lock_configuration" "this" {
     }
   }
   depends_on = [aws_s3_bucket_versioning.this]
+}
+
+# Object Lock 을 선택으로 바꾸면서 count 를 붙였다 — 기존 dev·prod 로그 아카이브의 주소만 옮긴다 (재생성 없음, #461)
+moved {
+  from = aws_s3_bucket_object_lock_configuration.this
+  to   = aws_s3_bucket_object_lock_configuration.this[0]
 }
 
 resource "aws_s3_bucket_server_side_encryption_configuration" "this" {
@@ -194,6 +203,26 @@ data "aws_iam_policy_document" "this" {
         test     = "StringEquals"
         variable = "aws:SourceArn"
         values   = [local.cloudtrail_arn]
+      }
+    }
+  }
+
+  # ALB 접근 로그 — 우리 계정·이 리전의 로드밸런서만 (AWS 공식 정책: 서비스 주체 방식, 리전별 ELB 계정 ID 방식은 legacy, #461)
+  dynamic "statement" {
+    for_each = var.allow_elb_log_delivery ? [1] : []
+    content {
+      sid       = "ELBAccessLogDelivery"
+      effect    = "Allow"
+      actions   = ["s3:PutObject"]
+      resources = ["${aws_s3_bucket.this.arn}/AWSLogs/${data.aws_caller_identity.current.account_id}/*"]
+      principals {
+        type        = "Service"
+        identifiers = ["logdelivery.elasticloadbalancing.amazonaws.com"]
+      }
+      condition {
+        test     = "ArnLike"
+        variable = "aws:SourceArn"
+        values   = ["arn:${data.aws_partition.current.partition}:elasticloadbalancing:${data.aws_region.current.region}:${data.aws_caller_identity.current.account_id}:loadbalancer/*"]
       }
     }
   }

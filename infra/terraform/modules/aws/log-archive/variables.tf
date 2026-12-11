@@ -4,13 +4,26 @@ variable "name" {
 }
 
 variable "object_lock_days" {
-  description = "Object Lock GOVERNANCE 기본 보존 일수 — 이 기간 동안 일반 사용자·CI 는 객체를 지우거나 덮어쓸 수 없다. dev 1 (전달 호환성 시험), prod 365"
+  description = "Object Lock GOVERNANCE 기본 보존 일수 — 이 기간 동안 일반 사용자·CI 는 객체를 지우거나 덮어쓸 수 없다. dev 1 (전달 호환성 시험), prod 365. null 이면 Object Lock 을 켜지 않는다 (ALB 로그 버킷, #461) — 버킷 생성 때만 정할 수 있다"
   type        = number
+  default     = null
 
   validation {
-    condition     = var.object_lock_days >= 1
-    error_message = "object_lock_days 는 1 이상 (Object Lock 최소 보존 1일)."
+    condition     = var.object_lock_days == null || try(var.object_lock_days >= 1, false)
+    error_message = "object_lock_days 는 null 또는 1 이상 (Object Lock 최소 보존 1일)."
   }
+}
+
+variable "bucket_name" {
+  description = "버킷 이름을 직접 정한다 (null 이면 <name>-log-archive-<계정 ID>). k8s 매니페스트에 이름을 적어야 하는 버킷은 계정 ID 없는 이름을 쓴다 (ALB, #461)"
+  type        = string
+  default     = null
+}
+
+variable "allow_elb_log_delivery" {
+  description = "ALB 접근 로그 전달(logdelivery.elasticloadbalancing.amazonaws.com)이 AWSLogs/<계정 ID>/ 에 쓰는 것을 허용 (#461)"
+  type        = bool
+  default     = false
 }
 
 variable "expiration_days" {
@@ -18,7 +31,7 @@ variable "expiration_days" {
   type        = number
 
   validation {
-    condition     = var.expiration_days >= var.object_lock_days
+    condition     = var.object_lock_days == null || try(var.expiration_days >= var.object_lock_days, false)
     error_message = "expiration_days 는 object_lock_days 이상이어야 한다."
   }
 }
