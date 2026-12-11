@@ -9,7 +9,7 @@
 | Metrics | Prometheus (kube-prometheus-stack) — PodMonitor 로 앱 `/actuator/prometheus`(Micrometer), node-exporter, kube-state-metrics, redis-exporter(보상 Stream) | Prometheus TSDB — prod PVC 20Gi·보존 7일 (#269), dev emptyDir 12시간 (ADR-0028) | Grafana | 기록 규칙으로 p95·5xx 비율을 미리 계산 (`manifests/base/rules.yaml`) |
 | Logs | Grafana Alloy (노드마다 DaemonSet, 파드 stdout) | Loki → S3 (`modules/aws/loki-storage`), 보존 7일 | Grafana (LogQL) | `level`·`traceId` 는 앱 로그가 JSON 일 때만 |
 | 관리형 지표 | CloudWatch (RDS, ElastiCache, ALB) | CloudWatch | Grafana CloudWatch 데이터소스 (Pod Identity, 조회만) | RDS `OldestReplicationSlotLag`·`TransactionLogsDiskUsage` 포함. 1분 단위, 몇 분 늦게 보인다 |
-| 알람 | Prometheus 알람 규칙 | Alertmanager (prod 만, PVC 1Gi) | Slack `#point-alert` (Alertmanager Incoming Webhook, prod 만, #200) · Alertmanager 화면 · Grafana `ALERTS` | P1·P2 전부, P3 는 Point 알람만. 웹훅 URL 은 Secrets Manager `point-prod/alertmanager` → ExternalSecret `alertmanager-slack`. CloudWatch 알람(아래 행)과 채널은 같고 경로는 다르다 |
+| 알람 | Prometheus 알람 규칙 | Alertmanager (prod 만, 2개·AZ 분산·PDB #449, PVC 1Gi) | Slack `#point-alert` (Alertmanager Incoming Webhook, prod 만, #200) · Alertmanager 화면 · Grafana `ALERTS` | P1·P2 전부, P3 는 Point 알람만. 웹훅 URL 은 Secrets Manager `point-prod/alertmanager` → ExternalSecret `alertmanager-slack`. CloudWatch 알람(아래 행)과 채널은 같고 경로는 다르다 |
 | AWS 알림 | CloudWatch 알람 · AWS Budgets · AWS Backup 등 (규칙은 각 이슈) | SNS 토픽 `point-<env>-alerts` (KMS 고객 관리형 키) | Slack — Amazon Q Developer in chat applications (`modules/aws/alerting`, #355) | Slack 워크스페이스 승인은 콘솔에서 사람이 1회. 리전 장애 때는 오지 않을 수 있다 → DR 판정은 GCP 경로 (#303) |
 | Traces | — | — | — | 미구현 (선택: Tempo / X-Ray) |
 

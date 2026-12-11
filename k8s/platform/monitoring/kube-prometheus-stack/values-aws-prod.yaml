@@ -1,4 +1,4 @@
-# aws-prod (point-prod-eks). 저장소는 PVC (#269) — 파드·노드가 바뀌어도 지표·알람 상태가 남는다. 다중화는 후속 과제
+# aws-prod (point-prod-eks). 저장소는 PVC (#269) — 파드·노드가 바뀌어도 지표·알람 상태가 남는다. 다중화는 Alertmanager 만 (#449, Prometheus 는 1개)
 # StorageClass gp3-encrypted 는 k8s/platform/storage (ArgoCD Application storage, wave -2)
 prometheus:
   prometheusSpec:
@@ -14,7 +14,13 @@ prometheus:
           accessModes: ["ReadWriteOnce"]
           resources: { requests: { storage: 20Gi } }
 alertmanager:
+  # 다중화 (#449): 2개가 클러스터(gossip, 9094)로 묶여 같은 알림을 한 번만 보낸다. Prometheus 는 두 파드 모두에 알람을 보낸다
+  #   PDB: 노드 교체(Karpenter·AMI 갱신) 때 두 파드가 같이 내려가지 않게
+  podDisruptionBudget: { enabled: true, minAvailable: 1 }
   alertmanagerSpec:
+    replicas: 2
+    # 다른 AZ 에 배치 (차트 기본 soft — 자리가 없으면 같은 AZ 에도 뜬다). PVC(EBS)는 처음 뜬 AZ 에 묶인다
+    podAntiAffinityTopologyKey: topology.kubernetes.io/zone
     storage:   # 침묵(silence)·알림 상태 유지
       volumeClaimTemplate:
         spec:

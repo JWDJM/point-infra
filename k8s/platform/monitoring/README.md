@@ -134,6 +134,7 @@ Prometheus 알람은 **Alertmanager → Slack Incoming Webhook** 으로 `#point-
 - 시각은 KST 로 찍는다 (UTC + 9시간 — Alertmanager 이미지에 tzdata 가 없을 수 있어 `tz` 함수를 쓰지 않는다)
 - **처음 켤 때 순서**: ① Slack 앱에서 `#point-alert` Incoming Webhook 만들기 → ② 사람이 `point-prod/alertmanager` 에 `{"slack-webhook-url":"..."}` 를 `put-secret-value` (AGENTS §4.1 ③, URL 은 명령줄·셸 기록에 남기지 않는다) → ③ 머지. **Secret 이 없으면 Alertmanager 파드가 볼륨을 기다리며 뜨지 않는다** — 값을 먼저 넣는다
 - 수신 확인: 머지 뒤 Grafana 메인 ① 알람 목록에 떠 있는 P1·P2 알람이 몇 분 안에 Slack 에 오는지 본다 (Alertmanager 화면 port-forward 9093 에서도 같은 목록). 울리는 알람이 없으면 웹훅 자체는 Slack 앱의 Incoming Webhook 화면 예시처럼 개인 PC 에서 `curl -X POST -H 'Content-type: application/json' --data '{"text":"test"}' <URL>` 로 확인한다. 클러스터 Alertmanager 에 시험 알람을 직접 넣는 것(`amtool alert add`)은 AGENTS §4.1 표에 없는 작업이라 하지 않는다
+- **다중화 (#449)**: prod Alertmanager 는 2개(`alertmanager-kps-0`·`-1`)다. 둘이 클러스터로 묶여 같은 알림은 한 번만 보내고, 한 파드가 내려가도 다른 파드가 보낸다. PDB(minAvailable 1)로 노드 교체 때 둘이 같이 내려가지 않고, 가능하면 다른 AZ 에 뜬다(soft). **Prometheus 는 1개** — Prometheus 파드가 내려가 있는 동안에는 알람 판단 자체가 멈춘다
 - 알람이 너무 많으면 규칙을 끄지 말고 경로(`routes`)나 `repeat_interval` 을 조정한다. 특정 알람만 잠시 멈추려면 Alertmanager silence
 
 ## 알람 규칙 (`manifests/base/rules.yaml`, #325)
