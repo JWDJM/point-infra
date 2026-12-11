@@ -19,6 +19,7 @@ module "vpc" {
   dns_firewall_mode        = "block" # DNS Firewall: 허용 목록 밖은 NODATA — dev ALERT 관찰·BLOCK 확인 후 같은 목록으로 (#255)
   # 서비스 자체 도메인 — VPC 안의 부하 발생기(k6)가 ALB 로 요청하려면 이름이 풀려야 한다 (#372)
   dns_firewall_extra_domains = ["alliwant.store", "*.alliwant.store"]
+  log_archive_to_s3          = true # Flow Logs·DNS 쿼리 로그를 로그 아카이브 S3 에도 (#459)
   tags                       = local.tags
 }
 

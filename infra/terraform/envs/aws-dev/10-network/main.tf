@@ -16,6 +16,7 @@ module "vpc" {
   enable_private_endpoints        = true    # Interface 엔드포인트 + S3 엔드포인트 정책 (#256) — dev 먼저, 확인 후 prod
   interface_endpoint_subnet_count = 1       # Interface 엔드포인트 ENI 1개 AZ 에만 (비용)
   dns_firewall_mode               = "block" # DNS Firewall: 허용 목록 밖은 NODATA — ALERT 관찰(CNAME 신뢰·NTP 보충) 후 전환 (#255)
+  log_archive_to_s3               = true    # Flow Logs·DNS 쿼리 로그를 로그 아카이브 S3 에도 (#459)
   tags                            = local.tags
 }
 
