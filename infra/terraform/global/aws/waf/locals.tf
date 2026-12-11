@@ -25,8 +25,8 @@ locals {
       }
       rate_limit         = 2000
       log_retention_days = 30
-      # WAF 로그 S3 사본 (#462) — 구독 필터 → Firehose → 로그 아카이브 cwlogs/waf/. dev 에서 Firehose → Object Lock 버킷 전달을 확인한 뒤 켠다 (#463)
-      log_archive_to_s3 = false
+      # WAF 로그 S3 사본 (#462) — 구독 필터 → Firehose → 로그 아카이브 cwlogs/waf/ (Firehose → Object Lock 버킷 dev 확인 2026-12-11, #463)
+      log_archive_to_s3 = true
       # 입구 CloudWatch 알람 (alarms.tf, #404). 첫 값 — 메인 대시보드 ALB 타일로 실제 값을 보고 조정한다
       alarms = {
         alb_5xx_per_2m      = 20  # ALB 5xx + 앱 5xx, 2분 합계 — Prometheus PointServiceErrorBurst 와 같은 기준
