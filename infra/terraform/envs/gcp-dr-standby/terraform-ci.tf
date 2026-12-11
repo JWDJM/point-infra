@@ -37,6 +37,10 @@ locals {
     "roles/monitoring.dashboardEditor",      # DR 평시 상황판 대시보드 생성 (#303)
     "roles/storage.admin",                   # DR DNS 깃발 버킷·버킷 IAM (dns-flag.tf, #279), DR 로그 아카이브 버킷 (#448)
     "roles/logging.configWriter",            # DR 로그 아카이브 sink (dr-obs-archive.tf, #448)
+    # DR 판정 알림 (alerts.tf, #303): 알림 정책 · 이메일 채널 · 외부 접속 확인(Uptime Check)
+    "roles/monitoring.alertPolicyEditor",
+    "roles/monitoring.notificationChannelEditor",
+    "roles/monitoring.uptimeCheckConfigEditor",
   ])
 
   # dr-failover.yml (environment dr-production 승인 job) 만 DR SA 를 가장한다 (#295)

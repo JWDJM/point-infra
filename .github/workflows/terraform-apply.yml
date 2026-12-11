@@ -229,6 +229,8 @@ jobs:
       id-token: write
     env:
       TF_VAR_project_id: ${{ vars.GCP_PROJECT_ID }}
+      TF_VAR_dr_alert_emails: ${{ vars.DR_ALERT_EMAILS || '[]' }} # DR 알림 메일 (#303)
+      TF_VAR_dr_alert_slack_token: ${{ secrets.DR_SLACK_BOT_TOKEN }} # DR 알림 Slack 봇 (#303)
       TF_VAR_gcp_state_bucket: ${{ vars.GCP_TF_STATE_BUCKET }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -263,6 +265,8 @@ jobs:
       id-token: write
     env:
       TF_VAR_project_id: ${{ vars.GCP_PROJECT_ID }}
+      TF_VAR_dr_alert_emails: ${{ vars.DR_ALERT_EMAILS || '[]' }} # DR 알림 메일 (#303)
+      TF_VAR_dr_alert_slack_token: ${{ secrets.DR_SLACK_BOT_TOKEN }} # DR 알림 Slack 봇 (#303)
       TF_VAR_gcp_state_bucket: ${{ vars.GCP_TF_STATE_BUCKET }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

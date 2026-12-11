@@ -46,3 +46,23 @@ variable "dr_domain" {
   type        = string
   default     = "alliwant.store"
 }
+
+variable "dr_alert_emails" {
+  description = "DR 판정 알림(Cloud Monitoring)을 받을 이메일 목록 (#303). public 레포라 코드에 쓰지 않는다 — GitHub Variables DR_ALERT_EMAILS(JSON 목록)로 주입"
+  type        = list(string)
+  default     = []
+  sensitive   = true
+}
+
+variable "dr_alert_slack_channel" {
+  description = "DR 판정 알림(Cloud Monitoring)을 보낼 Slack 채널 이름 (#303)"
+  type        = string
+  default     = "#point-alert"
+}
+
+variable "dr_alert_slack_token" {
+  description = "DR 알림용 Slack 앱 봇 토큰 (chat:write). GitHub Secrets DR_SLACK_BOT_TOKEN 으로 주입, 비어 있으면 Slack 채널을 만들지 않는다 (#303)"
+  type        = string
+  default     = ""
+  sensitive   = true
+}
