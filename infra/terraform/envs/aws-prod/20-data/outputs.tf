@@ -49,3 +49,13 @@ output "alerts_topic_arn" {
   description = "AWS 알림 SNS 토픽 ARN (CloudWatch 알람·Budgets·Backup 알림 대상)"
   value       = module.alerting.topic_arn
 }
+
+output "dr_archive_bucket_name" {
+  description = "DR 로그·지표 S3 아카이브 버킷 이름 (#448 이관 워크플로·Athena)"
+  value       = aws_s3_bucket.dr_archive.bucket
+}
+
+output "dr_archive_bucket_arn" {
+  description = "DR 로그·지표 S3 아카이브 버킷 ARN (#448 이관 워크플로·Athena 권한)"
+  value       = aws_s3_bucket.dr_archive.arn
+}
