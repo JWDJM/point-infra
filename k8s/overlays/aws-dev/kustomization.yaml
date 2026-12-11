@@ -20,6 +20,7 @@ patches:
     patch: |-
       - { op: replace, path: /spec/loadBalancerName, value: point-dev-alb }
       - { op: replace, path: /spec/securityGroups/0, value: point-dev-alb }
+      - { op: replace, path: /spec/loadBalancerAttributes/1/value, value: point-platform-dev-alb-logs }   # ALB 접근 로그 버킷 (#461)
   - target: { kind: Gateway, name: point }   # HTTPS listener 도메인 (#150)
     patch: |-
       - { op: replace, path: /spec/listeners/1/hostname, value: dev.alliwant.store }
