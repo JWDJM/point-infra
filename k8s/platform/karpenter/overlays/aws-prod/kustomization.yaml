@@ -1,5 +1,5 @@
 # Karpenter NodePool·EC2NodeClass — aws-prod (point-prod-eks)
-# prod: limits 는 base 값 (운영). general 만 임시로 올림 (#388)
+# prod: limits 는 base 값 (운영)
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
@@ -12,7 +12,3 @@ patches:
       - { op: replace, path: /spec/securityGroupSelectorTerms/0/tags/karpenter.sh~1discovery, value: point-prod-eks }
       # AMI 버전 고정 (#272) — 올릴 때는 dev 먼저, 확인 후 prod (terraform-guide "Karpenter 노드 AMI 버전")
       - { op: replace, path: /spec/amiSelectorTerms/0/alias, value: al2023@v20261119 }
-  # [임시 — 테스트 후 삭제, #388] 20,000 RPS 부하 테스트: point-query 40 × 500m + user-service 12 × 500m + … ≈ 30 vCPU → 32 로는 모자람
-  - target: { kind: NodePool, name: general }
-    patch: |-
-      - { op: replace, path: /spec/limits/cpu, value: "64" }
