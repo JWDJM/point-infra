@@ -30,7 +30,9 @@
 //   read -s -p "Test account password: " LT_PW && export LT_PW && echo
 //   export BASE_URL=https://<prod 도메인>
 //   read -s -p "Quiz answer: " QUIZ_ANSWER && export QUIZ_ANSWER && echo
-//   EVENT_ID=evt-lt-1210-1330 TARGET_RPS=1500 k6 run 04-event-timeline.js
+//   EVENT_ID=evt-lt-1210-1330 TARGET_RPS=1500 k6 run --summary-export results/04-event-timeline-<이름>.json 04-event-timeline.js
+// 요약 화면은 k6 기본 요약을 쓴다. 결과 파일은 --summary-export 로 남긴다
+//   (외부 jslib.k6.io import 를 쓰지 않는다 — prod VPC DNS Firewall 이 허용 목록 밖 도메인을 막는다, #255·#372)
 // 설정 (환경 변수):
 //   BASE_URL      대상 주소 (필수, 예: https://<prod 도메인>)
 //   LT_PW · EVENT_ID · QUIZ_ANSWER  필수
@@ -49,7 +51,6 @@ import http from 'k6/http';
 import exec from 'k6/execution';
 import { check, sleep } from 'k6';
 import { Counter, Rate, Trend } from 'k6/metrics';
-import { textSummary } from 'https://jslib.k6.io/k6-summary/0.1.0/index.js';
 
 // ---------- 설정 ----------
 const BASE = __ENV.BASE_URL; // 예: https://<prod 도메인> — 레포가 public 이라 도메인을 코드에 쓰지 않는다
@@ -115,6 +116,10 @@ for (const phase of ['trickle', 'peak', 'event']) {
 
 export const options = {
   setupTimeout: '2m',
+  // k6 는 기본으로 iteration 이 끝날 때마다 VU 의 cookie 를 지운다. 이 script 는 iteration 1번 = 화면 갱신 1번(약 2초)이라
+  // login 때 받은 refresh cookie(point_refresh) 가 바로 사라져 refresh 가 모두 401 이 됐다 (2026-12-10·11 실행, #372).
+  // 브라우저처럼 cookie 를 유지한다
+  noCookiesReset: true,
   summaryTrendStats: ['avg', 'med', 'p(95)', 'p(99)', 'max'],
   scenarios: {
     event_timeline: {
@@ -276,12 +281,4 @@ export default function () {
 export function teardown() {
   const res = http.get(`${BASE}/api/events/${EVENT_ID}/status`, { timeout: '10s' });
   console.log(`event ${EVENT_ID} after test: ${res.status} ${res.body}`);
-}
-
-export function handleSummary(data) {
-  const stamp = new Date().toISOString().slice(0, 19).replace(/:/g, '-');
-  return {
-    stdout: textSummary(data, { indent: ' ', enableColors: true }),
-    [`results/04-event-timeline-prod-${TARGET_RPS}-${stamp}.json`]: JSON.stringify(data, null, 2),
-  };
 }
