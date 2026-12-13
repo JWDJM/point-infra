@@ -330,7 +330,7 @@ kubectl -n argocd port-forward svc/argocd-server 18443:443
 | 6-3 | DLQ(`reward:dlq` Stream) 확인·재처리 | |
 | 6-4 | 대사: 이벤트별 Redis 당첨자 Set ↔ 원장(`source=EVENT, reference_id=eventId`) | 차이 = 누락 → Stream 에 재등록. Set 과 Stream 이 같은 ElastiCache 에 있어 Redis 소실 시 복원 불가 (ADR-0019). 대사 배치 미구현 (ADR-0018 후속) → 수동 쿼리 |
 | 6-5 | 장애 시점에 열려 있던 이벤트를 닫은 뒤 event-service 재개 | Failback 후 새 참여 방지 |
-| 7 | 정방향 복제 재구성 | 역방향 구독(RDS)·발행(Cloud SQL) 제거 → Cloud SQL 대상 테이블을 비운 뒤 `cdc/subscription.sql` 로 재구독 (초기 복사, RDS 에 slot 재생성) |
+| 7 | 정방향 복제 재구성 | 역방향 구독(RDS)·발행(Cloud SQL) 제거 → Cloud SQL 대상 테이블을 비운 뒤 `cdc/subscription.sql` 로 재구독 (초기 복사, RDS 에 slot 재생성). 명령은 §5-2 의 3~4단계와 같다 — 비복제 테이블 `users.refresh_token` 도 함께 비워야 한다 |
 | 8 | `terraform destroy envs/gcp-dr-compute` | 비용 원복 |
 | 8-1 | DR 기간 로그 이관 — GCS → S3 (#448) | `gh workflow run dr-archive-export.yml -R JWDJM/point-infra -f start_date=<DR 시작일 KST> -f end_date=<Failback 완료일 KST> -f issue=<DR 기록 이슈>` → environment `dr-archive-export` 승인. 결과(파일 수·sha256 대조)가 이슈 댓글로 남는다. GCS 아카이브는 60일 뒤 삭제되므로 그 전에 실행 — DR 이 길어지면 `envs/gcp-dr-standby/dr-obs-archive.tf` 의 `age` 를 늘려 apply. GCS 아카이브는 standby 에 있어 8단계 destroy 와 무관 |
 | 9 | Postmortem 작성 | |
@@ -363,6 +363,183 @@ WHERE log = 'stdout'
 GROUP BY 1, 2
 ORDER BY n DESC;
 ```
+
+### 5-2. 훈련 뒤 리셋 — GCP 쪽 데이터를 버리고 평소 상태로 되돌리기
+
+#### 이게 뭔가 (먼저 읽는다)
+
+평소에는 **AWS 의 DB(RDS)가 원본**이고, **GCP 의 DB(Cloud SQL)는 그걸 실시간으로 따라 적는 복사본**이다. 훈련(Failover)을 하면 이 관계를 끊고 GCP 를 원본처럼 쓴다. 훈련이 끝나면 다시 "AWS 원본 → GCP 복사본" 관계로 돌려 놔야 다음 장애 때 GCP 로 넘어갈 수 있다.
+
+리셋은 **GCP 쪽에 훈련 중 쌓인 데이터를 버리고, 복사본을 처음부터 다시 받는 것**이다. 비유하면 "노트를 다 지우고 원본 책을 처음부터 다시 베끼게 한다".
+
+- **언제 쓰나:** 훈련·부하 테스트처럼 GCP 에 쌓인 데이터가 테스트용이라 버려도 될 때
+- **언제 쓰면 안 되나:** **실제 장애 뒤**. 그때는 GCP 에 진짜 고객 데이터가 쌓였으니 버리면 안 된다 → 위 §5 Failback (GCP 데이터를 AWS 로 가져오는 절차)
+- **누가:** 운영자 1명 + 확인해 줄 사람 1명. 등급 ③ (데이터 작업) → **시작 전에** DR 기록 이슈에 "언제·무엇을 할지" 댓글, **끝난 뒤** 결과 댓글
+- **얼마나:** 20~30분
+- **시작 조건:** 사이트가 이미 AWS 로 돌아와 있다 (DNS 깃발이 `aws`, `switch-dns.sh to-aws` 완료). **부하 테스트 중이 아니다** (4단계가 AWS DB 를 많이 읽는다)
+
+#### 이 절에서 쓰는 말
+
+| 말 | 쉬운 뜻 |
+|---|---|
+| 복제 | AWS DB 에 생긴 변경을 GCP DB 가 따라 적는 것 |
+| 구독 (subscription) | GCP DB 가 "AWS DB 의 변경을 계속 보내 줘" 하고 걸어 둔 연결 |
+| 슬롯 (slot) | AWS DB 쪽의 "GCP 가 여기까지 읽어 갔다" 책갈피. **책갈피가 남아 있는데 아무도 안 읽어 가면**, AWS DB 는 아직 안 읽힌 변경 기록을 지우지 못하고 계속 쌓아서 **디스크가 찬다** |
+| 변경 기록 (WAL) | DB 가 바뀐 내용을 순서대로 적어 두는 일지. 복제는 이 일지를 읽어서 한다 |
+| 앱 계정 잠금 (NOLOGIN) | 서비스 프로그램이 GCP DB 에 로그인하지 못하게 막는 것. 평소 GCP DB 에는 복제만 써야 하기 때문 |
+| 테이블 비우기 (TRUNCATE) | 표의 내용을 한 번에 전부 지우는 명령. 표 자체(칸 구조)는 남는다 |
+| 연결된 표 (FK, 외래 키) | "이 표의 행은 저 표의 행을 가리킨다" 는 연결. 가리킴을 받는 표만 비우려 하면 DB 가 거부한다 → 연결된 표를 **같은 명령에 함께** 넣어야 한다 |
+| 초기 복사 | 구독을 새로 걸 때 AWS DB 의 내용을 처음부터 통째로 한 번 베끼는 것. 그다음부터는 바뀐 것만 따라 적는다 |
+| heartbeat | AWS DB 가 1초마다 "지금 시각" 을 적는 작은 표. GCP 에서 이 시각을 보면 복사본이 몇 초 늦는지 안다 |
+| 임시 psql 파드 | DB 에 접속하는 명령 도구(psql)만 든 일회용 컨테이너. 쓰고 바로 지운다 |
+| 작업 서버 | AWS 안에 있는 공용 운영 PC (SSM 으로 접속). 여기서는 AWS DB 와 GCP DB 둘 다 닿는다 |
+
+#### 전체 순서 한눈에
+
+| # | 무엇을 | 왜 | 끝났다는 표시 |
+|---|---|---|---|
+| 0 | (선택) 버릴 데이터 세어 두기 | 무엇을 버렸는지 기록이 남는다 | 이슈에 건수 댓글 |
+| 1 | GCP 서비스 서버(GKE) 삭제 | 훈련 때 만든 서버를 지워 비용을 원래대로 | 워크플로 초록, 클러스터 목록이 비어 있음 |
+| 2 | AWS DB 의 책갈피(슬롯) 삭제 | 안 지우면 AWS DB 디스크가 찬다 | 슬롯 개수 0 |
+| 3 | GCP DB: 앱 계정 잠금 + 표 비우기 | 훈련 중 쌓인 데이터를 버리고, 아무도 못 쓰게 막는다 | 오류 없이 `TRUNCATE TABLE` |
+| 4 | GCP DB: 구독 다시 걸기 + 승격 권한 다시 주기 | AWS 를 처음부터 다시 베끼기 시작한다 | `CREATE SUBSCRIPTION` |
+| 5 | 잘 따라오는지 확인 | | 아래 기준 3개 통과 |
+| 6 | 양쪽 데이터가 같은지 확인 | | 두 결과가 같다 |
+| 7 | 임시 파드 삭제, 이슈에 결과 기록 | | |
+
+> ⚠️ **2단계(책갈피 삭제)는 1단계 끝나면 바로 한다.** 2026-12-10 에 13시간 방치했더니 AWS DB 에 약 10GB 가 쌓였다.
+>
+> ⚠️ **2단계까지 하고 3~4단계를 못 한 채 멈추면:** 디스크는 안전하지만 **다시 구독할 때까지 DR 이 안 된다** (GCP 복사본이 AWS 를 따라오지 않는다). 그 상태라는 걸 이슈에 꼭 남기고, 다음 날 3단계부터 이어서 한다.
+
+#### 준비 — 접속 주소 두 개 알아 두기
+
+로컬 PC(또는 Cloud Shell)에서 조회한다. **이 값은 이슈·커밋에 쓰지 않는다** (공개 저장소).
+```bash
+# GCP DB 주소 — 결과 중 PRIVATE 옆의 IP
+gcloud sql instances describe point-dr-pg --format="value(ipAddresses[].ipAddress,ipAddresses[].type)"
+# AWS DB 주소
+aws rds describe-db-instances --db-instance-identifier point-prod-pg --query 'DBInstances[0].Endpoint.Address' --output text
+```
+아래 명령의 `<GCP DB 주소>`·`<AWS DB 주소>` 를 이 값으로 바꿔 넣는다. 비밀번호 두 개(`postgres`, `dr_replicator`)는 팀 비밀번호 보관 위치에서 확인한다 — **화면에 띄우지 말고 입력할 때만 붙여 넣는다.**
+
+#### 1단계 — GCP 서비스 서버 삭제 (GitHub, 5~10분)
+
+1. GitHub → point-infra → Actions → **dr-failback** → Run workflow → 단계 `teardown-compute` → 실행
+2. 승인 요청이 오면 승인자가 승인
+3. 끝나면 로그 마지막에 `Destroy complete!` 가 있는지 본다
+4. 확인 (Cloud Shell): `gcloud container clusters list` → **아무것도 안 나오면** 성공
+
+#### 임시 파드 만들기 (작업 서버)
+
+**여기서부터는 전부 AWS 작업 서버에서 한다.** Cloud Shell 에서 하면 `NotFound` 가 난다 (GCP 서버는 1단계에서 지웠다).
+```bash
+kubectl -n default run dr-reset --restart=Never --image=postgres:16-alpine --command -- sleep 3600
+kubectl -n default wait --for=condition=Ready pod/dr-reset --timeout=120s
+# 필요한 SQL 파일 3개를 파드 안으로 받는다 (작업 서버에 저장소가 없어도 된다)
+kubectl -n default exec dr-reset -- sh -c 'cd /tmp && for f in cdc/subscription.sql scripts/dr/promote-prep.sql scripts/dr/verify-consistency.sql; do wget -q -O "$(basename $f)" "https://raw.githubusercontent.com/JWDJM/point-infra/main/$f"; done; ls -l /tmp/*.sql'
+```
+마지막 줄에 파일 3개가 보이면 된다. 파드는 1시간 뒤 스스로 멈춘다 — 그러면 `kubectl -n default delete pod dr-reset` 후 위 3줄을 다시 한다.
+
+#### 2단계 — AWS DB 의 책갈피(슬롯) 삭제
+
+```bash
+kubectl -n default exec -it dr-reset -- psql "host=<AWS DB 주소> port=5432 dbname=point user=dr_replicator sslmode=require" -W
+```
+`Password:` 가 나오면 `dr_replicator` 비밀번호를 붙여 넣는다 (화면에 안 보이는 게 정상). `point=>` 가 나오면 접속된 것이다. 한 줄씩 넣는다:
+```sql
+SELECT slot_name, active FROM pg_replication_slots;
+```
+→ `dr_subscription | f` 가 보여야 한다. **`t` 면 멈추고** 확인자에게 알린다 (아직 누가 쓰고 있다는 뜻).
+```sql
+SELECT pg_drop_replication_slot('dr_subscription');
+SELECT count(*) FROM pg_replication_slots;
+```
+→ `0` 이면 성공. `\q` 로 나온다.
+
+#### 3단계 — GCP DB: 앱 계정 잠금 + 표 비우기
+
+```bash
+kubectl -n default exec -it dr-reset -- psql "host=<GCP DB 주소> port=5432 dbname=point user=postgres sslmode=require" -W
+```
+`postgres` 비밀번호를 넣는다. **이제부터는 꼭 한 줄씩 붙여 넣고, 결과를 본 뒤 다음 줄로 간다.**
+
+```sql
+SELECT count(*) FROM pg_subscription;
+```
+→ `0` 이어야 한다 (훈련 때 구독을 이미 끊었다). **0 이 아니면 멈춘다.**
+```sql
+ALTER ROLE user_service NOLOGIN; ALTER ROLE point_command NOLOGIN; ALTER ROLE point_query NOLOGIN;
+```
+→ `ALTER ROLE` 이 3번 나오면 된다 (서비스 3개의 로그인을 막았다).
+```sql
+TRUNCATE users.app_user, users.user_credential, users.refresh_token, asset.linked_account, point.point_wallet, point.point_ledger, point.refund_request, public.dr_heartbeat;
+```
+→ `TRUNCATE TABLE` 이 나오면 된다. **GCP DB 만** 비우는 것이다 (AWS DB 는 건드리지 않는다).
+- `users.refresh_token`(로그인 유지용 토큰)은 복제하는 표가 아니지만, 회원 표(`app_user`)를 가리키고 있어서 같이 비워야 한다. 빼면 `cannot truncate a table referenced in a foreign key constraint` 오류가 난다. GCP 쪽 토큰은 훈련 중에 생긴 것뿐이라 버려도 된다
+- 위와 다른 표 이름이 오류에 나오면(새 표가 생긴 경우) **`CASCADE` 를 붙이지 말고** 멈춘다. `CASCADE` 는 연결된 표를 알아서 다 지우는데, 무엇이 지워질지 미리 알 수 없다. 확인자와 아래 명령으로 연결된 표를 찾아 목록에 넣는다:
+  ```sql
+  SELECT conrelid::regclass AS 가리키는_표, confrelid::regclass AS 가리킴받는_표 FROM pg_constraint WHERE contype='f' AND confrelid::regclass::text IN ('users.app_user','users.user_credential','asset.linked_account','point.point_wallet','point.point_ledger','point.refund_request','public.dr_heartbeat');
+  ```
+
+#### 4단계 — GCP DB: 구독 다시 걸기
+
+같은 접속에서 이어서 한다. 구독을 걸려면 GCP DB 가 AWS DB 에 접속할 비밀번호(`dr_replicator`)가 필요하다. 명령줄에 직접 쓰지 않고 **입력 칸으로** 받는다.
+```sql
+\prompt 'dr_replicator 비밀번호: ' pw
+```
+→ `dr_replicator 비밀번호:` 가 나오면 **비밀번호만** 붙여 넣고 Enter. ⚠️ 이 줄을 다음 줄과 같이 붙여 넣으면 다음 줄이 비밀번호로 들어가 버린다.
+```sql
+\set rds_conninfo 'host=<AWS DB 주소> port=5432 dbname=point user=dr_replicator sslmode=require password=' :pw
+```
+```sql
+\i /tmp/subscription.sql
+```
+→ `CREATE SUBSCRIPTION` 이 나오면 성공. 이 순간 AWS DB 에 새 책갈피가 생기고, 초기 복사(통째로 베끼기)가 시작된다. **오류가 나면 멈춘다.**
+```sql
+\unset pw
+\unset rds_conninfo
+```
+→ 입력한 비밀번호를 메모리에서 지운다.
+```sql
+\i /tmp/promote-prep.sql
+```
+→ 다음 장애 때 자동 승격이 쓸 권한을 다시 준다. 오류 없이 끝나면 된다 (여러 번 해도 안전하다).
+
+#### 5단계 — 잘 따라오는지 확인 (1~2분 뒤)
+
+```sql
+SELECT srrelid::regclass, srsubstate FROM pg_subscription_rel;
+```
+→ 7줄 모두 `r` (= 다 베꼈고 실시간으로 따라오는 중). `d` 는 아직 베끼는 중 → 1분 뒤 다시.
+```sql
+SELECT now() - ts AS lag FROM public.dr_heartbeat;
+```
+→ `00:00:01` 안팎 (= GCP 복사본이 1초 정도 늦게 따라온다). 몇 분 이상이면 멈추고 확인자에게 알린다.
+```sql
+SELECT rolname, rolcanlogin FROM pg_roles WHERE rolname IN ('user_service','point_command','point_query');
+```
+→ 3줄 모두 `f` (= 서비스 로그인이 막혀 있다). `\q` 로 나온다.
+
+#### 6단계 — 양쪽 데이터가 같은지 확인
+
+`<재구독 시각>` 에는 4단계를 한 시각을 `2026-12-13 19:00:00` 처럼 넣는다.
+```bash
+kubectl -n default exec -it dr-reset -- psql "host=<AWS DB 주소> port=5432 dbname=point user=dr_replicator sslmode=require" -W \
+  -v since='<재구독 시각>+09' -f /tmp/verify-consistency.sql | tee ~/verify-rds.txt
+kubectl -n default exec -it dr-reset -- psql "host=<GCP DB 주소> port=5432 dbname=point user=postgres sslmode=require" -W \
+  -v since='<재구독 시각>+09' -f /tmp/verify-consistency.sql | tee ~/verify-cloudsql.txt
+diff ~/verify-rds.txt ~/verify-cloudsql.txt
+```
+→ 결과의 **[1] 표별 건수**와 **[2] 지문(내용을 숫자 하나로 요약한 값)** 이 두 파일에서 같으면 성공. **[5] drift**(지갑 잔액과 원장 합계의 차이)는 0 이어야 한다. 두 명령을 하는 사이에도 AWS 에 새 데이터가 들어오므로 [1] 의 "마지막 시각" 은 조금 다를 수 있다.
+
+결과 파일에는 회원 번호 등이 들어 있다 → **이슈에는 건수와 "같음/다름" 만 쓰고**, 파일은 올리지 않는다.
+
+#### 7단계 — 정리·기록
+
+```bash
+kubectl -n default delete pod dr-reset
+```
+DR 기록 이슈에 댓글: 각 단계를 한 시각(KST), 결과(슬롯 0, 7개 `r`, 지연, 6단계 판정), 버린 데이터 건수.
 
 ## 6. GCP Secret Manager 등록 (평시 준비, #122)
 
