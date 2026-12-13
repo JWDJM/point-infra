@@ -19,7 +19,7 @@ export BASE_URL=https://<prod 도메인>
 read -s -p "Test account password: " LT_PW && export LT_PW && echo   # 파일·기록에 남기지 않는다
 ```
 
-- 결과 summary JSON 은 `results/` 에 저장된다 (git 에 올라가지 않음)
+- 결과 summary JSON 은 `k6 run --summary-export results/<이름>.json` 으로 남긴다 (`results/` 는 git 에 올라가지 않음). 외부 `jslib.k6.io` import 는 쓰지 않는다 — prod VPC DNS Firewall 이 막는다 (#255·#372)
 - prod 전용. dev 는 최소 사양이라 보내지 않는다
 - 정답 제출(03 · 04)이 당첨되면 prod 원장(`point_ledger`)에 테스트 계정 적립이 남는다 (append-only)
 - 이벤트(03 · 04)는 실행마다 **새 eventId** 로 만든다 — 런북 `docs/05-operations/runbooks/event-day.md` D-1 (관리자 API, 사람)
@@ -40,7 +40,7 @@ read -s -p "Test account password: " LT_PW && export LT_PW && echo   # 파일·�
 | 10~20분 | 13:30~13:40 | 늦은 로그인 5%(처음 2분). 전원 정답 1번(처음 1분, 10% 오답) → 홈 화면 2초마다 잔액·거래 내역·퀴즈 상태 | 이벤트 |
 
 - 사용자 1명 = 2초마다 3건 = 1.5 RPS (NFR-01 가정) → 사용자 수 = `TARGET_RPS ÷ 1.5`
-- 20분이라 access token(15분)을 넘는다 → refresh 쿠키로 갱신 (`POST /api/auth/refresh`)
+- 20분이라 access token(15분)을 넘는다 → refresh 쿠키로 갱신 (`POST /api/auth/refresh`). k6 는 기본으로 iteration 마다 cookie 를 지우므로 `noCookiesReset: true` 로 유지한다 (#372)
 
 | `TARGET_RPS` (전체) | 사용자 = 계정 | 로그인 몰림 /s | 정답 제출 /s (처음 1분) | EC2 2대 나누기 (대당) |
 |---|---|---|---|---|
@@ -61,10 +61,10 @@ read -s -p "Quiz answer: " QUIZ_ANSWER && export QUIZ_ANSWER && echo
 
 # 1번 서버 — 계정 1 ~ 3334
 sleep $(( $(date -d '13:20' +%s) - $(date +%s) )) && \
-  EVENT_ID=<새 id> TARGET_RPS=5000 ACCOUNT_FROM=1 k6 run 04-event-timeline.js
+  EVENT_ID=<새 id> TARGET_RPS=5000 ACCOUNT_FROM=1 k6 run --summary-export results/04-s1.json 04-event-timeline.js
 # 2번 서버 — 계정 3335 ~ 6667
 sleep $(( $(date -d '13:20' +%s) - $(date +%s) )) && \
-  EVENT_ID=<새 id> TARGET_RPS=5000 ACCOUNT_FROM=3335 k6 run 04-event-timeline.js
+  EVENT_ID=<새 id> TARGET_RPS=5000 ACCOUNT_FROM=3335 k6 run --summary-export results/04-s2.json 04-event-timeline.js
 ```
 
 - 두 대의 `ACCOUNT_FROM` 이 겹치지 않게 (겹치면 같은 계정이 두 번 정답 → 409)
