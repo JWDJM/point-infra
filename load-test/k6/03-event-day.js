@@ -18,7 +18,9 @@
 //   read -s -p "Test account password: " LT_PW && export LT_PW && echo
 //   export BASE_URL=https://<prod 도메인>
 //   read -s -p "Quiz answer: " QUIZ_ANSWER && export QUIZ_ANSWER && echo
-//   EVENT_ID=evt-lt-1210a k6 run 03-event-day.js
+//   EVENT_ID=evt-lt-1210a k6 run --summary-export results/03-event-day-<이름>.json 03-event-day.js
+// 요약 화면은 k6 기본 요약을 쓴다. 결과 파일은 --summary-export 로 남긴다
+//   (외부 jslib.k6.io import 를 쓰지 않는다 — prod VPC DNS Firewall 이 허용 목록 밖 도메인을 막는다, #255·#372)
 // 설정 (환경 변수):
 //   BASE_URL      대상 주소 (필수, 예: https://<prod 도메인>)
 //   LT_PW          테스트 계정 비밀번호 (필수)
@@ -39,7 +41,6 @@ import http from 'k6/http';
 import exec from 'k6/execution';
 import { check, sleep } from 'k6';
 import { Counter, Rate, Trend } from 'k6/metrics';
-import { textSummary } from 'https://jslib.k6.io/k6-summary/0.1.0/index.js';
 
 // ---------- 설정 ----------
 // prod 전용 (dev 는 최소 사양이라 보내지 않는다)
@@ -230,16 +231,8 @@ export default function (data) {
   think();
 }
 
-// ---------- 끝나고 1번: 이벤트 최종 상태 + 화면 요약 + 파일 저장 ----------
+// ---------- 끝나고 1번: 이벤트 최종 상태 ----------
 export function teardown() {
   const res = http.get(`${BASE}/api/events/${EVENT_ID}/status`, { timeout: '10s' });
   console.log(`event ${EVENT_ID} after test: ${res.status} ${res.body}`);
-}
-
-export function handleSummary(data) {
-  const stamp = new Date().toISOString().slice(0, 19).replace(/:/g, '-');
-  return {
-    stdout: textSummary(data, { indent: ' ', enableColors: true }),
-    [`results/03-event-day-prod-${stamp}.json`]: JSON.stringify(data, null, 2),
-  };
 }

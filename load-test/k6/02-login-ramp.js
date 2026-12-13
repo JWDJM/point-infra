@@ -4,10 +4,12 @@
 // 단계마다 결과를 따로 보여 주고, 한 단계에서 실패율이 5% 를 넘으면 테스트를 자동으로 멈춘다 (prod 보호).
 // 요청 구성은 login-heavy.js 와 같다: 95% 로그인, 5% 무작위 요청 (비교 가능하게).
 //
-// 실행 (load-test/k6 에서 — 결과 파일이 load-test/k6/results/ 에 저장된다):
+// 실행 (load-test/k6 에서):
 //   read -s -p "Test account password: " LT_PW && export LT_PW && echo
 //   export BASE_URL=https://<prod 도메인>
-//   k6 run 02-login-ramp.js
+//   k6 run --summary-export results/02-login-ramp-<이름>.json 02-login-ramp.js
+// 요약 화면은 k6 기본 요약을 쓴다. 결과 파일은 --summary-export 로 남긴다
+//   (외부 jslib.k6.io import 를 쓰지 않는다 — prod VPC DNS Firewall 이 허용 목록 밖 도메인을 막는다, #255·#372)
 // 설정 (환경 변수):
 //   BASE_URL      대상 주소 (필수, 예: https://<prod 도메인>)
 //   LT_PW         테스트 계정 비밀번호 (필수, 파일에 적지 않는다)
@@ -21,7 +23,6 @@ import http from 'k6/http';
 import exec from 'k6/execution';
 import { check } from 'k6';
 import { Counter, Rate, Trend } from 'k6/metrics';
-import { textSummary } from 'https://jslib.k6.io/k6-summary/0.1.0/index.js';
 
 // ---------- 설정 ----------
 // prod 전용 (dev 는 최소 사양이라 RPS 를 올리면 어차피 전부 오류 — 보내지 않는다)
@@ -165,14 +166,4 @@ export default function () {
   const step = currentStep();
   if (Math.random() * 100 < PROBE_PCT) probe(step);
   else login(step);
-}
-
-// ---------- 끝나고 1번: 화면 요약 + 파일 저장 ----------
-// 결과 파일: 실행한 폴더의 results/ 아래 (예: results/02-login-ramp-prod-2026-12-09T08-00-00.json)
-export function handleSummary(data) {
-  const stamp = new Date().toISOString().slice(0, 19).replace(/:/g, '-');
-  return {
-    stdout: textSummary(data, { indent: ' ', enableColors: true }),
-    [`results/02-login-ramp-prod-${stamp}.json`]: JSON.stringify(data, null, 2),
-  };
 }
