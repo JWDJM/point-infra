@@ -49,11 +49,14 @@ patches:
       - op: add
         path: /spec/triggers/-
         value: { type: cron, metadata: { timezone: Asia/Seoul, start: "45 16 13 12 *", end: "0 18 13 12 *", desiredReplicas: "4" } }
-  # [임시 — 테스트 후 삭제, #388] point-query 사전 확장 — HPA 는 시간 지정이 없어 merge 되는 순간부터 min 8 (되돌리는 PR 필요)
-  #   Round 2(2026-12-11) 이벤트 시작 뒤 HPA 가 2 → 10 으로 늦게 늘어나 Hikari pending·p99 지연. 안정 구간은 6~9 pod
+  # [임시 — 테스트 후 삭제, #388] point-query 사전 확장 — HPA 는 시간 지정이 없어 merge 되는 순간부터 min 10 (되돌리는 PR 필요)
+  #   Round 2(2026-12-11) 이벤트 시작 뒤 HPA 가 2 → 10 으로 늦게 늘어나 Hikari pending·p99 지연
+  #   Round 3(2026-12-13, 5,000 RPS) min 8 에서 시작해 곧바로 max 10 → 7,000 RPS 용 min 10 / max 14
+  #   connection 최대: point-query 14 × 10 + user-service 6 × 10 + point-command 10 × 10 = 300 (RDS 알람 330 아래)
   - target: { kind: HorizontalPodAutoscaler, name: point-query }
     patch: |-
-      - { op: replace, path: /spec/minReplicas, value: 8 }
+      - { op: replace, path: /spec/minReplicas, value: 10 }
+      - { op: replace, path: /spec/maxReplicas, value: 14 }
 images:   # CI 가 태그를 자동 커밋 (옛 overlays/aws 의 값을 그대로 옮겼다 — 사람·AI 가 newTag 를 수정하지 않는다, bump 경로 변경은 #84)
   - name: db-migration   # newTag 는 backend CI 봇이 추가한다 (직접 수정 금지)
     newName: ACCOUNT_ID.dkr.ecr.ap-northeast-2.amazonaws.com/db-migration
