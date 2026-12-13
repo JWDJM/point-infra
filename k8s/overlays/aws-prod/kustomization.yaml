@@ -32,23 +32,23 @@ patches:
   - target: { kind: ConfigMap, name: db-migration-config }
     patch: |-
       - { op: add, path: /metadata/annotations, value: { argocd.argoproj.io/sync-wave: "-2" } }
-  # [임시 — 테스트 후 삭제, #388] 이벤트 재현 테스트용 사전 확장: 2026-12-13 16:45~18:00 KST 에만 (k6 16:50 실행 · 이벤트 16:55 시작, 재시도 포함) (기존 수요일 cron 은 그대로)
+  # [임시 — 테스트 후 삭제, #388] 이벤트 재현 테스트용 사전 확장: 2026-12-13 20:35~21:40 KST 에만 (20,000 RPS — k6 20:40 실행, 재시도 포함) (기존 수요일 cron 은 그대로)
   #   날짜 cron 이라 지우지 않으면 내년 12-13 에 다시 동작한다
   - target: { kind: ScaledObject, name: event-service }
     patch: |-
       - op: add
         path: /spec/triggers/-
-        value: { type: cron, metadata: { timezone: Asia/Seoul, start: "45 16 13 12 *", end: "0 18 13 12 *", desiredReplicas: "40" } }
+        value: { type: cron, metadata: { timezone: Asia/Seoul, start: "35 20 13 12 *", end: "40 21 13 12 *", desiredReplicas: "40" } }
   - target: { kind: ScaledObject, name: user-service }
     patch: |-
       - op: add
         path: /spec/triggers/-
-        value: { type: cron, metadata: { timezone: Asia/Seoul, start: "45 16 13 12 *", end: "0 18 13 12 *", desiredReplicas: "4" } }
+        value: { type: cron, metadata: { timezone: Asia/Seoul, start: "35 20 13 12 *", end: "40 21 13 12 *", desiredReplicas: "8" } }
   - target: { kind: ScaledObject, name: point-command }   # 당첨 보상 Stream consumer — 수요일 cron 과 같은 4
     patch: |-
       - op: add
         path: /spec/triggers/-
-        value: { type: cron, metadata: { timezone: Asia/Seoul, start: "45 16 13 12 *", end: "0 18 13 12 *", desiredReplicas: "4" } }
+        value: { type: cron, metadata: { timezone: Asia/Seoul, start: "35 20 13 12 *", end: "40 21 13 12 *", desiredReplicas: "4" } }
   # [임시 — 테스트 후 삭제, #388] point-query 사전 확장 — HPA 는 시간 지정이 없어 merge 되는 순간부터 min 10 (되돌리는 PR 필요)
   #   Round 2(2026-12-11) 이벤트 시작 뒤 HPA 가 2 → 10 으로 늦게 늘어나 Hikari pending·p99 지연
   #   Round 3(2026-12-13, 5,000 RPS) min 8 에서 시작해 곧바로 max 10 → 7,000 RPS 용 min 10 / max 14
