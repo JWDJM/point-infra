@@ -89,6 +89,12 @@ variable "monitoring_interval_seconds" {
   }
 }
 
+variable "apply_immediately" {
+  description = "true 면 instance class·파라미터 변경을 유지 관리 기간을 기다리지 않고 바로 적용한다 (Multi-AZ 면 failover 1~2분 끊김). 평소 false"
+  type        = bool
+  default     = false
+}
+
 variable "performance_insights_enabled" {
   description = "Performance Insights (DB Load · wait event · SQL 별, 1초 단위). 켜고 끌 때 downtime·reboot 없음. 부하 테스트에서 1분 평균 CPU 로 안 보이는 순간 대기를 보려고 prod 에서 켠다 (#372)"
   type        = bool
