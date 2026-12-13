@@ -140,7 +140,7 @@ resource "aws_db_instance" "this" {
   copy_tags_to_snapshot     = true
 
   auto_minor_version_upgrade = true
-  apply_immediately          = false # 파라미터·클래스 변경은 유지 관리 기간에
+  apply_immediately          = var.apply_immediately # 평소 false — 파라미터·클래스 변경은 유지 관리 기간에
 
   # postgresql 로그(에러·느린 쿼리·락 대기)를 CloudWatch Logs 로. 로그 그룹은 아래에서 먼저 만든다 (보관 기간 지정)
   enabled_cloudwatch_logs_exports = ["postgresql"]

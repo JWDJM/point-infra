@@ -8,8 +8,11 @@ module "rds" {
   allowed_security_group_ids = [] # 30-cluster 가 노드 SG 규칙을 추가
   # replication_source_cidrs 기본값 = GCP Cloud SQL 대역 10.30.0.0/20 (논리 복제 구독, ADR-0020)
 
-  engine_version           = "16.16"
-  instance_class           = "db.t4g.medium"
+  engine_version = "16.16"
+  # 2026-12-13 부하 테스트 20,000 RPS 용 (#372): t4g.medium(2 vCPU) 은 약 6,800 RPS 에서 CPU 1분 평균 70%, 순간 대기(BEGIN 1초+)
+  #   → 20,000 RPS 는 약 3배 → 8 vCPU. 테스트 뒤 크기를 다시 정한다
+  instance_class           = "db.m7g.2xlarge"
+  apply_immediately        = true # [임시] 테스트 일정 때문에 바로 적용 (failover 1~2분). 테스트 뒤 false 로
   multi_az                 = true
   allocated_storage_gb     = 50
   max_allocated_storage_gb = 200
@@ -19,8 +22,9 @@ module "rds" {
 
   # CloudWatch 알람 → SNS → Slack (#140, #355). 나머지 기준값은 모듈 기본값 (디스크 5GB, CPU 80%, slot WAL 50%)
   alarm_topic_arn = module.alerting.topic_arn
-  # db.t4g.medium 기본 max_connections = LEAST(DBInstanceClassMemory/9531392, 5000) ≈ 400 대 → 약 80%. 실제 값은 SHOW max_connections 로 확인 후 조정
-  alarm_connections = 330
+  # 기본 max_connections = LEAST(DBInstanceClassMemory/9531392, 5000). db.m7g.2xlarge(32GiB) ≈ 3,400 대 → 앱 풀 합계(20k 때 약 620)보다 넉넉.
+  #   알람은 t4g.medium 때 값(330)을 쓰면 20k 테스트에서 바로 울린다 → 800. 실제 값은 SHOW max_connections 로 확인 후 조정
+  alarm_connections = 800
 
   # Performance Insights — 1분 평균 CPU 70% 인데 BEGIN 이 1초를 넘긴 순간 대기를 wait event·SQL 별로 보려고 (2026-12-13 부하 테스트 Round 4, #372)
   performance_insights_enabled = true
