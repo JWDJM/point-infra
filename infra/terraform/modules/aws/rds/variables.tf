@@ -89,6 +89,18 @@ variable "monitoring_interval_seconds" {
   }
 }
 
+variable "performance_insights_enabled" {
+  description = "Performance Insights (DB Load · wait event · SQL 별, 1초 단위). 켜고 끌 때 downtime·reboot 없음. 부하 테스트에서 1분 평균 CPU 로 안 보이는 순간 대기를 보려고 prod 에서 켠다 (#372)"
+  type        = bool
+  default     = false
+}
+
+variable "performance_insights_retention_days" {
+  description = "Performance Insights 보존 기간 (일). 7 = 기본값(무료 구간)"
+  type        = number
+  default     = 7
+}
+
 variable "deletion_protection" {
   description = "삭제 보호. 켜면 destroy 전 최종 스냅샷도 남긴다"
   type        = bool

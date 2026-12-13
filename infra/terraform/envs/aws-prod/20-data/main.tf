@@ -21,6 +21,9 @@ module "rds" {
   alarm_topic_arn = module.alerting.topic_arn
   # db.t4g.medium 기본 max_connections = LEAST(DBInstanceClassMemory/9531392, 5000) ≈ 400 대 → 약 80%. 실제 값은 SHOW max_connections 로 확인 후 조정
   alarm_connections = 330
+
+  # Performance Insights — 1분 평균 CPU 70% 인데 BEGIN 이 1초를 넘긴 순간 대기를 wait event·SQL 별로 보려고 (2026-12-13 부하 테스트 Round 4, #372)
+  performance_insights_enabled = true
 }
 
 module "redis" {
