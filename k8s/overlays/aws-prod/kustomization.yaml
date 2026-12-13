@@ -32,36 +32,6 @@ patches:
   - target: { kind: ConfigMap, name: db-migration-config }
     patch: |-
       - { op: add, path: /metadata/annotations, value: { argocd.argoproj.io/sync-wave: "-2" } }
-  # [임시 — 테스트 후 삭제, #388] 이벤트 재현 테스트용 사전 확장: 2026-12-13 20:40~21:45 KST 에만 (20,000 RPS — k6 20:45 실행, 재시도 포함) (기존 수요일 cron 은 그대로)
-  #   날짜 cron 이라 지우지 않으면 내년 12-13 에 다시 동작한다
-  - target: { kind: ScaledObject, name: event-service }
-    patch: |-
-      - op: add
-        path: /spec/triggers/-
-        value: { type: cron, metadata: { timezone: Asia/Seoul, start: "40 20 13 12 *", end: "45 21 13 12 *", desiredReplicas: "40" } }
-  - target: { kind: ScaledObject, name: user-service }
-    patch: |-
-      - op: add
-        path: /spec/triggers/-
-        value: { type: cron, metadata: { timezone: Asia/Seoul, start: "40 20 13 12 *", end: "45 21 13 12 *", desiredReplicas: "8" } }
-  - target: { kind: ScaledObject, name: point-command }   # 당첨 보상 Stream consumer — 수요일 cron 과 같은 4
-    patch: |-
-      - op: add
-        path: /spec/triggers/-
-        value: { type: cron, metadata: { timezone: Asia/Seoul, start: "40 20 13 12 *", end: "45 21 13 12 *", desiredReplicas: "4" } }
-  # [임시 — 테스트 후 삭제, #388] point-query 사전 확장 — HPA 는 시간 지정이 없어 merge 되는 순간부터 min 10 (되돌리는 PR 필요)
-  #   Round 2(2026-12-11) 이벤트 시작 뒤 HPA 가 2 → 10 으로 늦게 늘어나 Hikari pending·p99 지연
-  #   Round 3(2026-12-13, 5,000 RPS) min 8 에서 시작해 곧바로 max 10 → Round 4(7,000) min 10 / max 14 → 12 pod 로 약 4,500 query RPS
-  #   20,000 RPS(point-query 약 13,300 RPS) 용 min 28 / max 40 — RDS db.m7g.2xlarge(#504) 적용 뒤 merge (t4g.medium 이면 connection 한도 약 400 에 닿는다)
-  #   connection 최대: point-query 40 × 10 + user-service 12 × 10 + point-command 10 × 10 = 620 (RDS 알람 800 아래)
-  - target: { kind: HorizontalPodAutoscaler, name: point-query }
-    patch: |-
-      - { op: replace, path: /spec/minReplicas, value: 28 }
-      - { op: replace, path: /spec/maxReplicas, value: 40 }
-  # [임시 — 테스트 후 삭제, #388] user-service 상한 6 → 12 — 20,000 RPS login 약 44/s × bcrypt 약 70ms ≈ 3.1 core (Round 4 실측: 16/s 에 약 1.14 core)
-  - target: { kind: ScaledObject, name: user-service }
-    patch: |-
-      - { op: replace, path: /spec/maxReplicaCount, value: 12 }
 images:   # CI 가 태그를 자동 커밋 (옛 overlays/aws 의 값을 그대로 옮겼다 — 사람·AI 가 newTag 를 수정하지 않는다, bump 경로 변경은 #84)
   - name: db-migration   # newTag 는 backend CI 봇이 추가한다 (직접 수정 금지)
     newName: ACCOUNT_ID.dkr.ecr.ap-northeast-2.amazonaws.com/db-migration
