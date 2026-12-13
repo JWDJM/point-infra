@@ -149,6 +149,11 @@ resource "aws_db_instance" "this" {
   monitoring_interval = var.monitoring_interval_seconds
   monitoring_role_arn = aws_iam_role.monitoring.arn
 
+  # Performance Insights — 저장 데이터는 RDS 와 같은 CMK 로 암호화 (CKV_AWS_354). 한 번 켠 뒤에는 키를 바꿀 수 없다
+  performance_insights_enabled          = var.performance_insights_enabled
+  performance_insights_kms_key_id       = var.performance_insights_enabled ? aws_kms_key.this.arn : null
+  performance_insights_retention_period = var.performance_insights_enabled ? var.performance_insights_retention_days : null
+
   tags = var.tags
 }
 
