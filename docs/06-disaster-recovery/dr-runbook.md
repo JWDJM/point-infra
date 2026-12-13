@@ -484,10 +484,20 @@ TRUNCATE users.app_user, users.user_credential, users.refresh_token, asset.linke
 #### 4단계 — GCP DB: 구독 다시 걸기
 
 같은 접속에서 이어서 한다. 구독을 걸려면 GCP DB 가 AWS DB 에 접속할 비밀번호(`dr_replicator`)가 필요하다. 명령줄에 직접 쓰지 않고 **입력 칸으로** 받는다.
+
+> ⚠️ **`\prompt` 는 입력한 글자를 화면에 그대로 보여 준다** (`-W` 의 `Password:` 와 다르다). 2026-12-13 리셋에서 이 화면을 그대로 복사해 공유하는 바람에 비밀번호가 노출돼 교체해야 했다 (#279). 그래서 입력 전후로 화면 표시를 끄고 켠다:
+```sql
+\! stty -echo
+```
 ```sql
 \prompt 'dr_replicator 비밀번호: ' pw
 ```
-→ `dr_replicator 비밀번호:` 가 나오면 **비밀번호만** 붙여 넣고 Enter. ⚠️ 이 줄을 다음 줄과 같이 붙여 넣으면 다음 줄이 비밀번호로 들어가 버린다.
+→ `dr_replicator 비밀번호:` 가 나오면 **비밀번호만** 붙여 넣고 Enter (화면에 안 보이는 게 정상). ⚠️ 이 줄을 다음 줄과 같이 붙여 넣으면 다음 줄이 비밀번호로 들어가 버린다.
+```sql
+\! stty echo
+```
+→ 화면 표시를 다시 켠다. 이후 입력이 안 보이면 이 줄을 한 번 더 넣는다.
+- `stty` 가 동작하지 않아 비밀번호가 화면에 보였다면: **그 화면을 복사·공유하지 않는다.** 결과를 공유할 때는 비밀번호 줄을 지우고 붙인다. 이미 공유했다면 `dr_replicator` 비밀번호를 교체한다 (등급 ③)
 ```sql
 \set rds_conninfo 'host=<AWS DB 주소> port=5432 dbname=point user=dr_replicator sslmode=require password=' :pw
 ```
@@ -522,15 +532,16 @@ SELECT rolname, rolcanlogin FROM pg_roles WHERE rolname IN ('user_service','poin
 
 #### 6단계 — 양쪽 데이터가 같은지 확인
 
-`<재구독 시각>` 에는 4단계를 한 시각을 `2026-12-13 19:00:00` 처럼 넣는다.
+`<재구독 시각>` 에는 4단계를 한 시각을 `2026-12-13 19:00:00` 처럼 넣는다. 결과는 **파드 안 파일**(`-o`)로 저장한다 — 출력을 `>` 로 작업 서버 파일에 보내면 `Password:` 안내까지 파일로 들어가 화면이 멈춘 것처럼 보인다 (2026-12-13 실측).
 ```bash
-kubectl -n default exec -it dr-reset -- psql "host=<AWS DB 주소> port=5432 dbname=point user=dr_replicator sslmode=require" -W \
-  -v since='<재구독 시각>+09' -f /tmp/verify-consistency.sql | tee ~/verify-rds.txt
 kubectl -n default exec -it dr-reset -- psql "host=<GCP DB 주소> port=5432 dbname=point user=postgres sslmode=require" -W \
-  -v since='<재구독 시각>+09' -f /tmp/verify-consistency.sql | tee ~/verify-cloudsql.txt
-diff ~/verify-rds.txt ~/verify-cloudsql.txt
+  -v since='<재구독 시각>+09' -f /tmp/verify-consistency.sql -o /tmp/verify-cloudsql.txt
+kubectl -n default exec -it dr-reset -- psql "host=<AWS DB 주소> port=5432 dbname=point user=dr_replicator sslmode=require" -W \
+  -v since='<재구독 시각>+09' -f /tmp/verify-consistency.sql -o /tmp/verify-rds.txt
+kubectl -n default exec dr-reset -- diff /tmp/verify-rds.txt /tmp/verify-cloudsql.txt
 ```
-→ 결과의 **[1] 표별 건수**와 **[2] 지문(내용을 숫자 하나로 요약한 값)** 이 두 파일에서 같으면 성공. **[5] drift**(지갑 잔액과 원장 합계의 차이)는 0 이어야 한다. 두 명령을 하는 사이에도 AWS 에 새 데이터가 들어오므로 [1] 의 "마지막 시각" 은 조금 다를 수 있다.
+→ 화면에는 `== [0] …` ~ `== [6] …` 제목만 나온다 (결과는 파일에).
+→ `diff` 결과에서 다른 곳이 **[0] 실행 시각**과 **[6] heartbeat 시각** 두 군데뿐이면 성공 (두 명령을 실행한 시각이 달라서 생기는 차이). **[1] 표별 건수·[2] 지문(내용을 숫자 하나로 요약한 값)·[5] drift(지갑 잔액과 원장 합계의 차이, 0 이어야 한다)** 가 같아야 한다. 마지막 `exit code 1` 은 diff 가 "차이 있음" 을 알리는 값이라 오류가 아니다.
 
 결과 파일에는 회원 번호 등이 들어 있다 → **이슈에는 건수와 "같음/다름" 만 쓰고**, 파일은 올리지 않는다.
 
