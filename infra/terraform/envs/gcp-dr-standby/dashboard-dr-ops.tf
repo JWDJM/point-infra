@@ -29,7 +29,7 @@ resource "google_monitoring_dashboard" "dr_ops" {
       tiles = [
         # ---------- 요약 줄 — 지금 숫자와 색(초록 정상 · 노랑 주의 · 빨강 위험)으로 한눈에. 아래 그래프는 원인 찾기용 ----------
         {
-          xPos = 0, yPos = 0, width = 2, height = 3
+          width = 2, height = 3
           widget = {
             title = "외부 접속 성공 %"
             scorecard = {
@@ -43,7 +43,7 @@ resource "google_monitoring_dashboard" "dr_ops" {
           }
         },
         {
-          xPos = 2, yPos = 0, width = 2, height = 3
+          xPos = 2, width = 2, height = 3
           widget = {
             title = "5xx 비율 %"
             scorecard = {
@@ -57,7 +57,7 @@ resource "google_monitoring_dashboard" "dr_ops" {
           }
         },
         {
-          xPos = 4, yPos = 0, width = 2, height = 3
+          xPos = 4, width = 2, height = 3
           widget = {
             title = "응답 p95 (ms)"
             scorecard = {
@@ -71,7 +71,7 @@ resource "google_monitoring_dashboard" "dr_ops" {
           }
         },
         {
-          xPos = 6, yPos = 0, width = 2, height = 3
+          xPos = 6, width = 2, height = 3
           widget = {
             title = "재시작 (최근 10분)"
             scorecard = {
@@ -85,7 +85,7 @@ resource "google_monitoring_dashboard" "dr_ops" {
           }
         },
         {
-          xPos = 8, yPos = 0, width = 2, height = 3
+          xPos = 8, width = 2, height = 3
           widget = {
             title = "Cloud SQL CPU %"
             scorecard = {
@@ -99,7 +99,7 @@ resource "google_monitoring_dashboard" "dr_ops" {
           }
         },
         {
-          xPos = 10, yPos = 0, width = 2, height = 3
+          xPos = 10, width = 2, height = 3
           widget = {
             title = "Cloud SQL 디스크 %"
             scorecard = {
@@ -114,7 +114,7 @@ resource "google_monitoring_dashboard" "dr_ops" {
         },
         # ① 좌상단 — 사용자가 들어올 수 있나 (DNS 를 따라간다: 전환 뒤에는 GCP 를 본다)
         {
-          xPos = 0, yPos = 3, width = 6, height = 4
+          yPos = 3, width = 6, height = 4
           widget = {
             title = "① 외부 접속 — 지역별 성공 비율 (1 = 정상)"
             xyChart = {
@@ -139,7 +139,7 @@ resource "google_monitoring_dashboard" "dr_ops" {
         },
         # ② 둘째 줄 왼쪽 — 사용자 요청: 응답 코드별 요청 수 (5xx 가 늘면 앱·DB 문제)
         {
-          xPos = 0, yPos = 7, width = 6, height = 4
+          yPos = 7, width = 6, height = 4
           widget = {
             title = "② 사용자 요청 — 응답 코드별 req/s (GKE Gateway)"
             xyChart = {
@@ -198,7 +198,7 @@ resource "google_monitoring_dashboard" "dr_ops" {
         },
         # ③ GKE — 파드별 CPU (core)
         {
-          xPos = 0, yPos = 11, width = 4, height = 4
+          yPos = 11, width = 4, height = 4
           widget = {
             title = "③ 파드 CPU (core) — point 네임스페이스"
             xyChart = {
@@ -265,7 +265,7 @@ resource "google_monitoring_dashboard" "dr_ops" {
         },
         # ③ GKE — 노드 CPU (노드 2대 고정 → 꽉 차면 Pending, #392)
         {
-          xPos = 0, yPos = 15, width = 6, height = 4
+          yPos = 15, width = 6, height = 4
           widget = {
             title = "③ 노드 CPU 사용률 (%) — 노드별"
             xyChart = {
@@ -304,7 +304,7 @@ resource "google_monitoring_dashboard" "dr_ops" {
         },
         # ④ Cloud SQL — DB 세션 종류별 (평시 상황판 "읽는 법" 과 같은 구분). 앱 세션 = 파드 수 × 10 → 한도에 닿으면 앱이 연결을 못 얻는다 (#392)
         {
-          xPos = 0, yPos = 19, width = 6, height = 4
+          yPos = 19, width = 6, height = 4
           widget = {
             title = "④ DB 세션 — 종류별 (앱 = 파드 수 × 10, 승격 뒤 복제 구독은 0 이 정상)"
             xyChart = {
