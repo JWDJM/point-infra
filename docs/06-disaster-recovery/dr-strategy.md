@@ -75,4 +75,4 @@
 ## 6. Failback 원칙
 - Failback은 **긴급하지 않다.** 계획된 점검 시간에 수행한다.
 - 방향을 뒤집은 논리 복제(Cloud SQL PUBLICATION → RDS SUBSCRIPTION) 또는 덤프/복원으로 RDS를 최신화한 뒤 전환. RDS 에만 커밋된 행이 있으면 역방향 apply 가 고유키 충돌로 멈추므로 먼저 따로 빼 둔다 (ADR-0020).
-- 상세: [dr-runbook.md §3](dr-runbook.md)
+- 상세: [dr-runbook.md §5](dr-runbook.md#5-failback-절차-계획된-점검)

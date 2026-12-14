@@ -10,6 +10,8 @@ RDS (PUBLICATION dr_publication, slot dr_subscription) ◀── 접속·수신 
 |---|---|---|
 | `publication.sql` | RDS | 복제 계정(`dr_replicator`), Publication(복제 대상 테이블만), pg_cron heartbeat |
 | `subscription.sql` | Cloud SQL | Subscription (초기 복사 후 변경분 수신) |
+| `reverse-publication.sql` | Cloud SQL | **Failback 시에만 사용** — 역방향 복제 계정(`dr_reverse_replicator`)·Publication(heartbeat 제외 6개) 생성. RDS 측 구독은 `reverse-subscription.sql` ([dr-runbook §5-1](../docs/06-disaster-recovery/dr-runbook.md#5-1-failback--gcp-데이터를-aws-로-가져오기) 4단계) |
+| `reverse-subscription.sql` | RDS | **Failback 시에만 사용** — 사전 확인 후 복제 대상 테이블 초기화·역방향 구독(`dr_reverse_subscription`) 생성, 하단에 해제 명령. 실행은 사람만 (AGENTS §4 예외 #521, [dr-runbook §5-1](../docs/06-disaster-recovery/dr-runbook.md#5-1-failback--gcp-데이터를-aws-로-가져오기) 5·9단계) |
 
 - 순서: Flyway 양쪽 적용 → `publication.sql` → `subscription.sql`
 - 트랜잭션 단위·커밋 순서로 적용된다 → 원장과 지갑이 같은 트랜잭션 경계에서 끊긴다

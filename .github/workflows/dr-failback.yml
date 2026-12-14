@@ -2,7 +2,7 @@
 # 설계: docs/06-disaster-recovery/dr-runbook.md §5
 #
 # ⚠️ Failback 은 Failover 와 다르다. Failover 는 "승인 1회 후 콘솔 0" 을 목표로 전 과정을 자동화하지만,
-#    Failback 은 '계획된 점검'이며 runbook §5 의 데이터 단계(2 동기화, 6-x Redis 되감기·대사, 7 복제 재구성)는
+#    Failback 은 '계획된 점검'이며 runbook §5-1 의 데이터 단계(2~9 동기화·검증, 11 Redis 되감기·대사, 12 복제 재구성)는
 #    사람의 판단이 필요하다 — 동기화 방식(역방향 복제 vs 덤프·복원)이 상황에 따라 다르고(ADR-0020),
 #    대사는 아직 수동 쿼리다(ADR-0018 후속). 그래서 이 워크플로는 '결정론적인 앞·뒤 단계'만 자동화하고,
 #    데이터 단계는 운영자가 runbook §5 를 보며 직접 수행한 뒤 stage 를 올린다.
@@ -15,13 +15,13 @@ on:
         type: choice
         required: true
         options:
-          - verify            # §5-1: AWS 정상화·aws-prod plan 무변경 확인 (읽기)
-          - teardown-compute  # §5-8: gcp-dr-compute destroy (데이터 동기화·DNS 전환·복제 재구성 완료 후)
+          - verify            # §5-1 1단계: AWS 정상화·aws-prod plan 무변경 확인 (읽기)
+          - teardown-compute  # §5-1 13단계: gcp-dr-compute destroy (데이터 동기화·DNS 전환·복제 재구성 완료 후)
       confirm:
         description: "'FAILBACK' 입력 시 실행"
         required: true
       data_steps_done:
-        description: "teardown-compute 전용: §5 의 2·4·5·6·7 단계(동기화·검증·DNS 전환·Redis 되감기·정방향 복제 재구성)를 모두 끝냈는가"
+        description: "teardown-compute 전용: runbook §5-1 의 2~12단계(동기화·검증·DNS 전환·Redis 되감기·정방향 복제 재구성)를 모두 끝냈는가"
         type: boolean
         default: false
 
@@ -40,7 +40,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      # ---- §5-1: AWS 정상화 확인 (읽기) ----
+      # ---- §5-1 1단계: AWS 정상화 확인 (읽기) ----
       - name: "[verify] AWS prod 무변경 plan"
         if: inputs.stage == 'verify'
         uses: aws-actions/configure-aws-credentials@v4
@@ -67,22 +67,22 @@ jobs:
         if: inputs.stage == 'verify'
         run: |
           cat <<'EOF' >> "$GITHUB_STEP_SUMMARY"
-          ### 다음 (runbook §5, 자동화 아님 — 운영자 수행)
-          1. RDS slot `dr_subscription` 제거, AWS 보상 consumer 는 축소 유지 (§5-1)
-          2. RDS ← Cloud SQL 동기화 (역방향 복제 또는 덤프·복원 — 상황에 맞게, ADR-0020) (§5-2)
-          3. 점검(쓰기 동결) → 최종 동기화 + 행 수/체크섬 검증 (§5-3,4)
-          4. DNS 를 AWS 로 전환 (§5-5)
-          5. Redis consumer group 되감기·재개·DLQ·대사 (§5-6-x)
-          6. 정방향 복제 재구성 (§5-7)
-          완료 후: stage=teardown-compute, data_steps_done=true 로 재실행
+          ### 다음 (runbook §5-1, 자동화 아님 — 운영자 수행)
+          1. 사전 점검(failback-preflight.sql) + RDS slot `dr_subscription` 제거, AWS 보상 consumer 는 꺼 둔 채 유지 (2단계)
+          2. RDS 에만 있는 데이터 목록 저장 → Cloud SQL 역방향 발행 → RDS 비우기·역방향 구독(사람 작성) → 초기 복사 (3~6단계)
+          3. Cloud SQL 쓰기 멈춤 → 최종 비교(verify-consistency.sql) → RDS 구독 제거·보정 (7~9단계)
+          4. DNS 를 AWS 로 전환 (10단계)
+          5. Redis consumer group 되감기·재개·DLQ·대사 (11단계)
+          6. 정방향 복제 재구성 (12단계 = §5-2 3~6단계)
+          완료 후: stage=teardown-compute, data_steps_done=true 로 재실행 (13단계)
           EOF
 
-      # ---- §5-8: 컴퓨팅 비용 원복 ----
+      # ---- §5-1 13단계: 컴퓨팅 비용 원복 ----
       - name: "[teardown] 데이터 단계 완료 확인 게이트"
         if: inputs.stage == 'teardown-compute'
         run: |
           if [ "${{ inputs.data_steps_done }}" != "true" ]; then
-            echo "::error::§5 의 2·4·5·6·7 단계를 끝내지 않았다. destroy 하면 미동기화 데이터가 사라질 수 있다. data_steps_done=true 로 확인 후 재실행."
+            echo "::error::§5-1 의 2~12단계를 끝내지 않았다. destroy 하면 미동기화 데이터가 사라질 수 있다. data_steps_done=true 로 확인 후 재실행."
             exit 1
           fi
       - name: "[teardown] GCP 인증"
