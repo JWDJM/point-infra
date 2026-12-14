@@ -18,7 +18,8 @@ module "vpc" {
   enable_private_endpoints = true    # Interface 엔드포인트 + S3 엔드포인트 정책 (#256) — AZ 마다 (interface_endpoint_subnet_count 기본 3)
   dns_firewall_mode        = "block" # DNS Firewall: 허용 목록 밖은 NODATA — dev ALERT 관찰·BLOCK 확인 후 같은 목록으로 (#255)
   # 서비스 자체 도메인 — VPC 안의 부하 발생기(k6)가 ALB 로 요청하려면 이름이 풀려야 한다 (#372)
-  dns_firewall_extra_domains = ["alliwant.store", "*.alliwant.store"]
+  # storage.googleapis.com: point-command 가 DR 깃발(GCS 공개 객체)을 읽는다 — 깃발이 aws 일 때만 보상 consumer 동작 (ADR-0031)
+  dns_firewall_extra_domains = ["alliwant.store", "*.alliwant.store", "storage.googleapis.com"]
   log_archive_to_s3          = true # Flow Logs·DNS 쿼리 로그를 로그 아카이브 S3 에도 (#459)
   tags                       = local.tags
 }

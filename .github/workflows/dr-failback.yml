@@ -1,29 +1,31 @@
-# AWS 정상화 후 GCP → AWS 로 되돌리는 계획된 점검 (Failback)
-# 설계: docs/06-disaster-recovery/dr-runbook.md §5
+# AWS 정상화 후 GCP → AWS 로 되돌리는 계획된 점검 (Failback) — ADR-0031, point-infra#543
+# 설계·FAIL 대응표: docs/06-disaster-recovery/dr-runbook.md §5-1
 #
-# ⚠️ Failback 은 Failover 와 다르다. Failover 는 "승인 1회 후 콘솔 0" 을 목표로 전 과정을 자동화하지만,
-#    Failback 은 '계획된 점검'이며 runbook §5-1 의 데이터 단계(2~9 동기화·검증, 11 Redis 되감기·대사, 12 복제 재구성)는
-#    사람의 판단이 필요하다 — 동기화 방식(역방향 복제 vs 덤프·복원)이 상황에 따라 다르고(ADR-0020),
-#    대사는 아직 수동 쿼리다(ADR-0018 후속). 그래서 이 워크플로는 '결정론적인 앞·뒤 단계'만 자동화하고,
-#    데이터 단계는 운영자가 runbook §5 를 보며 직접 수행한 뒤 stage 를 올린다.
+# 사람이 하는 일은 "실행 1번 + 승인 4번" 이다. 명령·비밀번호 입력이 없다.
+#   ① 점검     1단계 AWS 무변경 plan · 2 사전 점검 · 3 RDS 단독 데이터 0건 · 4 Cloud SQL 역방향 발행
+#   ② 복귀     5·6 역방향 구독·초기 복사 → 7 Cloud SQL 쓰기 중단 → 8 최종 비교 → 9 정리 → 10 DNS AWS → 스모크   (멈추지 않는다)
+#   ③ 복제 재구성  12 정방향 복제 (RDS → Cloud SQL)
+#   ④ 정리     13 임시 파드 삭제 + gcp-dr-compute destroy
+#   (11단계 보상 재개는 없다 — point-command 가 DR 깃발이 aws 로 바뀌면 스스로 재개한다, point-backend#82)
+#
+# DB 단계는 GitHub runner 가 아니라 AWS 공용 작업 서버에서 실행된다 (RDS·Cloud SQL 양쪽 사설망 접속):
+#   runner → SSM Run Command(역할 gha-dr-failback: 이 서버에 AWS-RunShellScript 만) → 같은 커밋의 scripts/dr/failback/run.sh
+#   비밀번호는 서버가 Secrets Manager 에서 읽어 임시 파드 파일로만 넘긴다 (로그·명령줄에 남지 않는다)
+#
+# Failover(dr-failover.yml)와 그 스크립트는 이 워크플로가 바꾸지 않는다. 같은 concurrency 그룹이라 동시에 돌지 않는다.
 name: dr-failback
 on:
   workflow_dispatch:
     inputs:
-      stage:
-        description: "실행할 단계 (runbook §5 순서대로 하나씩 올린다)"
+      mode:
+        description: "failback = 전체 절차 (승인 4번) / reopen-gcp-writes = 비상용, ② 중 7단계 뒤 실패로 멈출 때 GCP 쓰기 재개"
         type: choice
         required: true
-        options:
-          - verify            # §5-1 1단계: AWS 정상화·aws-prod plan 무변경 확인 (읽기)
-          - teardown-compute  # §5-1 13단계: gcp-dr-compute destroy (데이터 동기화·DNS 전환·복제 재구성 완료 후)
+        default: failback
+        options: [failback, reopen-gcp-writes]
       confirm:
         description: "'FAILBACK' 입력 시 실행"
         required: true
-      data_steps_done:
-        description: "teardown-compute 전용: runbook §5-1 의 2~12단계(동기화·검증·DNS 전환·Redis 되감기·정방향 복제 재구성)를 모두 끝냈는가"
-        type: boolean
-        default: false
 
 permissions:
   contents: read
@@ -31,76 +33,147 @@ permissions:
 
 concurrency: { group: dr, cancel-in-progress: false }   # failover 와 같은 그룹 — 동시에 돌지 않게
 
+env:
+  AWS_REGION: ap-northeast-2
+  CLOUDSQL_INSTANCE: point-dr-pg   # promote-cloudsql.sh 와 같은 standby 인스턴스
+
 jobs:
-  failback:
-    if: inputs.confirm == 'FAILBACK'
+  check:
+    name: "① 점검 (1~4단계)"
+    if: inputs.confirm == 'FAILBACK' && inputs.mode == 'failback'
     runs-on: ubuntu-latest
-    environment: dr-production      # 승인 필요 (ADR-0011)
+    environment: dr-production      # 승인 1/4
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
 
-      # ---- §5-1 1단계: AWS 정상화 확인 (읽기) ----
-      - name: "[verify] AWS prod 무변경 plan"
-        if: inputs.stage == 'verify'
-        uses: aws-actions/configure-aws-credentials@v4
+      - name: "[1] DR 깃발이 gcp 인지 (지금 GCP 가 서비스 중)"
+        run: |
+          flag=$(curl -sf "https://storage.googleapis.com/point-platform-dr-dns-flag/dr-flag")
+          [ "$flag" = gcp ] || { echo "::error::DR 깃발이 '${flag}' — Failover 상태가 아니다. Failback 할 것이 없다"; exit 1; }
+          echo "DR 깃발 = gcp"
+
+      # ---- 1단계: AWS 정상화 확인 (읽기) — 30-cluster 는 runner 가 EKS API 밖이라 20-data(RDS) 로 확인 ----
+      - uses: aws-actions/configure-aws-credentials@v4
         with:
           role-to-assume: ${{ secrets.AWS_TF_PLAN_ROLE_ARN }}
-          aws-region: ap-northeast-2
-      - name: "[verify] setup terraform"
-        if: inputs.stage == 'verify'
-        uses: hashicorp/setup-terraform@v4
-      # 30-cluster 는 CI runner 가 EKS API 허용 IP 밖이라 plan 이 막힌다(§4.1⑤(2)) → EKS API 가 필요 없는
-      # 20-data(RDS) 계층으로 "AWS DB 정상화" 를 확인한다.
-      - name: "[verify] aws-prod/20-data plan (무변경 = AWS 정상)"
-        if: inputs.stage == 'verify'
+          aws-region: ${{ env.AWS_REGION }}
+      - uses: hashicorp/setup-terraform@v4
+      - name: "[1] aws-prod/20-data plan (무변경 = AWS 정상)"
         working-directory: infra/terraform/envs/aws-prod/20-data
-        # terraform-apply.yml 과 같은 입력 — Slack 값이 빠지면 plan 에 알림 연결 변경이 생겨 "무변경" 판정이 깨진다
-        env:
+        env:   # terraform-apply.yml 과 같은 입력 — Slack 값이 빠지면 알림 연결 변경이 생겨 "무변경" 판정이 깨진다
           TF_VAR_state_bucket: ${{ secrets.TF_STATE_BUCKET }}
           TF_VAR_slack_team_id: ${{ vars.SLACK_TEAM_ID }}
           TF_VAR_slack_channel_ids: ${{ vars.SLACK_ALERT_CHANNEL_IDS || '{}' }}
         run: |
           terraform init -input=false -backend-config="bucket=$TF_VAR_state_bucket"
-          terraform plan -input=false -detailed-exitcode || {
+          terraform plan -input=false -lock=false -detailed-exitcode || {
             code=$?
-            [ "$code" = "2" ] && { echo "::warning::plan 에 변경이 있다 — AWS 상태 점검 필요"; exit 1; }
+            [ "$code" = "2" ] && { echo "::error::plan 에 변경이 있다 — AWS 상태 점검 필요"; exit 1; }
             exit $code
           }
           echo "AWS prod plan 무변경 — 정상화 확인" >> "$GITHUB_STEP_SUMMARY"
-      - name: "[verify] 다음 단계 안내"
-        if: inputs.stage == 'verify'
-        run: |
-          cat <<'EOF' >> "$GITHUB_STEP_SUMMARY"
-          ### 다음 (runbook §5-1, 자동화 아님 — 운영자 수행)
-          1. 사전 점검(failback-preflight.sql) + RDS slot `dr_subscription` 제거, AWS 보상 consumer 는 꺼 둔 채 유지 (2단계)
-          2. RDS 에만 있는 데이터 목록 저장 → Cloud SQL 역방향 발행 → RDS 비우기·역방향 구독(사람 작성) → 초기 복사 (3~6단계)
-          3. Cloud SQL 쓰기 멈춤 → 최종 비교(verify-consistency.sql) → RDS 구독 제거·보정 (7~9단계)
-          4. DNS 를 AWS 로 전환 (10단계)
-          5. Redis consumer group 되감기·재개·DLQ·대사 (11단계)
-          6. 정방향 복제 재구성 (12단계 = §5-2 3~6단계)
-          완료 후: stage=teardown-compute, data_steps_done=true 로 재실행 (13단계)
-          EOF
 
-      # ---- §5-1 13단계: 컴퓨팅 비용 원복 ----
-      - name: "[teardown] 데이터 단계 완료 확인 게이트"
-        if: inputs.stage == 'teardown-compute'
-        run: |
-          if [ "${{ inputs.data_steps_done }}" != "true" ]; then
-            echo "::error::§5-1 의 2~12단계를 끝내지 않았다. destroy 하면 미동기화 데이터가 사라질 수 있다. data_steps_done=true 로 확인 후 재실행."
-            exit 1
-          fi
-      - name: "[teardown] GCP 인증"
-        if: inputs.stage == 'teardown-compute'
-        uses: google-github-actions/auth@v3
+      - uses: google-github-actions/auth@v3
         with:
           workload_identity_provider: ${{ vars.GCP_TF_WIF_PROVIDER }}
           service_account: ${{ vars.GCP_DR_SA }}
-      - name: "[teardown] setup gcloud/terraform"
-        if: inputs.stage == 'teardown-compute'
-        uses: hashicorp/setup-terraform@v4
-      - name: "[teardown] terraform destroy envs/gcp-dr-compute"
-        if: inputs.stage == 'teardown-compute'
+      - uses: google-github-actions/setup-gcloud@v3
+      - name: Cloud SQL 사설 IP 조회 (로그에 가린다)
+        run: ./scripts/dr/failback/cs-host.sh
+
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_DR_FAILBACK_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+      - name: "[2~4] 사전 점검 · RDS 단독 데이터 0건 · 역방향 발행 (작업 서버)"
+        run: ./scripts/dr/failback/ssm-exec.sh check
+      - name: 다음 안내
+        run: |
+          cat <<'EOF' >> "$GITHUB_STEP_SUMMARY"
+          ### ✅ ① 점검 완료
+          다음 **② 복귀** 를 승인하면 5~10단계가 멈추지 않고 이어진다 (사용자 쓰기 중단 약 5~10분).
+          승인 전에 사용자 공지("포인트 사용 일시 중단")를 올린다.
+          EOF
+
+  return:
+    name: "② 복귀 (5~10단계, 멈추지 않음)"
+    needs: check
+    runs-on: ubuntu-latest
+    environment: dr-production      # 승인 2/4
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ vars.GCP_TF_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_DR_SA }}
+      - uses: google-github-actions/setup-gcloud@v3
+      - name: Cloud SQL 사설 IP 조회 (로그에 가린다)
+        run: ./scripts/dr/failback/cs-host.sh
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_DR_FAILBACK_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+      - name: "[5~9] 역방향 구독 → 쓰기 중단 → 최종 비교 → 정리 (작업 서버)"
+        run: ./scripts/dr/failback/ssm-exec.sh return
+      - name: "[10] DNS 를 AWS 로 (깃발 aws → 보상 consumer 자동 재개)"
+        run: ./scripts/dr/switch-dns.sh to-aws
+      - name: "[10] AWS 스모크 테스트"
+        env:
+          SMOKE_EMAIL: ${{ secrets.DR_SMOKE_EMAIL }}
+          SMOKE_PASSWORD: ${{ secrets.DR_SMOKE_PASSWORD }}
+        run: ./scripts/dr/failback/smoke-aws.sh
+      - name: 다음 안내
+        run: |
+          cat <<'EOF' >> "$GITHUB_STEP_SUMMARY"
+          ### ✅ ② 복귀 완료 — 서비스가 AWS 로 돌아왔다
+          브라우저(시크릿 창)에서 로그인 → 잔액 → 내역 → 포인트 사용 1건을 확인한 뒤 **③ 복제 재구성** 을 승인한다.
+          EOF
+
+  resubscribe:
+    name: "③ 복제 재구성 (12단계)"
+    needs: return
+    runs-on: ubuntu-latest
+    environment: dr-production      # 승인 3/4
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ vars.GCP_TF_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_DR_SA }}
+      - uses: google-github-actions/setup-gcloud@v3
+      - name: Cloud SQL 사설 IP 조회 (로그에 가린다)
+        run: ./scripts/dr/failback/cs-host.sh
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_DR_FAILBACK_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+      - name: "[12] 정방향 복제 재구성 (작업 서버)"
+        run: ./scripts/dr/failback/ssm-exec.sh resubscribe
+
+  cleanup:
+    name: "④ 정리 (13단계)"
+    needs: resubscribe
+    runs-on: ubuntu-latest
+    environment: dr-production      # 승인 4/4
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_DR_FAILBACK_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+      - name: "[13] 임시 파드 삭제 (작업 서버)"
+        env: { CS_HOST: "-" }   # cleanup 은 DB 에 접속하지 않는다
+        run: ./scripts/dr/failback/ssm-exec.sh cleanup
+      - uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ vars.GCP_TF_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_DR_SA }}
+      - uses: hashicorp/setup-terraform@v4
+      - name: "[13] terraform destroy envs/gcp-dr-compute"
         working-directory: infra/terraform/envs/gcp-dr-compute
         env:
           TF_VAR_gcp_state_bucket: ${{ vars.GCP_TF_STATE_BUCKET }}   # standby state 읽기 (terraform_remote_state)
@@ -108,4 +181,26 @@ jobs:
         run: |
           terraform init -input=false -backend-config="bucket=$TF_VAR_gcp_state_bucket"
           terraform destroy -auto-approve -input=false
-          echo "gcp-dr-compute destroy 완료 — standby(Cloud SQL·Static IP)는 유지" >> "$GITHUB_STEP_SUMMARY"
+          echo "### ✅ Failback 완료 — gcp-dr-compute destroy (standby 의 Cloud SQL·Static IP 는 유지)" >> "$GITHUB_STEP_SUMMARY"
+
+  reopen:
+    name: "비상: GCP 쓰기 재개"
+    if: inputs.confirm == 'FAILBACK' && inputs.mode == 'reopen-gcp-writes'
+    runs-on: ubuntu-latest
+    environment: dr-production
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ vars.GCP_TF_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_DR_SA }}
+      - uses: google-github-actions/setup-gcloud@v3
+      - name: Cloud SQL 사설 IP 조회 (로그에 가린다)
+        run: ./scripts/dr/failback/cs-host.sh
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_DR_FAILBACK_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+      - name: Cloud SQL 앱 계정 로그인 복구 (작업 서버)
+        run: ./scripts/dr/failback/ssm-exec.sh reopen

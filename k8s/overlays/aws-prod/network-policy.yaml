@@ -1,6 +1,7 @@
 # 환경별 CIDR 이 필요한 NetworkPolicy — aws-prod (#254). 환경 공통 정책(기본 차단·DNS·Prometheus)은 components/aws/network-policy.yaml
 # Public 서브넷 = ALB(targetType ip → 파드로 직접 전달), Data 서브넷 = RDS·Redis (network-design §1, modules/aws/vpc 입력과 같은 값)
 # 앱 파드는 AWS API 를 직접 부르지 않는다 (ServiceAccount 에 Pod Identity·IRSA 없음 — 시크릿은 ESO 가 가져온다) → 443 egress 는 열지 않는다
+#   예외: point-command 의 DR 깃발 읽기 (맨 아래 allow-dr-flag-egress, ADR-0031)
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -79,3 +80,22 @@ spec:
         - ipBlock: { cidr: 10.30.0.0/20 }
       ports:
         - { protocol: TCP, port: 5432 }
+---
+# point-command → DR 깃발 (GCS 공개 객체 storage.googleapis.com) 443 — 보상 consumer 가 깃발이 aws 일 때만 동작 (ADR-0031, point-backend#82)
+#   GCS 는 고정 IP 대역이 없어 CIDR 로 좁힐 수 없다 → 사설 대역을 뺀 443 만 열고, 이름은 DNS Firewall 이 storage.googleapis.com 만 허용한다
+#   (10-network dns_firewall_extra_domains). 다른 앱 파드는 그대로 443 egress 없음
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-dr-flag-egress
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+spec:
+  podSelector:
+    matchLabels: { app: point-command }
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - ipBlock: { cidr: 0.0.0.0/0, except: [10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16] }
+      ports:
+        - { protocol: TCP, port: 443 }

@@ -53,7 +53,7 @@
 | infra | `terraform-apply.yml` | push main (infra/terraform/**), 수동(root 선택) | 바뀐 AWS root 를 순서대로(global → dev 10·20 → prod 10·20, `vars.TF_ACTIVE_ENVS` 에 있는 환경만) plan(`gha-terraform-plan`) → `terraform-apply` environment 승인 → apply(`gha-terraform-apply`). `vars.TF_APPLY_ENABLED` 일 때만. **30-cluster 는 제외** — runner IP 가 EKS API 허용 목록 밖이라 승인된 사람이 로컬 plan·apply (AGENTS §4 예외, #116). GCP `envs/gcp-dr-standby` 는 별도 job: plan(`gha-tf-plan-gcp`) → 같은 environment 승인 → apply(`gha-tf-apply-gcp`), `vars.GCP_TF_ENABLED` 일 때만 (#147). `envs/shared-vpn` 은 shared job: 한 job 에서 AWS·GCP 역할을 함께 가장해 plan → 같은 environment 승인 → apply, AWS·GCP apply job 뒤에 실행(skip 이면 진행, 실패면 멈춤). `GCP_TF_ENABLED` 이고 `TF_ACTIVE_ENVS` 에 prod 가 있을 때만 (#296). gcp-dr-compute 는 dr-failover.yml **실행 커밋의 `infra/terraform` 이 main 최신과 다르면 detect·apply 에서 멈춘다** — 실패한 실행은 re-run 하지 말고 `gh workflow run terraform-apply.yml -f root=<root>` 로 최신 main 에서 다시 실행 (`scripts/ci/assert-terraform-current.sh`, #237) |
 | infra | `drift-detect.yml` | 주 1회 cron(월 09:00 KST) + 수동 | `terraform-apply.yml` 과 같은 root(AWS global·`TF_ACTIVE_ENVS` 의 10·20, `GCP_TF_ENABLED` 면 gcp-dr-standby)를 `plan -detailed-exitcode` → drift 면 `[drift]` 이슈 생성(열려 있으면 댓글), plan 실패 root 도 이슈에 적고 워크플로 실패. 읽기 역할(gha-terraform-plan, gha-tf-plan-gcp) 재사용, 리소스 주소·동작만 쓰고 계정 ID·ARN 가림 (`scripts/ci/drift-detect.sh`, #202). **30-cluster 는 제외** — CI 가 EKS API 에 닿지 않는다(#116), 사람이 로컬 plan 으로 확인 |
 | infra | `dr-failover.yml` | workflow_dispatch | DR 전환 (승인 필수) |
-| infra | `dr-failback.yml` | workflow_dispatch | AWS 복귀 |
+| infra | `dr-failback.yml` | workflow_dispatch | AWS 복귀 — job 4개(① 점검 → ② 복귀 → ③ 복제 재구성 → ④ 정리) 각각 `dr-production` 승인. DB 단계는 SSM → 작업 서버 (ADR-0031) |
 
 ## 3. 인증 (Access Key 0개)
 

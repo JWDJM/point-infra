@@ -58,15 +58,16 @@ module "app_secrets" {
   source = "../../../modules/aws/app-secrets"
   name   = local.name
   secrets = {
-    db-migration  = "db-migration Job - point_migrator DB credentials"
-    user-service  = "user-service - user_service DB credentials, JWT private key"
-    point-command = "point-command - point_command DB credentials, JWT public key, Redis endpoint"
-    point-query   = "point-query - point_query DB credentials, JWT public key"
-    event-service = "event-service - JWT public key, admin API token, Redis endpoint"
-    grafana       = "Grafana admin login (admin-user, admin-password)"
-    argocd        = "ArgoCD admin login (admin.password bcrypt hash, admin.passwordMtime)"
-    alertmanager  = "Alertmanager Slack incoming webhook URL (slack-webhook-url) - prod only"
-    dr-replicator = "RDS logical replication account dr_replicator (password) - prod only, used by cdc/publication.sql and Cloud SQL subscription"
+    db-migration      = "db-migration Job - point_migrator DB credentials"
+    user-service      = "user-service - user_service DB credentials, JWT private key"
+    point-command     = "point-command - point_command DB credentials, JWT public key, Redis endpoint"
+    point-query       = "point-query - point_query DB credentials, JWT public key"
+    event-service     = "event-service - JWT public key, admin API token, Redis endpoint"
+    grafana           = "Grafana admin login (admin-user, admin-password)"
+    argocd            = "ArgoCD admin login (admin.password bcrypt hash, admin.passwordMtime)"
+    alertmanager      = "Alertmanager Slack incoming webhook URL (slack-webhook-url) - prod only"
+    dr-replicator     = "RDS logical replication account dr_replicator (password) - prod only, used by cdc/publication.sql and Cloud SQL subscription"
+    dr-cloudsql-admin = "Cloud SQL (DR standby) admin postgres (password) - prod only, read by ops server during dr-failback.yml (ADR-0031)"
   }
   recovery_window_days = 7
   tags                 = local.tags

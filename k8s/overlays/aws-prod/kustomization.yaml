@@ -17,6 +17,12 @@ resources:
 components:
   - ../../components/aws
 patches:
+  # DR 깃발 주소 — point-command 보상 consumer 는 이 값이 aws 일 때만 동작한다 (ADR-0031, point-backend#82).
+  #   Failover 로 깃발이 gcp 가 되면 스스로 멈추고, Failback 10단계에서 aws 로 돌아오면 스스로 재개한다 (Failback 11단계 PR 불필요)
+  #   이 주소에 닿는 길: network-policy.yaml allow-dr-flag-egress + 10-network DNS Firewall 허용
+  - target: { kind: ConfigMap, name: point-command-config }
+    patch: |-
+      - { op: add, path: /data/DR_FLAG_URL, value: "https://storage.googleapis.com/point-platform-dr-dns-flag/dr-flag" }
   # point-query GC 를 G1 으로 고정 (#388). memory limit 512Mi 라 JVM 이 SerialGC 를 자동 선택 → Round 5 (2026-12-13) burst 때
   #   pause 최대 약 450ms · GC 정지 시간 비율 4~12% → Hikari pending 약 1,400 · p99 3.5s. image 재빌드 없이 env 로 JVM 옵션 추가
   #   (Dockerfile ENTRYPOINT 의 -XX:MaxRAMPercentage=75 는 그대로). 효과는 Round 6 에서 jvm_gc_pause_seconds 로 확인

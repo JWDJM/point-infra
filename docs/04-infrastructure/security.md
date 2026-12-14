@@ -36,6 +36,7 @@ CVE-2026-00000 exp:2027-01-09
 | Role | 신뢰 주체 | 권한 요약 |
 |---|---|---|
 | `gha-terraform-plan` | GitHub OIDC (point-infra 의 PR·main·`dr-production` environment(dr-failback verify), immutable sub 정확히 일치) | `ReadOnlyAccess` + state 버킷의 `*.tflock` 쓰기만 (`global/aws/github-oidc`) |
+| `gha-dr-failback` | GitHub OIDC (point-infra 의 `dr-production` environment 만 — main 한정 + 승인자) | Name 태그 `point-prod-ops-terraform` 인스턴스에 `ssm:SendCommand`(`AWS-RunShellScript` 문서만) + 명령 결과 읽기 + `ec2:DescribeInstances`. 작업 서버가 관리자 권한이라 승인으로 통제한다 — 보내는 명령은 워크플로 파일에 고정, 같은 커밋의 `scripts/dr/failback/run.sh` 만 실행 (`global/aws/github-oidc`, ADR-0031) |
 | `gha-terraform-apply` | GitHub OIDC (point-infra 의 environment `terraform-apply` 만 — environment 는 main 만 배포 허용 + 승인자 지정) | `AdministratorAccess` + deny 가드레일(IAM 사용자·Access Key 생성, state 버킷 삭제·버전 관리 해제 금지). 세션 최대 2시간 |
 | `gha-ecr-push` | GitHub OIDC (point-backend·point-frontend 의 main 브랜치만, immutable sub 정확히 일치) | `ecr:GetAuthorizationToken` + 지정한 ECR 저장소에 push·레이어 읽기(`GetDownloadUrlForLayer`, ECR→AR 복사용)만 (`global/aws/github-oidc`) |
 | `karpenter-controller` | Pod Identity | EC2 생성/삭제, SQS 인터럽트 큐 |

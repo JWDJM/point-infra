@@ -21,6 +21,7 @@
 | `argocd-secret` (argocd ns, **Merge** — 차트 Secret 에 키만 추가) | `point-<env>/argocd` | — | `admin.password` ← `adminPassword`(bcrypt 해시), `admin.passwordMtime` ← `adminPasswordMtime` (ArgoCD admin 로그인, #381 — `k8s/platform/argocd/README.md`) |
 | `alertmanager-slack` (monitoring ns) | `point-prod/alertmanager` (**prod 만**) | — | `slack-webhook-url` (Slack `#point-alert` Incoming Webhook, #200) |
 | — (K8s Secret 없음, 운영자 전용) | `point-prod/dr-replicator` (**prod 만**) | `dr_replicator` | `password` — `cdc/publication.sql` 실행·Cloud SQL 구독 접속 정보에 쓴다 (#321, #297) |
+| — (K8s Secret 없음, 작업 서버 전용) | `point-prod/dr-cloudsql-admin` (**prod 만**) | Cloud SQL `postgres` (관리 계정) | `password` — `dr-failback.yml` 이 작업 서버에서 읽어 Failback 임시 파드에만 넘긴다 (ADR-0031, #543) |
 | `db-migration-cloudsql-db` | `point-prod/db-migration` (**prod 만**, 키 `CLOUDSQL_DB_URL` 추가) | `point_migrator` (Cloud SQL) | `DB_URL` ← `CLOUDSQL_DB_URL`, `DB_USERNAME`, `DB_PASSWORD` (ADR-0025, #363) |
 
 - `DB_URL` = `jdbc:postgresql://<envs/aws-<env>/20-data output rds_endpoint>:5432/point?sslmode=require` (`rds.force_ssl=1`)

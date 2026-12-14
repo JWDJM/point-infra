@@ -263,3 +263,77 @@ resource "aws_iam_role_policy" "dr_archive_export" {
   role   = aws_iam_role.dr_archive_export.id
   policy = data.aws_iam_policy_document.dr_archive_export.json
 }
+
+# --- DR Failback 자동화 (.github/workflows/dr-failback.yml, ADR-0031, #543) -------------------------
+# 작업 서버(point-prod-ops-terraform)에 SSM Run Command(AWS-RunShellScript)를 보내고 결과를 읽는 것만 허용한다.
+# 서버 역할이 관리자 권한이라 "명령 전송 = 서버 권한" 이다 → 신뢰는 dr-production environment(main 한정 + 승인자) 만,
+# 대상은 Name 태그가 작업 서버인 인스턴스 1대와 AWS-RunShellScript 문서로 좁힌다. 서버는 같은 커밋의 스크립트만 실행한다
+data "aws_iam_policy_document" "dr_failback_trust" {
+  statement {
+    actions = ["sts:AssumeRoleWithWebIdentity"]
+
+    principals {
+      type        = "Federated"
+      identifiers = [aws_iam_openid_connect_provider.github.arn]
+    }
+
+    condition {
+      test     = "StringEquals"
+      variable = "${local.oidc_host}:aud"
+      values   = ["sts.amazonaws.com"]
+    }
+
+    condition {
+      test     = "StringEquals"
+      variable = "${local.oidc_host}:sub"
+      values   = ["${local.terraform_subject_prefix}:environment:dr-production"]
+    }
+  }
+}
+
+resource "aws_iam_role" "dr_failback" {
+  name               = "gha-dr-failback"
+  description        = "GitHub Actions dr-failback (point-infra, environment dr-production) - SSM Run Command to prod ops server only (ADR-0031)"
+  assume_role_policy = data.aws_iam_policy_document.dr_failback_trust.json
+}
+
+data "aws_iam_policy_document" "dr_failback" {
+  # 작업 서버를 Name 태그로 찾는다 (Describe 는 리소스 단위로 제한할 수 없다)
+  statement {
+    sid       = "FindOpsServer"
+    actions   = ["ec2:DescribeInstances"]
+    resources = ["*"]
+  }
+
+  # 명령 전송: 인스턴스는 작업 서버 태그만
+  statement {
+    sid       = "SendToOpsServer"
+    actions   = ["ssm:SendCommand"]
+    resources = ["arn:${data.aws_partition.current.partition}:ec2:${var.region}:${data.aws_caller_identity.current.account_id}:instance/*"]
+    condition {
+      test     = "StringEquals"
+      variable = "ssm:resourceTag/Name"
+      values   = [local.dr_failback_ops_server_name]
+    }
+  }
+
+  # 명령 전송: 문서는 AWS-RunShellScript 만
+  statement {
+    sid       = "RunShellScriptOnly"
+    actions   = ["ssm:SendCommand"]
+    resources = ["arn:${data.aws_partition.current.partition}:ssm:${var.region}::document/AWS-RunShellScript"]
+  }
+
+  # 결과 읽기 (리소스 단위 제한 불가)
+  statement {
+    sid       = "ReadCommandResult"
+    actions   = ["ssm:GetCommandInvocation", "ssm:ListCommandInvocations"]
+    resources = ["*"]
+  }
+}
+
+resource "aws_iam_role_policy" "dr_failback" {
+  name   = "dr-failback-ssm"
+  role   = aws_iam_role.dr_failback.id
+  policy = data.aws_iam_policy_document.dr_failback.json
+}

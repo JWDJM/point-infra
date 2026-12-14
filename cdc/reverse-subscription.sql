@@ -1,5 +1,6 @@
 -- Failback 역방향 동기화 — RDS(운영) 측 테이블 초기화·역방향 구독 (dr-runbook §5-1 5단계, 9단계 정리) — point-infra#493
--- AGENTS §4 예외(point-infra#521): 본 파일은 AI 가 작성할 수 있으나, 팀원 1명 이상의 PR 승인 후 머지하고 실행은 사람만 한다
+-- AGENTS §4 예외(point-infra#521): 본 파일은 AI 가 작성할 수 있으나, 팀원 1명 이상의 PR 승인 후 머지하고, 실행은 사람 또는 사람이 승인한 워크플로만 한다
+--   실행 경로: 승인된 dr-failback.yml ② 복귀 job 이 작업 서버 임시 파드에서 실행 (scripts/dr/failback/steps/05-reverse-sub.sh, ADR-0031)
 -- 수행자: AWS DB 담당 + 확인자 (AGENTS §4.1 ③ — 실행 전 사전 계획 댓글, 실행 후 결과 댓글)
 --
 -- 목적: RDS 의 복제 대상 테이블을 비운 뒤 Cloud SQL 의 dr_reverse_publication 을 구독하여, DR 기간 데이터를 포함한
