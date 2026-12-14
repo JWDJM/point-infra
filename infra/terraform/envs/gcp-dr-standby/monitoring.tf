@@ -25,7 +25,7 @@ resource "google_monitoring_dashboard" "dr_standby" {
       tiles = [
         # ---------- 요약 줄 — 6개가 모두 초록이면 DR 대기 정상 ----------
         {
-          xPos = 0, yPos = 0, width = 2, height = 3
+          width = 2, height = 3
           widget = {
             title = "복제 신호 (commit/s)"
             scorecard = {
@@ -39,7 +39,7 @@ resource "google_monitoring_dashboard" "dr_standby" {
           }
         },
         {
-          xPos = 2, yPos = 0, width = 2, height = 3
+          xPos = 2, width = 2, height = 3
           widget = {
             title = "복제 구독 세션 (1 = 정상)"
             scorecard = {
@@ -52,7 +52,7 @@ resource "google_monitoring_dashboard" "dr_standby" {
           }
         },
         {
-          xPos = 4, yPos = 0, width = 2, height = 3
+          xPos = 4, width = 2, height = 3
           widget = {
             title = "VPN 터널 UP (4 = 정상)"
             scorecard = {
@@ -66,7 +66,7 @@ resource "google_monitoring_dashboard" "dr_standby" {
           }
         },
         {
-          xPos = 6, yPos = 0, width = 2, height = 3
+          xPos = 6, width = 2, height = 3
           widget = {
             title = "서비스 외부 접속 %"
             scorecard = {
@@ -80,7 +80,7 @@ resource "google_monitoring_dashboard" "dr_standby" {
           }
         },
         {
-          xPos = 8, yPos = 0, width = 2, height = 3
+          xPos = 8, width = 2, height = 3
           widget = {
             title = "Cloud SQL CPU %"
             scorecard = {
@@ -94,7 +94,7 @@ resource "google_monitoring_dashboard" "dr_standby" {
           }
         },
         {
-          xPos = 10, yPos = 0, width = 2, height = 3
+          xPos = 10, width = 2, height = 3
           widget = {
             title = "Cloud SQL 디스크 %"
             scorecard = {
@@ -110,7 +110,7 @@ resource "google_monitoring_dashboard" "dr_standby" {
 
         # ---------- 지금 열린 알림 · 세션 읽는 법 ----------
         {
-          xPos = 0, yPos = 3, width = 6, height = 4
+          yPos = 3, width = 6, height = 4
           widget = {
             title = "지금 열린 DR 알림"
             incidentList = {
@@ -140,7 +140,7 @@ resource "google_monitoring_dashboard" "dr_standby" {
 
         # ① 복제 신호 추이 — RDS pg_cron 이 1초마다 heartbeat → 정상이면 약 1 commit/s 로 평평하다
         {
-          xPos = 0, yPos = 7, width = 6, height = 4
+          yPos = 7, width = 6, height = 4
           widget = {
             title = "① 복제 신호 — point DB commit/s (평평하게 약 1 = 정상, 0 으로 떨어지면 복제 멈춤)"
             xyChart = {
@@ -179,7 +179,7 @@ resource "google_monitoring_dashboard" "dr_standby" {
         },
         # ③ DB 세션 — 종류별로 나눠 쌓는다 (합계 = 전체 연결 수)
         {
-          xPos = 0, yPos = 11, width = 6, height = 4
+          yPos = 11, width = 6, height = 4
           widget = {
             title = "③ DB 세션 — 종류별 (오른쪽 위 '읽는 법' 참고)"
             xyChart = {
@@ -221,7 +221,7 @@ resource "google_monitoring_dashboard" "dr_standby" {
         },
         # ④ DB 용량 — 승격 전에 여유가 있어야 DR 때 버틴다
         {
-          xPos = 0, yPos = 15, width = 12, height = 4
+          yPos = 15, width = 12, height = 4
           widget = {
             title = "④ Cloud SQL 용량 — CPU % · 디스크 % (70 주의 · 80~90 위험)"
             xyChart = {

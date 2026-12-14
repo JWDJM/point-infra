@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <!-- 스크립트가 꺼진 브라우저용 예비 새로고침. 보통은 아래 스크립트가 30초마다 새로고침한다 -->
+  <meta http-equiv="refresh" content="35">
+  <title>서비스 점검 중 · 포인트</title>
+  <!--
+    point-frontend src/pages/MaintenancePage.tsx (+ global.css 토큰, ui.module.css 버튼) 과 같은 모양 (ADR-0030, #508).
+    AWS 가 통째로 응답하지 않을 때 Route 53 이 보내는 페이지라 앱·API 를 부르지 않는다.
+    "다시 확인" = 페이지 새로고침. 주소(DNS)가 AWS·GCP 로 돌아가 있으면 원래 사이트가 열린다.
+    프론트 점검 화면을 바꾸면 이 파일도 같이 바꾼다.
+  -->
+  <style>
+    :root {
+      color-scheme: light;
+      --bg: #f2f4f6; --surface: #ffffff; --text: #191f28; --text-2: #4e5968; --muted: #8b95a1;
+      --brand: #2a78d6; --brand-strong: #1c5cab;
+      --good-text: #00813a; --warning-text: #8a5a00; --warning-soft: #fff5dc;
+      --shadow: 0 1px 2px rgba(0, 0, 0, 0.03);
+      --font: 'Pretendard', system-ui, -apple-system, 'Segoe UI', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        color-scheme: dark;
+        --bg: #0d0d0e; --surface: #1b1c1e; --text: #f2f3f5; --text-2: #c2c6cc; --muted: #8b95a1;
+        --brand: #3987e5; --brand-strong: #86b6ef;
+        --good-text: #2ec26a; --warning-text: #fab219; --warning-soft: #2e2510;
+        --shadow: none;
+      }
+    }
+    *, *::before, *::after { box-sizing: border-box; }
+    html, body {
+      margin: 0; background: var(--bg); color: var(--text);
+      font-family: var(--font); font-size: 15px; line-height: 1.5; -webkit-font-smoothing: antialiased;
+    }
+    h1, p { margin: 0; }
+    button { font: inherit; cursor: pointer; }
+
+    .screen { min-height: 100vh; display: flex; justify-content: center; padding: 48px 20px 32px; }
+    .panel {
+      width: 100%; max-width: 400px; display: flex; flex-direction: column;
+      align-items: center; text-align: center; gap: 24px;
+    }
+    .brand {
+      align-self: flex-start; display: flex; align-items: center; gap: 8px;
+      font-weight: 800; font-size: 18px; letter-spacing: -0.02em;
+    }
+    .logo {
+      width: 28px; height: 28px; border-radius: 9px; background: var(--brand); color: #fff;
+      display: grid; place-items: center; font-size: 15px; font-weight: 800;
+    }
+    .illustration {
+      margin-top: 40px; width: 88px; height: 88px; border-radius: 28px;
+      background: var(--warning-soft); color: var(--warning-text); display: grid; place-items: center;
+    }
+    .illustration svg { animation: spin 6s linear infinite; }
+    @media (prefers-reduced-motion: reduce) { .illustration svg { animation: none; } }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .text { display: flex; flex-direction: column; gap: 10px; }
+    .title { font-size: 26px; font-weight: 800; letter-spacing: -0.02em; }
+    .body { color: var(--text-2); font-size: 15px; line-height: 1.6; }
+    .safe {
+      display: flex; align-items: center; gap: 8px; padding: 12px 16px; border-radius: 14px;
+      background: var(--surface); box-shadow: var(--shadow); color: var(--good-text);
+      font-size: 14px; font-weight: 600;
+    }
+    .actions { width: 100%; display: flex; flex-direction: column; gap: 10px; margin-top: 8px; }
+    .button {
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      width: 100%; height: 54px; padding: 0 16px; border: none; border-radius: 14px;
+      background: var(--brand); color: #fff; font-weight: 650; font-size: 17px; white-space: nowrap;
+      transition: background 0.15s, opacity 0.15s, transform 0.08s;
+    }
+    .button:hover:not(:disabled) { background: var(--brand-strong); }
+    .button:active:not(:disabled) { transform: scale(0.98); }
+    .button:disabled { opacity: 0.4; }
+    .hint { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  </style>
+</head>
+<body>
+  <div class="screen">
+    <main class="panel" aria-labelledby="maintenance-title">
+      <span class="brand"><span class="logo" aria-hidden="true">P</span>포인트</span>
+      <span class="illustration" aria-hidden="true">
+        <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
+      </span>
+      <div class="text">
+        <h1 id="maintenance-title" class="title">서비스 점검 중이에요</h1>
+        <p class="body">더 안정적인 서비스를 위해 잠시 점검하고 있어요.<br>점검이 끝나면 자동으로 다시 연결돼요.</p>
+      </div>
+      <div class="safe">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5 10 17l9-10"/></svg>
+        보유 포인트와 이용 내역은 안전하게 보관돼 있어요
+      </div>
+      <div class="actions">
+        <button type="button" class="button" id="retry">지금 다시 시도</button>
+        <p class="hint" id="hint" aria-live="polite"></p>
+      </div>
+    </main>
+  </div>
+  <script>
+    (function () {
+      var INTERVAL = 30; // 초. 주소 TTL(60초)보다 짧게 — 복구 뒤 1분 안팎으로 원래 사이트로 돌아간다
+      var checkedAt = new Date();
+      var remaining = INTERVAL;
+      var time = new Intl.DateTimeFormat('ko-KR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+      var hint = document.getElementById('hint');
+      var retry = document.getElementById('retry');
+
+      function recheck() {
+        retry.disabled = true;
+        retry.textContent = '확인하는 중…';
+        hint.textContent = '연결 상태를 확인하고 있어요';
+        location.reload();
+      }
+      function render() {
+        hint.textContent = '마지막 확인 ' + time.format(checkedAt) + ' · ' + remaining + '초 뒤 다시 확인';
+      }
+      retry.addEventListener('click', recheck);
+      render();
+      setInterval(function () {
+        remaining -= 1;
+        if (remaining <= 0) { recheck(); return; }
+        render();
+      }, 1000);
+    })();
+  </script>
+</body>
+</html>

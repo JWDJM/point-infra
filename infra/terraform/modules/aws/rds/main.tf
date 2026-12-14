@@ -140,7 +140,7 @@ resource "aws_db_instance" "this" {
   copy_tags_to_snapshot     = true
 
   auto_minor_version_upgrade = true
-  apply_immediately          = false # 파라미터·클래스 변경은 유지 관리 기간에
+  apply_immediately          = var.apply_immediately # 평소 false — 파라미터·클래스 변경은 유지 관리 기간에
 
   # postgresql 로그(에러·느린 쿼리·락 대기)를 CloudWatch Logs 로. 로그 그룹은 아래에서 먼저 만든다 (보관 기간 지정)
   enabled_cloudwatch_logs_exports = ["postgresql"]
@@ -148,6 +148,11 @@ resource "aws_db_instance" "this" {
 
   monitoring_interval = var.monitoring_interval_seconds
   monitoring_role_arn = aws_iam_role.monitoring.arn
+
+  # Performance Insights — 저장 데이터는 RDS 와 같은 CMK 로 암호화 (CKV_AWS_354). 한 번 켠 뒤에는 키를 바꿀 수 없다
+  performance_insights_enabled          = var.performance_insights_enabled
+  performance_insights_kms_key_id       = var.performance_insights_enabled ? aws_kms_key.this.arn : null
+  performance_insights_retention_period = var.performance_insights_enabled ? var.performance_insights_retention_days : null
 
   tags = var.tags
 }

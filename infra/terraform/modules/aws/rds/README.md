@@ -13,6 +13,6 @@ RDS for PostgreSQL 16 (ADR-0013): 파라미터 그룹(논리 복제·force_ssl·
   | `<name>-rds-cpu-high` P2 | CPUUtilization 평균 | `alarm_cpu_percent` 80% 초과, 10분 |
   | `<name>-rds-connections-high` P2 | DatabaseConnections 최대 | `alarm_connections` 초과, 10분 — max_connections 의 약 80% 로 env 에서 지정 |
   - 수신 테스트: `aws cloudwatch set-alarm-state --alarm-name <알람> --state-value ALARM --state-reason test` (다음 평가 때 원래 상태로 돌아온다)
-- Performance Insights 는 아직 끈 상태 — 부하 테스트(#17) 뒤 결정 (Checkov baseline `CKV_AWS_353`)
+- Performance Insights: `performance_insights_enabled` (기본 끔, prod 만 켬 — 2026-12-13 부하 테스트 #372). 보존 `performance_insights_retention_days` 7일, RDS 와 같은 CMK 로 암호화. 켜고 끌 때 downtime·reboot 없음. dev(`db.t4g.micro`)는 끈 채로 둔다 (Checkov baseline `CKV_AWS_353`)
 
 입력·출력: `variables.tf`, `outputs.tf`. provider·backend 는 `envs/*` 에서만 선언한다.

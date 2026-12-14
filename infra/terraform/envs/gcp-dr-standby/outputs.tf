@@ -92,3 +92,8 @@ output "dr_archive_export_sa" {
   description = "이관 워크플로 GCP SA 이메일. point-infra 의 GitHub Variable GCP_DR_ARCHIVE_SA 에 넣는다 (#448)"
   value       = google_service_account.dr_archive_export.email
 }
+
+output "maintenance_ip" {
+  description = "점검 안내 페이지 고정 IP — Route 53 점검 페이지 레코드(ADR-0030)가 가리킨다 (#508)"
+  value       = google_compute_global_address.maintenance.address
+}

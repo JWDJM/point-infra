@@ -33,6 +33,7 @@
 | [0027](0027-terraform-argocd-app-injection.md) | Terraform 이 만드는 ArgoCD Application 은 클라우드 값(계정·프로젝트 ID) 주입이 필요한 것만 (ADR-0009 대체 — 부트스트랩 범위만 바뀌고 나머지 역할 분리는 그대로) | Accepted |
 | [0028](0028-dev-always-on-single-node-pool.md) | aws-dev 상시 운영, dev 노드 풀은 system + general (ADR-0022 의 dev 적용·ADR-0023 의 "작업할 때만 올림" 대체 — prod 는 그대로) | Accepted |
 | [0029](0029-dr-promote-least-privilege.md) | DR 승격을 상시 superuser 없이 point_migrator 최소권한으로 수행 | Proposed |
+| [0030](0030-maintenance-page-auto-failover.md) | AWS 장애 때 점검 안내 페이지 자동 표시·복구 시 자동 복귀 (Route 53 + GCS 점검 페이지·상시 로드밸런서) | Accepted |
 
 ## 템플릿
 ```markdown
