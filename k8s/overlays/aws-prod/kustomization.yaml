@@ -17,11 +17,6 @@ resources:
 components:
   - ../../components/aws
 patches:
-  # Failback 준비 (dr-runbook §5-1 1단계, #279): DR 기간 AWS 보상 Stream consumer 정지 — 장애 주입 해제 후 RDS 에 보상이 먼저
-  #   기록되어 Cloud SQL 과 갈라지는 것을 막는다. 밀린 보상은 11단계(6-2)에서 이 PR 을 Revert 해서 재개·재처리한다
-  - target: { kind: ConfigMap, name: point-command-config }
-    patch: |-
-      - { op: replace, path: /data/REWARD_STREAM_ENABLED, value: "false" }
   # point-query GC 를 G1 으로 고정 (#388). memory limit 512Mi 라 JVM 이 SerialGC 를 자동 선택 → Round 5 (2026-12-13) burst 때
   #   pause 최대 약 450ms · GC 정지 시간 비율 4~12% → Hikari pending 약 1,400 · p99 3.5s. image 재빌드 없이 env 로 JVM 옵션 추가
   #   (Dockerfile ENTRYPOINT 의 -XX:MaxRAMPercentage=75 는 그대로). 효과는 Round 6 에서 jvm_gc_pause_seconds 로 확인
