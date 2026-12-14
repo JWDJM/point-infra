@@ -82,7 +82,7 @@ resource "google_monitoring_uptime_check_config" "site" {
 
 resource "google_monitoring_alert_policy" "site_down" {
   project      = var.project_id
-  display_name = "[P1] 서비스 외부 접속 실패 — 2개 이상 지역 3분"
+  display_name = "[P1] 서비스 외부 접속 실패 — 2개 이상 지역 동시"
   combiner     = "OR"
   severity     = "CRITICAL"
 
@@ -92,7 +92,8 @@ resource "google_monitoring_alert_policy" "site_down" {
       filter          = "metric.type=\"monitoring.googleapis.com/uptime_check/check_passed\" AND metric.label.check_id=\"${google_monitoring_uptime_check_config.site.uptime_check_id}\" AND resource.type=\"uptime_url\""
       comparison      = "COMPARISON_GT"
       threshold_value = 1 # 실패 지역 수 > 1 → 2개 이상
-      duration        = "180s"
+      # 0s = 한 회차(60초 주기)에 2개 지역 이상이 동시에 실패하면 바로 (2026-12-14 전체 훈련: 3분 기준은 5~7분 뒤 도착). 한 지역 흔들림은 위 > 1 로 거른다
+      duration = "0s"
       aggregations {
         alignment_period     = "60s"
         per_series_aligner   = "ALIGN_NEXT_OLDER"
