@@ -14,8 +14,13 @@ module "eks" {
   api_allowed_cidrs       = var.api_allowed_cidrs
   alb_ingress_cidrs       = var.alb_ingress_cidrs
   alb_https_ingress_cidrs = var.alb_https_ingress_cidrs
-  # Route 53 헬스체크(ALB 응답 확인 → 실패 시 점검 페이지, ADR-0030 #508). AWS 관리형 목록이라 IP 를 Git 에 적지 않는다
-  alb_http_ingress_prefix_list_ids = [data.aws_ec2_managed_prefix_list.route53_healthchecks.id]
+  # Route 53 헬스체크(ALB 응답 확인 → 실패 시 점검 페이지, ADR-0030 #508). global/aws/dns 헬스체크 regions 와 같은 3개 리전 대역
+  # 출처: https://ip-ranges.amazonaws.com/ip-ranges.json service ROUTE53_HEALTHCHECKS (2026-12-14 KST 기준)
+  alb_http_healthcheck_cidrs = [
+    "54.248.220.0/26", "54.250.253.192/26",  # ap-northeast-1
+    "54.251.31.128/26", "54.255.254.192/26", # ap-southeast-1
+    "54.252.254.192/26", "54.252.79.128/26", # ap-southeast-2
+  ]
   # 사람 관리자(tfvars) + 공용 작업 서버 역할(10-network, #232)
   admin_principal_arns = concat(var.admin_principal_arns, compact([try(local.network.ops_role_arn, null)]))
 

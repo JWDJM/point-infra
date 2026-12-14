@@ -55,10 +55,15 @@ variable "alb_https_ingress_cidrs" {
   }
 }
 
-variable "alb_http_ingress_prefix_list_ids" {
-  description = "Gateway ALB(sg-alb) HTTP(80) 를 추가로 허용할 관리형 prefix list ID. Route 53 헬스체크(com.amazonaws.<region>.route53-healthchecks)용 — ADR-0030, #508. 비우면 규칙 없음"
+variable "alb_http_healthcheck_cidrs" {
+  description = "Gateway ALB(sg-alb) HTTP(80) 를 추가로 허용할 Route 53 헬스체크 확인 지점 CIDR — ADR-0030, #508. 비우면 규칙 없음. 헬스체크의 regions 와 같은 리전 대역만 넣는다 (관리형 prefix list 는 SG 규칙 한도를 최대 크기만큼 차지해 60 을 넘는다)"
   type        = list(string)
   default     = []
+
+  validation {
+    condition     = !contains(var.alb_http_healthcheck_cidrs, "0.0.0.0/0")
+    error_message = "alb_http_healthcheck_cidrs 에 0.0.0.0/0 은 넣지 않는다."
+  }
 }
 
 variable "admin_principal_arns" {
