@@ -203,8 +203,9 @@ CLI 실행: `gh workflow run dr-failover.yml -R JWDJM/point-infra --ref main -f 
 | 6 | `[6] 마지막 복제 시각 기록` | 약 1분 | `last_replicated_at` 값 출력 | 값을 얻지 못해도 기록 후 진행 (RPO 는 사후 산정 가능) |
 | 7 | `[7] Cloud SQL 승격` | 대기 + 10초 | 요약(Summary)에 **"⏸ 구독 해제 대기"** 표시 → **즉시 §2-3 수행** → 로그 `[gate]` 통과, 앱 계정 LOGIN, drift 건수 출력 | 20분(`DR_SUB_WAIT`) 이내 구독이 해제되지 않으면 승격 중단 → §2-3 완료 후 Re-run failed jobs |
 | 8 | `[8] ... Ready 대기` | 수 초~3분 | 3개 서비스 rollout 완료 | `kubectl -n point get pods` 로 상태 확인 (§3-2). `ImagePullBackOff` = 이미지 부재(§0-5 4번), `CreateContainerConfigError` = 시크릿 부재(§6) |
+| 8-1 | `[8-1] GCP 로드밸런서 준비 대기` | 약 6분 (2026-12-14 실측: DNS 전환 후 502·404 → 200) | 로그 `[gateway] 준비 완료 — / 200, /api/health 200`. 그동안 사용자는 점검 페이지 (§4) | 15분(`GATEWAY_WAIT_SECONDS`) 초과 시 실패 — DNS 는 바뀌지 않는다. `kubectl -n point get gateway,httproute` (Programmed·Accepted) 확인 후 Re-run failed jobs |
 | 9 | `[9] DNS 전환` | 약 2분 | 로그에 GCP IP 로 변경된 결과 출력 | §4. 수동 실행: `./scripts/dr/switch-dns.sh to-gcp` |
-| 10 | `[10] 스모크 테스트` | — | 로그인·잔액·내역 200, 이벤트 503 | **현재 실패가 알려진 단계이다.** DNS 전환 직후 1~2분간 GCP LB 인증서·라우팅 전파 중이므로 TLS 오류·404 가 발생한다. §2-4 로 직접 확인한다. 외부 접속 대기 로직을 추가하는 PR #507 검토 중 |
+| 10 | `[10] 스모크 테스트` | — | 로그인·잔액·내역 200, 이벤트 503 | 외부 `/api/health` 200 대기 후 실행 (#507). 2026-12-14 전체 훈련 통과. 실패 시 §2-4 로 직접 확인 |
 
 ### 2-3. 구독 해제 (운영자, 등급 ③) — 7단계 요약에 "구독 해제 대기" 표시 시 즉시 수행
 
