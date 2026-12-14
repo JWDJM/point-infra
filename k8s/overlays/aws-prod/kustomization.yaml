@@ -40,6 +40,32 @@ patches:
   - target: { kind: ConfigMap, name: db-migration-config }
     patch: |-
       - { op: add, path: /metadata/annotations, value: { argocd.argoproj.io/sync-wave: "-2" } }
+  # [임시 — 테스트 후 삭제, #388] Round 6 (2026-12-14, 15,000 RPS) — Round 5 와 같은 사전 확장. 2026-12-14 15:25~16:30 KST 에만
+  #   날짜 cron 이라 지우지 않으면 내년 12-14 에 다시 동작한다
+  - target: { kind: ScaledObject, name: event-service }
+    patch: |-
+      - op: add
+        path: /spec/triggers/-
+        value: { type: cron, metadata: { timezone: Asia/Seoul, start: "25 15 14 12 *", end: "30 16 14 12 *", desiredReplicas: "40" } }
+  - target: { kind: ScaledObject, name: user-service }
+    patch: |-
+      - op: add
+        path: /spec/triggers/-
+        value: { type: cron, metadata: { timezone: Asia/Seoul, start: "25 15 14 12 *", end: "30 16 14 12 *", desiredReplicas: "8" } }
+  - target: { kind: ScaledObject, name: point-command }
+    patch: |-
+      - op: add
+        path: /spec/triggers/-
+        value: { type: cron, metadata: { timezone: Asia/Seoul, start: "25 15 14 12 *", end: "30 16 14 12 *", desiredReplicas: "4" } }
+  # [임시 — 테스트 후 삭제, #388] point-query min 28 / max 40 (Round 5 와 같음). HPA 는 시간 지정이 없어 merge 되는 순간부터 28
+  #   connection 최대: point-query 40 × 10 + user-service 12 × 10 + point-command 10 × 10 = 620 (db.m7g.xlarge 기본 max_connections 안)
+  - target: { kind: HorizontalPodAutoscaler, name: point-query }
+    patch: |-
+      - { op: replace, path: /spec/minReplicas, value: 28 }
+      - { op: replace, path: /spec/maxReplicas, value: 40 }
+  - target: { kind: ScaledObject, name: user-service }
+    patch: |-
+      - { op: replace, path: /spec/maxReplicaCount, value: 12 }
 images:   # CI 가 태그를 자동 커밋 (옛 overlays/aws 의 값을 그대로 옮겼다 — 사람·AI 가 newTag 를 수정하지 않는다, bump 경로 변경은 #84)
   - name: db-migration   # newTag 는 backend CI 봇이 추가한다 (직접 수정 금지)
     newName: ACCOUNT_ID.dkr.ecr.ap-northeast-2.amazonaws.com/db-migration
