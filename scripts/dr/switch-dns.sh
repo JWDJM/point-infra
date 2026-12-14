@@ -10,6 +10,7 @@
 #   DR_DOMAIN       기본 alliwant.store
 #   DR_INGRESS_IP   기본: gcloud 로 dr-ingress-ip 조회
 #   DR_DNS_TIMEOUT  기본 600초
+#   DNS 조회는 dig(@DR_DNS_RESOLVER). dig 가 없으면 dns.google DoH 로 대신한다
 set -euo pipefail
 
 TARGET="${1:?usage: switch-dns.sh to-gcp | to-aws}"
@@ -38,9 +39,19 @@ echo "[switch-dns] 깃발 = ${VALUE} ($(date '+%F %T %Z'))"
 DR_IP="${DR_INGRESS_IP:-$(gcloud compute addresses describe dr-ingress-ip --global --format='value(address)')}"
 [[ -n "$DR_IP" ]] || { echo "dr-ingress-ip 를 알 수 없다 (DR_INGRESS_IP 로 지정)" >&2; exit 1; }
 
+# A 레코드 조회 — dig 가 없는 로컬(Windows Git Bash 등)은 Google 공개 DNS 의 DoH(JSON)로 같은 질의를 한다
+resolve_a() {
+  if command -v dig >/dev/null 2>&1; then
+    dig +short "@${RESOLVER}" "$DOMAIN" A
+  else
+    curl -s --max-time 10 "https://dns.google/resolve?name=${DOMAIN}&type=A" \
+      | grep -oE '"data":"[0-9.]+"' | cut -d'"' -f4 || true
+  fi
+}
+
 deadline=$(( $(date +%s) + TIMEOUT ))
 while :; do
-  ips=$(dig +short "@${RESOLVER}" "$DOMAIN" A | sort | tr '\n' ' ')
+  ips=$(resolve_a | sort | tr '\n' ' ')
   if [[ "$TARGET" == "to-gcp" && " $ips" == *" ${DR_IP} "* ]]; then break; fi
   if [[ "$TARGET" == "to-aws" && -n "${ips// /}" && " $ips" != *" ${DR_IP} "* ]]; then break; fi
   if [[ $(date +%s) -ge $deadline ]]; then
