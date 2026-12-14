@@ -55,6 +55,12 @@ variable "alb_https_ingress_cidrs" {
   }
 }
 
+variable "alb_http_ingress_prefix_list_ids" {
+  description = "Gateway ALB(sg-alb) HTTP(80) 를 추가로 허용할 관리형 prefix list ID. Route 53 헬스체크(com.amazonaws.<region>.route53-healthchecks)용 — ADR-0030, #508. 비우면 규칙 없음"
+  type        = list(string)
+  default     = []
+}
+
 variable "admin_principal_arns" {
   description = "클러스터 관리자 Access Entry 를 줄 IAM 사용자/역할 ARN (apply 주체는 자동 등록 — 넣으면 중복 충돌)"
   type        = list(string)

@@ -147,6 +147,18 @@ resource "aws_vpc_security_group_ingress_rule" "alb_http" {
   description       = "HTTP from allowed CIDR"
 }
 
+# Route 53 헬스체크 → ALB 80 (ADR-0030, #508). 80 은 호스트 이름과 관계없이 443 리다이렉트(301)를 돌려주므로
+# "ALB 가 응답하는가" 만 본다. 막히면 평소에도 실패로 판정돼 사이트 전체가 점검 페이지로 넘어간다
+resource "aws_vpc_security_group_ingress_rule" "alb_http_prefix_list" {
+  for_each          = toset(var.alb_http_ingress_prefix_list_ids)
+  security_group_id = aws_security_group.alb.id
+  prefix_list_id    = each.value
+  ip_protocol       = "tcp"
+  from_port         = 80
+  to_port           = 80
+  description       = "HTTP from managed prefix list"
+}
+
 # Gateway HTTPS listener (도메인 alliwant.store·ACM, #150)
 resource "aws_vpc_security_group_ingress_rule" "alb_https" {
   for_each          = toset(local.alb_https_ingress_cidrs)
