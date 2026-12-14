@@ -359,7 +359,7 @@ Failover 이후에는 **GCP DB(Cloud SQL)가 원본**이며, AWS DB(RDS)는 장�
 |---|---|
 | 수행 인원 | 운영자 1명, 확인자 1명, RDS 작업 담당(🧑) 1명. IC 지휘 |
 | 등급 | ③ (데이터 작업) — **착수 전** DR 기록 이슈에 사전 계획 댓글, **완료 후** 결과 댓글. 쓰기 중단 시각은 사용자 공지와 일치시킨다 |
-| 🧑 단계 (5·9단계) | RDS(운영 DB) 데이터를 변경하는 SQL 이다. **담당자가 작성·실행하고, 확인자가 실행 전 SQL 을 검토한다.** AI 는 작성·실행하지 않는다 (AGENTS §4 운영 DB 데이터 수정 금지, §4.1 ⑦ 제외 대상) |
+| 🧑 단계 (5·9단계) | RDS(운영 DB) 데이터를 변경하는 SQL 이다. `cdc/reverse-subscription.sql` 을 사용하며 (AGENTS §4 예외, #521), **실행은 RDS 담당이 하고 확인자가 실행 전 화면을 함께 확인한다.** AI 는 실행하지 않는다 (§4.1 ⑦ 제외 대상) |
 | 착수 조건 | AWS 정상 (§1 신호 전체 정상), 이벤트 시간(prod Sync Window) 외, 사용자 공지("포인트 사용 일시 중단 HH:MM~HH:MM") 완료 |
 | 미검증 항목 | Cloud SQL 에서 `REPLICATION` 계정 생성 가능 여부, RDS → Cloud SQL 구독 접속 (경로는 2026-12-14 확인 완료: RDS 서브넷 라우팅에 GCP 대역 존재, RDS 보안그룹 아웃바운드 허용). 최초 수행 시 결과를 본 절과 SQL 파일 주석에 기록한다 |
 
@@ -408,7 +408,7 @@ Failover 이후에는 **GCP DB(Cloud SQL)가 원본**이며, AWS DB(RDS)는 장�
 ```bash
 kubectl -n default run dr-failback --restart=Never --image=postgres:16-alpine --command -- sleep 14400
 kubectl -n default wait --for=condition=Ready pod/dr-failback --timeout=120s
-kubectl -n default exec dr-failback -- sh -c 'cd /tmp && for f in scripts/dr/failback-preflight.sql scripts/dr/verify-consistency.sql cdc/reverse-publication.sql scripts/dr/fix-sequences.sql scripts/dr/reconcile-wallet.sql cdc/subscription.sql scripts/dr/promote-prep.sql; do wget -q -O "$(basename $f)" "https://raw.githubusercontent.com/JWDJM/point-infra/main/$f"; done; ls -l /tmp/*.sql'
+kubectl -n default exec dr-failback -- sh -c 'cd /tmp && for f in scripts/dr/failback-preflight.sql scripts/dr/verify-consistency.sql cdc/reverse-publication.sql cdc/reverse-subscription.sql scripts/dr/fix-sequences.sql scripts/dr/reconcile-wallet.sql cdc/subscription.sql scripts/dr/promote-prep.sql; do wget -q -O "$(basename $f)" "https://raw.githubusercontent.com/JWDJM/point-infra/main/$f"; done; ls -l /tmp/*.sql'
 ```
 **정상 기준:** 파일 7개 출력. 파드는 4시간 후 자동 종료되며 내부 파일도 함께 삭제되므로, 3단계 결과 파일은 즉시 작업 서버로 복사한다.
 
@@ -474,17 +474,22 @@ kubectl -n default exec -it dr-failback -- psql "host=<GCP DB 주소> port=5432 
 
 #### 5단계 — 🧑 RDS 대상 테이블 초기화 + 역방향 구독 생성 (RDS 담당, 확인자 검토 필수)
 
-**본 단계의 SQL 은 이 문서에 포함하지 않는다.** RDS 담당이 아래 요구 사항에 따라 작성하고, 확인자가 실행 전 검토한다. 작성한 SQL 은 이슈 댓글로 기록한다 (비밀번호 제외).
+`cdc/reverse-subscription.sql` 을 RDS 관리 계정(rds_superuser)으로 실행한다. 비밀번호 2개를 입력한다 — RDS 관리 계정(`-W`), `dr_reverse_replicator`(4단계에서 정한 값, 실행 중 입력 칸, 화면 미표시).
+```bash
+kubectl -n default exec -it dr-failback -- psql "host=<RDS 엔드포인트> port=5432 dbname=point user=<RDS 관리 계정> sslmode=require" -W -v cs_host=<Cloud SQL 사설 IP> -f /tmp/reverse-subscription.sql
+```
+파일은 다음 순서로 동작한다. 접속·인증이 확인되기 전에는 데이터를 변경하지 않는다.
 
-| 요구 사항 | 근거 |
-|---|---|
-| 구독 생성 권한이 있는 관리 계정으로 접속 | `dr_replicator` 는 구독 생성 권한 없음 |
-| 초기화 대상 = 발행 대상 6개 + **2단계 [E] 의 외래 키 테이블 전체**, 단일 명령으로 수행. `CASCADE` 사용 금지 | 누락 시 `cannot truncate a table referenced in a foreign key constraint` 오류. `CASCADE` 는 삭제 범위를 사전에 확정할 수 없음 |
-| `public.dr_heartbeat` 는 초기화하지 않음 | RDS pg_cron 이 지속 기록하는 테이블이며 역방향 대상이 아님 |
-| 구독명 `dr_reverse_subscription`, 발행 `dr_reverse_publication`, 접속 계정 `dr_reverse_replicator`, `copy_data = true` | 6·9단계에서 해당 명칭 참조. 초기 복사로 전체 데이터 수신 |
-| 비밀번호는 §5-2 4단계와 같이 화면 미표시 방식으로 입력 (`\! stty -echo` → `\prompt` → `\! stty echo`) | 2026-12-13 노출 사례 (#279) |
+| 순서 | 동작 | 실패 시 |
+|---|---|---|
+| 0 | 사전 확인 — RDS slot 잔존(2단계 미완료), 구독 중복, 관리 계정의 `point_migrator` SET 권한, `cs_host` 지정 | 오류 메시지 후 종료. **변경 없음** |
+| 1 | `dr_reverse_subscription` 을 중지 상태로 생성 — Cloud SQL 접속·비밀번호·발행 확인 | 종료. **변경 없음** |
+| 2 | 단일 트랜잭션 TRUNCATE — 발행 대상 6개 + `users.refresh_token`. `dr_heartbeat` 제외, `CASCADE` 미사용 | 트랜잭션 취소. 구독만 남으므로 `DROP SUBSCRIPTION dr_reverse_subscription;` 후 IC 보고 |
+| 3 | 구독 활성화 → 초기 복사 시작 | IC 보고 (테이블이 초기화된 상태) |
 
-**정상 기준:** `TRUNCATE TABLE`, `CREATE SUBSCRIPTION` 출력. 오류 발생 시 **재시도하지 않고 중단**하여 IC 에 보고한다 (테이블이 초기화된 상태).
+**정상 기준:** 마지막 출력에 `subenabled = t`, `pg_subscription_rel` 6행. 오류 발생 시 **재시도하지 않고 중단**하여 IC 에 보고한다.
+- 2단계 [E] 에 `users.refresh_token` 외의 외래 키 테이블이 있으면 실행하지 않는다 — 파일의 TRUNCATE 목록 수정이 먼저다.
+- 로컬 검증(2026-12-14, PostgreSQL 16 두 대): 사전 확인 4종·비밀번호 오류 시 변경 없음, 정상 시 Cloud SQL 과 동일 데이터·이후 변경 수신, 9단계 정리 후 slot 0 (#523).
 
 | 증상 | 조치 |
 |---|---|
@@ -530,7 +535,7 @@ kubectl -n default exec dr-failback -- diff /tmp/after-rds.txt /tmp/after-clouds
 #### 9단계 — 🧑 RDS 역방향 구독 제거 + 시퀀스·잔액 보정 → Cloud SQL 발행 정리
 
 **RDS (RDS 담당, 확인자 검토):**
-1. 역방향 구독 `dr_reverse_subscription` 을 삭제한다. 구독 삭제 시 Cloud SQL 측 슬롯도 함께 삭제된다.
+1. 역방향 구독을 삭제한다 — `cdc/reverse-subscription.sql` 하단 정리 명령 `DROP SUBSCRIPTION dr_reverse_subscription;` 을 5단계와 같은 접속에서 실행. 구독 삭제 시 Cloud SQL 측 슬롯도 함께 삭제된다. `SELECT count(*) FROM pg_subscription;` → 0
 2. `/tmp/fix-sequences.sql` 을 실행한다. 시퀀스 값은 복제되지 않으므로 RDS 의 다음 채번 값을 수신 데이터보다 크게 조정한다. 미수행 시 쓰기 재개 직후 `duplicate key` 오류가 발생한다.
 3. `/tmp/reconcile-wallet.sql` 을 실행한다. 지갑 잔액과 원장 합계의 차이(drift)를 확인·보정한다. **drift 가 0 이 아니면** 출력 목록을 대사 자료로 이슈에 기록한다 (회원 번호 제외, 건수·합계만).
 

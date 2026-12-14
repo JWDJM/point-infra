@@ -4,7 +4,7 @@
 -- 목적: DR 기간 중 Cloud SQL 에 기록된 데이터를 RDS 가 수신할 수 있도록 다음을 구성한다
 --   1) 역방향 복제 계정 dr_reverse_replicator 생성 (비밀번호는 \password 프롬프트로 입력하며 화면·셸 기록에 남지 않는다)
 --   2) 복제 대상 테이블 목록(PUBLICATION) dr_reverse_publication 생성
--- RDS 측 작업(구독 생성·테이블 초기화)은 본 파일에 포함하지 않는다. 운영 DB 데이터 변경 작업이므로 담당자가 작성·실행한다 (dr-runbook §5-1 5단계)
+-- RDS 측 작업(테이블 초기화·구독 생성)은 cdc/reverse-subscription.sql 로 수행한다 (dr-runbook §5-1 5단계, 실행은 사람만)
 --
 -- 정방향(cdc/publication.sql)과의 차이
 --   - public.dr_heartbeat 제외: RDS 의 pg_cron 이 1초마다 동일 행을 갱신하므로 수신 시 충돌한다
