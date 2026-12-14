@@ -331,7 +331,7 @@ kubectl -n argocd port-forward svc/argocd-server 18443:443
 | 단계 | 내용 | 상태 |
 |---|---|---|
 | 1 | GCS 정적 페이지 + 상시 운영 GCP HTTPS LB (`envs/gcp-dr-standby/maintenance-page.tf`, 주소 `point-dr-maintenance-ip`). 30초 주기로 자동 재접속하여 DNS 원복 시 원래 사이트로 이동 | 완료 (#514) |
-| 2 | AWS ALB 보안그룹 80 에 Route 53 헬스체크 확인 지점 3개 리전 대역 허용 (`30-cluster`, 작업 서버 apply) | #525·#527 |
+| 2 | AWS ALB 보안그룹 80 에 Route 53 헬스체크 대역 허용 — GLOBAL `15.177.0.0/18`(실제 요청 출발지) + 3개 리전 (`30-cluster`, 작업 서버 apply) | #525·#527·#529 |
 | 3 | Route 53 2단 Failover — prod Primary 가 `origin.alliwant.store` 한 쌍(Primary = ALB + 헬스체크 `point-prod-alb`(HTTP 80, 30초 × 3) / Secondary = 점검 페이지)을 가리킨다 (`global/aws/dns/maintenance.tf`) | #508 3/3 |
 
 - 3단계 적용 후: ALB 가 응답하지 않으면 약 2~3분 뒤(30초 × 3 + TTL 60초) 새 사용자는 점검 페이지를 본다. ALB 가 살아나면 자동으로 AWS 로 돌아오고, DR 승인 후 깃발이 `gcp` 로 바뀌면 GCP 서비스로 간다. 점검 페이지는 60초마다 새로고침한다.
