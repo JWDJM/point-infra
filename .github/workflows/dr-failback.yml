@@ -55,8 +55,13 @@ jobs:
       - name: "[verify] aws-prod/20-data plan (무변경 = AWS 정상)"
         if: inputs.stage == 'verify'
         working-directory: infra/terraform/envs/aws-prod/20-data
+        # terraform-apply.yml 과 같은 입력 — Slack 값이 빠지면 plan 에 알림 연결 변경이 생겨 "무변경" 판정이 깨진다
+        env:
+          TF_VAR_state_bucket: ${{ secrets.TF_STATE_BUCKET }}
+          TF_VAR_slack_team_id: ${{ vars.SLACK_TEAM_ID }}
+          TF_VAR_slack_channel_ids: ${{ vars.SLACK_ALERT_CHANNEL_IDS || '{}' }}
         run: |
-          terraform init -input=false -backend-config="bucket=${{ secrets.TF_STATE_BUCKET }}"
+          terraform init -input=false -backend-config="bucket=$TF_VAR_state_bucket"
           terraform plan -input=false -detailed-exitcode || {
             code=$?
             [ "$code" = "2" ] && { echo "::warning::plan 에 변경이 있다 — AWS 상태 점검 필요"; exit 1; }
