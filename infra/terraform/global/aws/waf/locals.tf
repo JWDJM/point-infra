@@ -20,7 +20,7 @@ locals {
         ip_reputation    = "count"
         known_bad_inputs = "block" # prod 7일 매칭 4건, 모두 /.git 스캔·오탐 0 (#398)
         common           = "count"
-        rate_limit       = "count"
+        rate_limit       = "block" # 2026-12-14 로그 분석: 정상 사용자 5분 최대 440건, 매크로 가정 IP 10,645건 (#407). prod 부하 테스트 전에는 count 로 되돌리는 PR 먼저
         scanner_path     = "block" # 위와 같음 — dev 먼저 차단·관찰 후 전환 (#398)
       }
       rate_limit         = 2000
@@ -43,7 +43,7 @@ locals {
         ip_reputation    = "count"
         known_bad_inputs = "block" # #397 로그 분석: 오탐 0 (#398)
         common           = "count" # Grafana PATCH 가 SizeRestrictions_BODY 에 걸린다 (#397)
-        rate_limit       = "count" # 부하 테스트가 IP 당 5분 2,000건을 넘는다 (#397)
+        rate_limit       = "block" # prod 와 같이 전환 (#407). 부하 테스트가 IP 당 5분 2,000건을 넘는다 (#397) → 테스트 전에는 count 로
         scanner_path     = "block" # #397 로그 분석: 오탐 0 (#398)
       }
       rate_limit         = 2000
