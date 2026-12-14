@@ -155,6 +155,53 @@ resource "aws_cloudwatch_metric_alarm" "waf_scanner_path" {
   }
 }
 
+# P2 IP 당 요청 한도 초과 — 어떤 IP 가 rate_limit_window(5분) 동안 rate_limit(2,000)건을 넘김. 이벤트 매크로·무차별 대입 의심 (#535)
+#   rate-limit-per-ip 규칙은 한도를 넘은 IP 의 요청에만 매칭된다 → 매칭이 1건이라도 있으면 한도를 넘은 IP 가 있다는 뜻
+#   COUNT 면 CountedRequests(막지 않고 셈), BLOCK 이면 BlockedRequests → scanner_path 알람처럼 둘을 더해 모드와 관계없이 울린다
+#   부하 테스트(부하 발생기 NAT EIP)에도 울린다 — 테스트 공지가 있으면 무시
+#   Rule 차원 값은 modules/aws/waf 의 metric_name(<name>-rate-limit-per-ip)과 같아야 한다. 모듈 출력으로 받지 않은 이유:
+#   modules/aws 를 바꾸면 CI 가 AWS root 전부를 apply 한다 (terraform-apply.yml) → 이 root 만 바꾸려고 이름을 여기서 만든다
+resource "aws_cloudwatch_metric_alarm" "waf_rate_limit" {
+  for_each = local.alarm_envs
+
+  alarm_name          = "point-${each.key}-waf-rate-limit"
+  alarm_description   = "[P2] IP 당 요청 한도 초과 — IP 하나가 5분에 ${local.environments[each.key].rate_limit}건을 넘김 (rate-limit-per-ip 매칭 5분 ${each.value.rate_limit_hits_per_5m}건 이상). WAF 로그 aws-waf-logs-point-${each.key} 에서 rate-limit-per-ip 로 IP·경로 확인 → 매크로면 차단 검토, 부하 테스트·공유 IP 면 무시 (#535)"
+  comparison_operator = "GreaterThanOrEqualToThreshold"
+  threshold           = each.value.rate_limit_hits_per_5m
+  evaluation_periods  = 1
+  treat_missing_data  = "notBreaching"
+  alarm_actions       = [data.aws_sns_topic.alerts[each.key].arn]
+  ok_actions          = [data.aws_sns_topic.alerts[each.key].arn]
+  tags                = { env = each.key }
+
+  metric_query {
+    id          = "total"
+    expression  = "FILL(counted, 0) + FILL(blocked, 0)"
+    label       = "IP 당 한도 초과 요청"
+    return_data = true
+  }
+  metric_query {
+    id = "counted"
+    metric {
+      namespace   = "AWS/WAFV2"
+      metric_name = "CountedRequests"
+      dimensions  = { WebACL = module.waf[each.key].web_acl_metric_name, Rule = "point-${each.key}-rate-limit-per-ip", Region = var.region }
+      stat        = "Sum"
+      period      = 300
+    }
+  }
+  metric_query {
+    id = "blocked"
+    metric {
+      namespace   = "AWS/WAFV2"
+      metric_name = "BlockedRequests"
+      dimensions  = { WebACL = module.waf[each.key].web_acl_metric_name, Rule = "point-${each.key}-rate-limit-per-ip", Region = var.region }
+      stat        = "Sum"
+      period      = 300
+    }
+  }
+}
+
 # P3 트래픽 급증 — 초당 요청 수가 기준 이상 (1분 합계 ÷ 60). 출석·퀴즈 이벤트 피크·부하 테스트에도 울린다 → 참고 등급
 resource "aws_cloudwatch_metric_alarm" "alb_traffic_surge" {
   for_each = local.alarm_envs
