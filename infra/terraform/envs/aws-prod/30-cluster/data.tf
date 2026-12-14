@@ -15,3 +15,10 @@ data "terraform_remote_state" "data" {
     region = var.region
   }
 }
+
+# Route 53 헬스체크 IP 대역 (AWS 관리형 prefix list, 17개 대역 — SG 규칙 한도에 대역 수만큼 센다). ADR-0030, #508
+data "aws_ec2_managed_prefix_list" "route53_healthchecks" {
+  name = "com.amazonaws.${data.aws_region.current.region}.route53-healthchecks"
+}
+
+data "aws_region" "current" {}
