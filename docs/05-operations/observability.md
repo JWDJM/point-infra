@@ -80,7 +80,7 @@ Grafana 대시보드는 `manifests/base/dashboards.yaml` 이 원본이다 (화�
 | ElastiCache CPU | 노드별 > 45% (15분) — vCPU 2개 노드 AWS 권장값 90 / vCPU 수 | P2 | ✅ CloudWatch `point-prod-redis-00N-cpu-high` (#415) | 이벤트 부하·느린 명령(`SLOWLOG`) 확인, 지속되면 노드 타입 상향 검토 |
 | 예산 | 월 예산 80% | P3 | ❌ | FinOps 점검 |
 
-- ALB 알람(#404)의 요청 수·4xx·5xx 에는 같은 ALB 뒤의 Grafana·ArgoCD 도 섞인다 (#357) → 건수 기준을 여유 있게 잡았다. 기준값은 `infra/terraform/global/aws/waf/locals.tf`
+- ALB 알람(#404)의 요청 수·4xx·5xx 기준은 같은 ALB 뒤에 Grafana·ArgoCD 가 있던 때(#357, #206 이전) 여유 있게 잡았다 — 지금은 관리 UI 가 ALB 에 없다. 기준값은 `infra/terraform/global/aws/waf/locals.tf`
 - ❌ 는 아직 규칙이 없다. AWS 서비스 이벤트(Backup 등)는 EventBridge 규칙 → 같은 SNS 토픽 (#419). CloudWatch 지표 알람은 CloudWatch Alarm(Terraform) → SNS `point-<env>-alerts` → Slack 으로 만든다 (#140·#355). prod 만, dev 는 끔
 - dev 는 Alertmanager 가 없어 알림 상태 관리가 없다. 발생 중 알람은 Grafana `ALERTS` 지표로 dev 에서도 보인다
 
