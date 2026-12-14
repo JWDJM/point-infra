@@ -75,6 +75,12 @@ resource "google_compute_target_https_proxy" "maintenance" {
   url_map         = google_compute_url_map.maintenance.id
   certificate_map = "//certificatemanager.googleapis.com/${google_certificate_manager_certificate_map.maintenance.id}"
   ssl_policy      = google_compute_ssl_policy.dr.id # TLS 1.2 이상 (#208 과 같은 기준)
+
+  # 브라우저는 같은 주소의 열린 연결을 재사용한다 → 30초마다 새로고침하면 연결이 계속 살아 있어
+  #   주소(DNS)가 AWS 로 돌아가도 이 로드밸런서에 붙어 있게 된다. 쉬는 연결을 5초(최소값) 만에 끊어
+  #   다음 새로고침 때 주소를 다시 찾게 한다. QUIC 도 같은 이유로 끈다
+  http_keep_alive_timeout_sec = 5
+  quic_override               = "DISABLE"
 }
 
 resource "google_compute_global_forwarding_rule" "maintenance_https" {
