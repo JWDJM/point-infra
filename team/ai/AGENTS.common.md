@@ -1,4 +1,4 @@
-<!-- ===================== COMMON RULES START (v1.16.0) =====================
+<!-- ===================== COMMON RULES START (v1.17.0) =====================
   원본: point-infra/team/ai/AGENTS.common.md
   이 블록은 scripts/sync-ai-rules.sh 로 각 레포 AGENTS.md 에 복사된다.
   ⚠️ 각 레포에서 이 블록을 직접 수정하지 말 것. 원본을 PR로 수정 → 동기화.
@@ -69,7 +69,7 @@ AI는 아래를 **제안하거나 실행하지 않는다.** 사용자가 요청�
 - 테스트를 통과시키기 위해 테스트를 삭제·`@Disabled`·skip 처리
 - `prevent_destroy`, `deletion_protection`, 브랜치 보호, 보안 스캔 비활성화
 - 보안그룹/방화벽 `0.0.0.0/0` 인바운드 추가 (ALB 443 제외)
-- 운영 DB 데이터를 수정하는 SQL 작성 (마이그레이션 외)
+- 운영 DB 데이터를 수정하는 SQL 작성 (마이그레이션 외) — 예외: Failback 역방향 구독 SQL `cdc/reverse-subscription.sql` (dr-runbook §5-1 5·9단계, RDS 쪽 복제 대상 표 TRUNCATE·`dr_reverse_subscription` 생성·삭제) 의 **작성만** 허용한다 (point-infra#521). 팀원 1명 이상의 PR 승인 후 머지하고, 실행은 사람만 한다 (§4.1 ③ 과 같이 사전 계획 + 사후 기록). AI 는 실행하지 않으며, 이 파일 밖의 운영 DB 데이터 수정 SQL 은 계속 금지한다
 - 포인트 원장(`point_ledger`) UPDATE/DELETE 로직 (append-only 원칙)
 
 ### 4.1 실제 환경 운영 작업 등급 (point-infra#124)
@@ -218,4 +218,4 @@ gh api --method POST repos/JWDJM/<레포>/issues/PARENT/sub_issues -F sub_issue_
 - 이슈를 만들기 전에는 반드시 Step 1의 검색을 먼저 한다 (중복 생성 금지).
 - 보드 설정, 라벨 정의, 워크플로 변경은 사람이 한다.
 
-<!-- ====================== COMMON RULES END (v1.16.0) ====================== -->
+<!-- ====================== COMMON RULES END (v1.17.0) ====================== -->
