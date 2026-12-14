@@ -42,7 +42,7 @@ variable "gcp_dr_dns_flag_path" {
 variable "maintenance_failover_enabled" {
   description = "true 면 prod Primary 가 ALB 대신 '점검 Failover 한 쌍'(Primary = ALB + ALB 응답 확인 / Secondary = 점검 페이지)을 가리킨다. dr_dns_failover_enabled 가 true 일 때만 쓴다. 문제 시 false 로 되돌리면 Primary 가 다시 ALB 를 직접 가리킨다. ALB 80 에 Route 53 헬스체크 허용(#525)이 apply 된 뒤에 켠다"
   type        = bool
-  default     = true
+  default     = false # 2026-12-14 KST 헬스체크 3개 리전 모두 Failure(연결 시간 초과) → 끔. 원인 확인 후 다시 켠다 (#508)
 }
 
 variable "gcp_dr_maintenance_ip" {
