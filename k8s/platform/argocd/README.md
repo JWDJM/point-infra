@@ -2,7 +2,7 @@
 
 | 항목 | 내용 |
 |---|---|
-| 주소 | `https://<도메인>/argocd/` — 앱 Gateway(ALB)의 `/argocd` 경로 (#206). 허용 IP 는 `alb_ingress_cidrs` |
+| 주소 | ALB 에 노출하지 않는다 — 작업 서버에서 port-forward 로만 접속 (#206). `http://localhost:8080/argocd/` (접속 방법: `docs/04-infrastructure/terraform-guide.md` "관리 UI 접속") |
 | 계정 | `admin` (공용). 비밀번호는 Secrets Manager `point-<env>/argocd` 의 bcrypt 해시로 고정 (#381) — 30-cluster 재생성·merge 후에도 같다 |
 | 흐름 | Secrets Manager `point-<env>/argocd` → ExternalSecret `argocd-admin`(`admin-secret.yaml`, `creationPolicy: Merge`) → 차트가 만든 Secret `argocd-secret` 의 `admin.password`·`admin.passwordMtime` 만 덮어쓴다 |
 | 반영 | ArgoCD 가 `argocd-secret` 을 감시해 바로 반영 (파드 재시작 없음). ExternalSecret 갱신 주기는 1h — 빨리 반영하려면 force-sync (§4.1 ②) |
@@ -27,7 +27,7 @@ rm -f /tmp/argocd-admin.json; unset HASH
 ```
 
 - `adminPasswordMtime` 이 바뀌면 기존 로그인 세션이 모두 끊긴다 (다시 로그인)
-- 확인: ArgoCD UI 에서 Application `argocd-route` 의 ExternalSecret `argocd-admin` 이 Healthy(SecretSynced) → `/argocd/` 에 새 비밀번호로 로그인
+- 확인: ArgoCD UI 에서 Application `argocd-route` 의 ExternalSecret `argocd-admin` 이 Healthy(SecretSynced) → port-forward 로 `http://localhost:8080/argocd/` 에 새 비밀번호로 로그인
 - 바꾼 뒤 1시간 안에 반영해야 하면 ExternalSecret force-sync (§4.1 ②, 사람)
 
 ## 참고

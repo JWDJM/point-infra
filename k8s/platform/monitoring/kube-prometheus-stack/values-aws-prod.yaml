@@ -65,7 +65,7 @@ alertmanager:
           - send_resolved: true
             color: '{{ template "point.slack.color" . }}'
             title: '{{ template "point.slack.title" . }}'
-            title_link: https://alliwant.store/grafana/d/point-main   # 메인 대시보드 (알람 목록)
+            title_link: http://localhost:3000/grafana/d/point-main   # 메인 대시보드 (알람 목록) — port-forward 를 연 상태에서만 열린다 (#206)
             text: '{{ template "point.slack.text" . }}'
   # Slack 메시지 모양. config.templates 기본값(/etc/alertmanager/config/*.tmpl)이 이 파일을 읽는다
   #   시각은 UTC + 9시간(32400000000000ns)으로 KST 를 만든다 — 이미지(busybox)에 tzdata 가 없을 수 있어 tz "Asia/Seoul" 을 쓰지 않는다
@@ -87,4 +87,4 @@ alertmanager:
 grafana:
   grafana.ini:
     server:
-      root_url: https://alliwant.store/grafana/   # Gateway https 리스너 도메인 (#139, k8s/overlays/aws-prod)
+      root_url: http://localhost:3000/grafana/   # 작업 서버 port-forward 로만 접속 (#206) — 로컬 포트 3000 을 쓴다 (monitoring README)

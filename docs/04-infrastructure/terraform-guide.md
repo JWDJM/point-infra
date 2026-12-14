@@ -221,6 +221,31 @@ aws eks update-kubeconfig --name point-$POINT_ENV-eks   # kubectl 이 필요할 
 - 실행 기록은 지금처럼 작업 이슈에 남긴다 (KST·등급·명령·결과, AGENTS §4.1)
 - helm 릴리스(`module.argocd`)는 서버 → 클러스터 443 규칙에 의존한다 (`depends_on`) — 재생성·destroy 도 서버에서 순서대로 동작한다 (#239)
 
+**관리 UI 접속 — Grafana·ArgoCD (#206)**
+
+관리 UI 는 ALB 에 노출하지 않는다. 작업 서버에서 `kubectl port-forward` 를 열고, 노트북에서 SSM 포트 포워딩으로 그 포트를 끌어온다 (터널 두 개). 서버 안에서 연 포트는 서버의 localhost 라 노트북 브라우저에서는 바로 열리지 않는다.
+
+```bash
+# ① 서버 안 (aws ssm start-session --target <ops_instance_id> 로 접속한 셸) — 열어 둔 채로 둔다
+aws eks update-kubeconfig --name point-$POINT_ENV-eks
+kubectl -n monitoring port-forward svc/grafana 3000:80        # Grafana
+kubectl -n argocd port-forward svc/argocd-server 8080:80      # ArgoCD (다른 셸 세션에서)
+
+# ② 노트북 새 터미널 — 서버의 포트를 노트북 같은 번호로 (UI 마다 하나씩)
+aws ssm start-session --target <ops_instance_id> \
+  --document-name AWS-StartPortForwardingSession \
+  --parameters portNumber=3000,localPortNumber=3000
+#   ArgoCD 는 portNumber=8080,localPortNumber=8080
+
+# ③ 노트북 브라우저
+#   Grafana http://localhost:3000/grafana/   ArgoCD http://localhost:8080/argocd/
+```
+
+- 플러그인·권한은 셸 접속과 같다 (`AWS-StartPortForwardingSession` 은 AWS 기본 문서)
+- Grafana 는 로컬 포트 **3000** 으로 연다 — `root_url` 이 `http://localhost:3000/grafana/` 라 다른 포트면 로그인 뒤 3000 으로 이동한다
+- dev·prod 를 동시에 볼 때는 ② 의 `localPortNumber` 를 바꾸지 말고 한 번에 한 환경씩 연다 (같은 3000 을 쓰기 때문)
+- 로그인 정보: Grafana `point-<env>/grafana` (#210), ArgoCD `admin` + 팀이 공유한 비밀번호 (#381, `k8s/platform/argocd/README.md`)
+
 **허용 IP 추가·삭제 (`alb_ingress_cidrs`, `api_allowed_cidrs`) (#206)**
 
 Gateway ALB(sg-alb) 와 EKS API 허용 IP 는 Git 이 아니라 tfvars 파라미터에 있다. 코드 변경·PR 없이 파라미터 수정 + 30-cluster apply 로 끝난다 (사람만, AGENTS §4.1 ③·⑤(2) — 실행 전 계획, 실행 후 결과를 작업 이슈에 남긴다. IP 값은 이슈에 쓰지 않는다).
@@ -236,10 +261,10 @@ point-tf 30-cluster apply tfplan
 
 - **`terraform plan` 을 직접 실행하지 않는다.** 서버의 `terraform.tfvars` 는 마지막 `point-tf` 실행 때 받은 사본이다 — 직접 실행하면 파라미터를 고쳐도 예전 값으로 계산해 `No changes` 가 나온다
 - 기대하는 plan: IP 하나에 sg-alb 규칙 2개 add (`alb_http`·`alb_https`), destroy 0. `module.observability` IAM 4개 change 가 함께 보이는 것은 아래 표의 마지막 줄 — apply 결과는 `2 added, 0 changed` (2026-12-07 dev)
-- `alb_https_ingress_cidrs` 를 따로 넣은 환경은 443 이 그 목록만 따른다 → 거기에도 넣는다. `alb_http` 1개만 add 로 나오면 이 경우다 (80 만 열리고 `/grafana`·`/argocd` 는 계속 안 열린다)
+- `alb_https_ingress_cidrs` 를 따로 넣은 환경은 443 이 그 목록만 따른다 → 거기에도 넣는다. `alb_http` 1개만 add 로 나오면 이 경우다 (80 만 열리고 443 은 계속 안 열린다)
 - `alb_ingress_cidrs` 에 `0.0.0.0/0` 은 넣을 수 없다 (변수 validation). 443 공개는 `alb_https_ingress_cidrs` 로만 (network-design §4)
 - ALB 는 그대로라 DNS(`global/aws/dns`)·WAF(`global/aws/waf`) 재실행은 필요 없다
-- 확인: 추가한 IP 에서 `https://<도메인>/api/health` 200, `/grafana/`·`/argocd/` 로그인 화면
+- 확인: 추가한 IP 에서 `https://<도메인>/api/health` 200 (관리 UI 는 ALB 에 없다 — 위 "관리 UI 접속")
 
 **plan 을 볼 때 주의할 것**
 

@@ -8,7 +8,7 @@ grafana:
   nodeSelector: { workload: general }
   grafana.ini:
     server:
-      root_url: https://dev.alliwant.store/grafana/   # Gateway https 리스너 도메인 (#139, k8s/overlays/aws-dev)
+      root_url: http://localhost:3000/grafana/   # 작업 서버 port-forward 로만 접속 (#206) — 로컬 포트 3000 을 쓴다 (monitoring README)
 
 prometheus:
   prometheusSpec:
