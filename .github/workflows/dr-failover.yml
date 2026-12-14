@@ -68,6 +68,13 @@ jobs:
       - name: "[8] user-service·point-command·point-query Ready 대기"
         run: ./scripts/dr/wait-ready.sh
 
+      # DNS 전환 전에 GCP 로드밸런서가 실제로 응답하는지 확인 — 그동안 사용자는 점검 페이지를 본다 (ADR-0030, #508)
+      - name: "[8-1] GCP 로드밸런서 준비 대기 (DNS 전환 전)"
+        if: ${{ !inputs.drill }}
+        env:
+          DR_BASE_URL: ${{ vars.DR_BASE_URL }}
+        run: ./scripts/dr/wait-gateway.sh
+
       - name: "[9] DNS 전환"
         if: ${{ !inputs.drill }}
         run: ./scripts/dr/switch-dns.sh to-gcp
