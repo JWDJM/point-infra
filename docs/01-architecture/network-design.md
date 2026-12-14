@@ -54,7 +54,7 @@ AWS prod VPC ── VGW (ASN 64512)
 
 | SG | Inbound | From |
 |---|---|---|
-| sg-alb (`point-<env>-alb`) | 80, 443 | 허용 CIDR (80: `alb_ingress_cidrs`, 443: `alb_https_ingress_cidrs`, 없으면 80 과 같음). `0.0.0.0/0` 은 443 에만, 출시 때 prod (#150). prod 80 은 Route 53 헬스체크 확인 지점 대역(ap-northeast-1·ap-southeast-1·ap-southeast-2, 6개)도 허용 — 관리형 prefix list 는 SG 규칙 한도를 최대 크기만큼 차지해 60 을 넘는다 — ALB 응답 확인 → 실패 시 점검 페이지 (ADR-0030, #508) |
+| sg-alb (`point-<env>-alb`) | 80, 443 | 허용 CIDR (80: `alb_ingress_cidrs`, 443: `alb_https_ingress_cidrs`, 없으면 80 과 같음). `0.0.0.0/0` 은 443 에만, 출시 때 prod (#150). prod 80 은 Route 53 헬스체크 확인 지점 대역(GLOBAL `15.177.0.0/18` + ap-northeast-1·ap-southeast-1·ap-southeast-2, 7개)도 허용 — 관리형 prefix list 는 SG 규칙 한도를 최대 크기만큼 차지해 60 을 넘는다 — ALB 응답 확인 → 실패 시 점검 페이지 (ADR-0030, #508) |
 | sg-eks-node | 모든 포트 | sg-alb, 자기 자신 |
 | sg-rds | 5432 | sg-eks-node, GCP Cloud SQL 대역 `10.30.0.0/20` (논리 복제 구독, ADR-0020) |
 | sg-redis | 6379 | sg-eks-node |
