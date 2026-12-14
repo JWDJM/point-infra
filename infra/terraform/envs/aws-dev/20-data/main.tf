@@ -47,6 +47,7 @@ module "app_secrets" {
     point-query   = "point-query - point_query DB credentials, JWT public key"
     event-service = "event-service - JWT public key, admin API token, Redis endpoint"
     grafana       = "Grafana admin login (admin-user, admin-password)"
+    argocd        = "ArgoCD admin login (admin.password bcrypt hash, admin.passwordMtime)"
   }
   recovery_window_days = 0
   tags                 = local.tags
