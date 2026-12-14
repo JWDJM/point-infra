@@ -17,3 +17,8 @@ output "dr_archive_export_role_arn" {
   description = "gha-dr-archive-export 역할 ARN. point-infra 의 GitHub Secret AWS_DR_ARCHIVE_ROLE_ARN 에 넣는다 (#448)"
   value       = aws_iam_role.dr_archive_export.arn
 }
+
+output "dr_failback_role_arn" {
+  description = "gha-dr-failback 역할 ARN. point-infra 의 GitHub Secret AWS_DR_FAILBACK_ROLE_ARN 에 넣는다 (ADR-0031)"
+  value       = aws_iam_role.dr_failback.arn
+}

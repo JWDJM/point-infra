@@ -26,7 +26,7 @@
 |---|---|---|
 | RTO (승인 → GCP 서비스 정상) | 30분 이내 | 약 13분 (2026-12-10) ~ 15분 (2026-12-11) |
 | RPO (유실 데이터 시간 폭) | 5초 이내 | 약 1초 (복제 지연 0.67~0.91초, 부하 없음) |
-| Failback 사용자 쓰기 중단 | — | 15~20분 (예상, 미실측, §5-1) |
+| Failback 사용자 쓰기 중단 | — | 약 5~10분 (예상, ADR-0031 자동화 후 미실측, §5-1) |
 
 ### 0-2. 용어 정의
 
@@ -247,7 +247,7 @@ curl -s -o /dev/null -w "%{http_code}\n" https://alliwant.store/api/events/atten
 
 ### 2-5. 공지 · 완료 기록
 
-- **공지:** 이벤트 점검 공지, 상태 페이지. **"이벤트 보상은 서비스 정상화 후 지급"** (미반영 당첨은 Failback 11단계에서 반영, ADR-0018)
+- **공지:** 이벤트 점검 공지, 상태 페이지. **"이벤트 보상은 서비스 정상화 후 지급"** (미반영 당첨은 Failback 10단계 뒤 보상 consumer 가 자동 재개되며 반영, ADR-0018·0031)
 - **완료 기록 (기록자, 장애 이슈):** 승인 시각, 단계별 소요 시간, 외부 접속 정상 시각, 최종 RTO, `last_replicated_at`(RPO 근거). 훈련인 경우 `dr-drill-plan.md` 결과 표에도 기록한다.
 - **RPO 산정:** 장애 후 `now() - ts` 는 "장애 발생 후 경과 시간" 이며 RPO 가 아니다. 실제 RPO = (AWS 중단 시각 T0, AWS 기록으로 사후 확정) − `last_replicated_at`.
 
@@ -312,7 +312,7 @@ kubectl -n argocd port-forward svc/argocd-server 18443:443
 
 - event-service 를 DR 환경에 배포하지 않는다 (ADR-0004).
 - AWS 가 복구되더라도 **Failback 절차(§5-1) 없이 DNS 를 AWS 로 전환하지 않는다.** DR 기간 중 GCP 에 기록된 데이터가 AWS 에 존재하지 않는다.
-- AWS 의 보상 Stream consumer(point-command)를 활성화하지 않는다 (§5-1 1단계 확인, 11단계에서 활성화).
+- AWS 의 보상 Stream consumer(point-command)는 DR 깃발이 `gcp` 인 동안 스스로 멈춰 있다 (ADR-0031). 깃발을 손으로 바꾸지 않는다 — Failback 10단계에서 워크플로가 바꾼다.
 - 콘솔에서 리소스를 직접 변경하지 않는다 (AGENTS §4.1 ④).
 
 ## 4. DNS 전환 방식 (ADR-0016, Proposed)
@@ -341,8 +341,8 @@ kubectl -n argocd port-forward svc/argocd-server 18443:443
 
 ## 5. Failback 절차 (계획된 점검)
 
-> **전체 흐름 (예상, 실제 장애 후 Failback 미실시):** 착수 확인(10분) → 사전 점검(10분) → RDS 단독 데이터 보존(5분) → Cloud SQL 발행 생성(5분) → 🧑 RDS 초기화·역방향 구독 → 초기 복사(데이터 양에 따라 수 분 이상) → ⏸ 쓰기 중단 → 최종 비교 → 🧑 RDS 구독 제거·보정 → DNS AWS 전환(약 2분) → ▶ 쓰기 재개 → Redis 위치 되감기 → 정방향 복제 재구성(20~30분) → GKE 삭제
-> **영향:** 사용자 쓰기 중단(⏸~▶) **15~20분 예상**, 전체 1~2시간. 조회(잔액·내역)는 중단 기간에도 가능하다.
+> **전체 흐름:** `dr-failback.yml` 실행 → ① 점검(1~4) → ② 복귀(5~10, 멈추지 않음) → ③ 복제 재구성(12) → ④ 정리(13). 각 job 앞에서 승인 (ADR-0031)
+> **영향:** 사용자 쓰기 중단(② 의 7~10단계) **약 5~10분**, 전체 약 30~40분. 조회(잔액·내역)는 중단 기간에도 가능하다.
 
 | 상황 | 적용 절 |
 |---|---|
@@ -354,253 +354,72 @@ kubectl -n argocd port-forward svc/argocd-server 18443:443
 
 #### 개요
 
-Failover 이후에는 **GCP DB(Cloud SQL)가 원본**이며, AWS DB(RDS)는 장애 시점 상태로 정지해 있다. 본 절차는 **RDS 를 Cloud SQL 최신 상태와 일치시킨 후 서비스를 AWS 로 전환하고, 평시의 AWS → GCP 복제 구성으로 복원**하는 것을 목적으로 한다.
+Failover 뒤에는 **GCP DB(Cloud SQL)가 원본**이고, AWS DB(RDS)는 장애 시점 상태로 멈춰 있다. 이 절차는 RDS 를 Cloud SQL 최신 상태와 맞춘 뒤 서비스를 AWS 로 돌리고, 평시 복제(AWS → GCP)를 다시 만든다. 동기화는 평시 복제를 **반대 방향으로 잠시 구성**해서 한다 (ADR-0020 방법 A).
 
-동기화는 평시 복제를 **역방향으로 일시 구성**하여 수행한다 (역방향 복제, ADR-0020 방법 A). RDS 대상 테이블을 비운 후 Cloud SQL 데이터를 초기 복사하고 이후 변경분을 수신한다. 복제가 따라잡은 시점에 Cloud SQL 쓰기를 중단하고, 양측 데이터 일치를 확인한 후 서비스를 AWS 로 전환한다.
+**사람이 하는 일은 워크플로 실행 1번 + 승인 4번이다** (ADR-0031). 명령·비밀번호 입력은 없다. 모든 단계는 스크립트가 판정해 `✅ PASS` 또는 `❌ FAIL` 한 줄로 끝나고, FAIL 이면 그 자리에서 멈춘다 → 아래 **FAIL 대응표**.
 
 | 항목 | 내용 |
 |---|---|
-| 수행 인원 | 운영자 1명, 확인자 1명, RDS 작업 담당(🧑) 1명. IC 지휘 |
-| 등급 | ③ (데이터 작업) — **착수 전** DR 기록 이슈에 사전 계획 댓글, **완료 후** 결과 댓글. 쓰기 중단 시각은 사용자 공지와 일치시킨다 |
-| 🧑 단계 (5·9단계) | RDS(운영 DB) 데이터를 변경하는 SQL 이다. `cdc/reverse-subscription.sql` 을 사용하며 (AGENTS §4 예외, #521), **실행은 RDS 담당이 하고 확인자가 실행 전 화면을 함께 확인한다.** AI 는 실행하지 않는다 (§4.1 ⑦ 제외 대상) |
+| 수행 인원 | 운영자 1명(워크플로 실행·화면 확인), 승인자 1명(`dr-production` 승인). IC 지휘 |
+| 등급 | ③ (데이터 작업) — **착수 전** DR 기록 이슈에 사전 계획 댓글(시각·공지 문구), **완료 후** 결과 댓글(아래 "기록") |
 | 착수 조건 | AWS 정상 (§1 신호 전체 정상), 이벤트 시간(prod Sync Window) 외, 사용자 공지("포인트 사용 일시 중단 HH:MM~HH:MM") 완료 |
-| 미검증 항목 | Cloud SQL 에서 `REPLICATION` 계정 생성 가능 여부, RDS → Cloud SQL 구독 접속 (경로는 2026-12-14 확인 완료: RDS 서브넷 라우팅에 GCP 대역 존재, RDS 보안그룹 아웃바운드 허용). 최초 수행 시 결과를 본 절과 SQL 파일 주석에 기록한다 |
+| 실행 위치 | DB 단계는 AWS 공용 작업 서버의 임시 파드 `default/dr-failback` (SSM Run Command, 같은 커밋의 `scripts/dr/failback/`). 사람이 서버에 접속하지 않는다 |
+| 영향 | 사용자 쓰기 중단: ② 의 7단계 ~ 10단계 (약 5~10분). 조회(잔액·내역)는 계속 가능 |
 
-#### 용어 정의
+#### 사전 준비 (1회, 이미 했으면 건너뛴다)
 
-§5-2 용어 정의(복제·구독·슬롯·WAL·NOLOGIN·TRUNCATE·FK·초기 복사·임시 파드·작업 서버)를 따른다. 추가 용어는 다음과 같다.
+| # | 내용 | 확인 |
+|---|---|---|
+| 1 | Secrets Manager `point-prod/dr-cloudsql-admin` 에 Cloud SQL `postgres` 비밀번호 입력 (등급 ③, 키 `password`) | 콘솔에서 값이 "있음" |
+| 2 | GitHub Secret `AWS_DR_FAILBACK_ROLE_ARN` = `global/aws/github-oidc` output `dr_failback_role_arn` | Settings → Secrets 목록 |
+| 3 | RDS 관리 계정의 `point_migrator` SET 권한 (`GRANT point_migrator TO postgres WITH SET TRUE, INHERIT FALSE`, 2026-12-14 적용) | ① 의 2단계가 자동 확인 |
+| 4 | AWS point-command 가 DR 깃발을 본다 (ConfigMap `DR_FLAG_URL` + point-backend#82 이미지) | ① 이 자동 확인 |
 
-| 용어 | 정의 |
-|---|---|
-| 역방향 복제 | 평시와 반대 방향(**Cloud SQL → RDS**)의 복제. Failback 기간에만 구성한다 |
-| 발행 (publication) | 변경 사항을 내보낼 테이블 목록. 역방향은 Cloud SQL 의 `dr_reverse_publication` (6개 테이블, heartbeat 제외) |
-| 역방향 구독 | RDS 가 Cloud SQL 발행을 수신하는 연결. 명칭은 `dr_reverse_subscription` 으로 고정한다 (이후 단계에서 참조) |
-| 쓰기 중단 | Cloud SQL 에서 서비스 계정 `user_service`·`point_command` 의 로그인을 차단하여 신규 쓰기를 막는 조치. 조회 계정 `point_query` 는 유지하므로 잔액·내역 조회는 가능하다 |
-| `last_replicated_at` | Failover `[6]` 단계에서 기록한 최종 복제 시각. 이 시각 이후 RDS 에만 기록된 데이터가 존재할 수 있다 |
+#### 절차
 
-#### 절차 요약
+GitHub → Actions → **dr-failback** → Run workflow → `mode` = `failback`, `confirm` = `FAILBACK` → 실행.
+이후 job 4개가 차례로 **승인 대기**에 걸린다. 각 job 의 마지막 줄이 `✅` 인지 보고 다음 job 을 승인한다.
 
-| # | 작업 | 담당 · 등급 | 완료 기준 |
+| job | 하는 일 (§5-1 단계) | 걸리는 시간 | 승인 전에 볼 것 |
 |---|---|---|---|
-| 1 | 착수 확인: AWS 정상, 보상 consumer 비활성, 사전 계획 댓글 | 운영자 · ①③ | `verify` 성공, consumer 비활성 확인 |
-| 2 | 양측 사전 점검 + RDS 기존 슬롯 삭제 | 운영자 · ① + ⑦ 대상 | 점검 항목 전체 정상, RDS 슬롯 0 |
-| 3 | RDS 단독 데이터 목록 보존 | 운영자 · ① | 결과 파일 2개, 이슈에 건수 기록 |
-| 4 | Cloud SQL 역방향 발행 생성 | 운영자 · ③ | 발행 대상 테이블 6개 |
-| 5 | 🧑 RDS 대상 테이블 초기화 + 역방향 구독 생성 | RDS 담당 · ③ | `CREATE SUBSCRIPTION` |
-| 6 | 초기 복사 완료 대기 | 운영자 · ① | 6개 테이블 모두 `r` |
-| 7 | ⏸ Cloud SQL 쓰기 중단 | 운영자 · ③ | 서비스 계정 접속 0, 잔여 변경 0 |
-| 8 | 최종 비교 | 운영자 · ① | [1]·[2]·[5] 일치 |
-| 9 | 🧑 RDS 역방향 구독 제거 + 시퀀스·잔액 보정 → Cloud SQL 발행 정리 | RDS 담당 · ③ | 구독 0, 슬롯 0, drift 0 |
-| 10 | DNS AWS 전환 ▶ 쓰기 재개 | 운영자 | 플래그 `aws`, 브라우저 확인 |
-| 11 | Redis 위치 되감기·보상 재개 (6-1~6-5) | 운영자 · ③ | pending 0, DLQ 확인 |
-| 12 | 정방향 복제 재구성 (= §5-2 3~6단계) | 운영자 · ③ | 7개 테이블 `r`, 지연 1초 내외 |
-| 13 | GKE 삭제 | 운영자 + 승인자 | `Destroy complete!` |
-| 14 | 로그 이관, 결과 기록, Postmortem | 기록자 | 이슈 댓글 |
+| **① 점검** | [1] DR 깃발 = gcp · aws-prod/20-data plan 무변경 → 보상 consumer 깃발 연동 확인 → 임시 파드·비밀번호 준비(로그인 3개 확인) → [2] 사전 점검·RDS 옛 슬롯 삭제 → [3] RDS 에만 있는 데이터 0건 → [4] Cloud SQL 역방향 발행 | 약 3분 | 점검 공지·팀 합의 |
+| **② 복귀** | [5·6] RDS 대상 테이블 비우기·역방향 구독·초기 복사 → [7] ⏸ Cloud SQL 쓰기 중단 → [8] 최종 비교(6개 테이블 지문) → [9] 구독 삭제·시퀀스·지갑 보정·역방향 정리 → [10] DNS AWS (깃발 aws → 보상 consumer 자동 재개) ▶ → AWS 스모크 | 약 5~10분 | ① 의 `✅ ① 점검 완료`, 사용자 공지 |
+| **③ 복제 재구성** | [12] Cloud SQL 비우기 → 정방향 재구독(`cdc/subscription.sql`) → 7/7 복사 → 앱 계정 3개 잠금 → 지문 일치 | 약 3~5분 | 브라우저(시크릿 창): 로그인 → 잔액 → 내역 → 포인트 사용 1건 |
+| **④ 정리** | [13] 임시 파드 삭제 → `gcp-dr-compute` destroy | 약 10~15분 | ③ 의 `✅ PASS 12단계` |
 
-> **단계 번호 대응표** (AGENTS §4.1 ⑦·ADR 이 참조하는 이전 번호 → 현재 번호): 1 → 1·2 / 2 → 3~6 / 3 → 7 / 4 → 8 / 5 → 10 / 6-1~6-5 → 11 / 7 → 12 / 8 → 13 / 8-1·9 → 14
-
-> ⚠️ **5단계부터 10단계까지는 중단 없이 연속 수행한다.** 5단계에서 RDS 를 초기화한 후 중단하면 AWS 측 데이터가 빈 상태로 남는다. 이 상태에서는 사용자 영향이 없으나(서비스는 GCP), DNS 를 AWS 로 전환해서는 안 된다.
+> 11단계(보상 재개)는 없다 — point-command 가 깃발 `aws` 를 보고 스스로 재개한다 (ADR-0031). Redis Stream 에 쌓인 보상은 재개 뒤 consumer group 이 이어서 처리한다 (멱등키, ADR-0019).
 >
-> ⚠️ **AWS 가 복구되더라도 §5-1 완료 전에는 DNS 를 AWS 로 전환하지 않는다** (§3-6).
+> ⚠️ ② 는 시작하면 10단계까지 멈추지 않는다. ② 가 FAIL 로 멈추면 **DNS 는 아직 GCP** 다 — 아래 표를 따른다.
 
-#### 사전 준비 — 접속 정보 및 임시 파드 (작업 서버)
+#### FAIL 대응표
 
-접속 주소는 §5-2 "사전 준비" 와 동일한 명령으로 조회한다 (이슈·커밋에 기재하지 않는다). 비밀번호는 팀 비밀번호 보관 위치에서 확인하여 **입력 시점에만 사용한다.** `<last_replicated_at>` 은 Failover 워크플로 `[6]` 로그 또는 장애 이슈 기록에서 확인한다 (예: `2026-12-11 11:56:15+09`).
+`❌ FAIL:` 뒤의 문구로 찾는다. 표에 없으면 멈추고 DR 담당(point-infra#279)에게 알린다. **같은 job 을 다시 실행해도 되는지는 "다시 실행" 열을 따른다.**
 
-**이하 작업은 AWS 작업 서버에서 수행한다** (RDS·Cloud SQL 양측 접속 가능). SQL 파일은 `main` 브랜치에서 내려받는다.
-```bash
-kubectl -n default run dr-failback --restart=Never --image=postgres:16-alpine --command -- sleep 14400
-kubectl -n default wait --for=condition=Ready pod/dr-failback --timeout=120s
-kubectl -n default exec dr-failback -- sh -c 'cd /tmp && for f in scripts/dr/failback-preflight.sql scripts/dr/verify-consistency.sql cdc/reverse-publication.sql cdc/reverse-subscription.sql scripts/dr/fix-sequences.sql scripts/dr/reconcile-wallet.sql cdc/subscription.sql scripts/dr/promote-prep.sql; do wget -q -O "$(basename $f)" "https://raw.githubusercontent.com/JWDJM/point-infra/main/$f"; done; ls -l /tmp/*.sql'
-```
-**정상 기준:** 파일 7개 출력. 파드는 4시간 후 자동 종료되며 내부 파일도 함께 삭제되므로, 3단계 결과 파일은 즉시 작업 서버로 복사한다.
+| job | FAIL 문구 (일부) | 뜻 | 할 일 | 다시 실행 |
+|---|---|---|---|---|
+| ① | `DR 깃발이 'aws'` | Failover 상태가 아니다 | Failback 할 것 없음. 종료 | — |
+| ① | `plan 에 변경이 있다` | AWS 가 Terraform 과 다르다 | plan 로그의 변경 리소스를 IC 에 보고, 원인 해결 후 | ① 처음부터 |
+| ① | `DR_FLAG_URL 이 없다` | AWS 보상 consumer 가 깃발을 안 본다 → RDS 에 보상이 먼저 기록될 수 있다 | 사전 준비 4 확인 (ArgoCD point-command 동기화·이미지) | ① 처음부터 |
+| ① | `로그인 실패` | Secrets Manager 비밀번호가 실제와 다르다 | 어느 계정이 실패했는지 보고 → 값 담당자가 Secrets Manager 갱신 (등급 ③) | ① 처음부터 |
+| ① | `Cloud SQL 에 구독이 남아 있음` | Failover 7단계 구독 해제가 안 됐다 | §2-3 구독 해제 (등급 ③) | ① 처음부터 |
+| ① | `point_migrator SET 권한 없음` | 사전 준비 3 미적용 | RDS 담당이 GRANT (등급 ③) | ① 처음부터 |
+| ① | `RDS 에만 있는 데이터가 있음` | 장애 뒤 RDS 에 쓰인 데이터가 있다 (consumer·앱이 먼저 씀) | **멈춤.** 비교 파일(작업 서버 `/var/lib/point-failback/<날짜>/out/before-*.txt`)로 IC·DB 담당이 판단 — 자동으로 진행하지 않는다 | 판단 후 |
+| ① | `RDS 에 구독이 있음` | 5단계가 이미 실행된 상태 | ① 을 다시 돌리지 않는다. ② re-run 으로 이어간다 | ② re-run |
+| ② | `5분 안에 초기 복사가 끝나지 않음` / `역방향 구독` | 역방향 복제 접속·복사 문제 (쓰기 중단 전이라 서비스 영향 없음) | DNS 는 GCP 그대로라 서비스는 정상. DB 담당이 원인 확인 | 원인 해결 후 ② re-run (완료 단계는 건너뜀) |
+| ② | `2분 안에 동기화가 끝나지 않음` / `지문이 다름` | 쓰기 중단 뒤 데이터가 맞지 않는다 → **사용자 쓰기가 멈춰 있다** | 바로 `mode=reopen-gcp-writes` 실행 → GCP 쓰기 재개. 이후 DB 담당이 원인 확인 | 원인 해결 후 ② re-run |
+| ② | `[switch-dns]` 타임아웃 / 스모크 실패 | 9단계까지 끝났고 DNS·AWS 앱 문제 | ② re-run (5~9 는 건너뛰고 DNS 부터). 스모크만 실패면 AWS 앱 상태(§1 신호) 확인 | ② re-run |
+| ③ | `재구독` / `7/7` / `지문 불일치` | 정방향 복제 재구성 문제 — **서비스는 AWS 에서 정상** | 급하지 않다. DB 담당이 §5-2 3~6단계로 수동 재구성 | 원인 해결 후 ③ re-run |
+| ④ | `destroy` 실패 | GKE 삭제 실패 — 비용만 발생 | 로그의 리소스를 보고 같은 job re-run | ④ re-run |
 
-#### 1단계 — 착수 확인 (10분)
+#### 기록 (DR 기록 이슈 댓글)
 
-1. GitHub → Actions → **dr-failback** → Run workflow → 단계 `verify`, confirm `FAILBACK` → 승인자 승인
-    - **정상 기준:** 로그 `No changes` (AWS prod DB 계층이 코드와 일치 = 정상화 확인)
-2. AWS 보상 consumer(point-command 의 Redis Stream 처리)의 **비활성 여부**를 확인한다. 활성 상태에서는 RDS 동기화 중 지급이 선반영되어 충돌한다 (ADR-0018).
-    ```bash
-    kubectl -n point get deploy point-command -o jsonpath='{.spec.replicas}{"\n"}'
-    kubectl -n point get deploy point-command -o jsonpath='{range .spec.template.spec.containers[0].env[*]}{.name}={.value}{"\n"}{end}' | grep REWARD_STREAM_ENABLED
-    ```
-    - **정상 기준:** `0` 또는 `REWARD_STREAM_ENABLED=false`
-    - **이상 시 조치:** 작업을 중단하고 `k8s/overlays/aws-prod` 에서 비활성화하는 PR 을 먼저 머지한다 (ArgoCD 반영 확인 후 재개)
-3. DR 기록 이슈에 사전 계획 댓글을 등록한다: 착수·쓰기 중단 예정 시각(KST), 담당자(운영자·확인자·RDS 담당), 본 절 번호
+- 실행 링크, job 별 시작·끝 KST, ① 의 기준 시각(last_replicated_at), ② 의 `⏸ 쓰기 중단 시각`·DNS 전환 시각, ③ 의 재구독 시각
+- 비교 파일 위치: 작업 서버 `/var/lib/point-failback/<YYYYMMDD>/out/` (Postmortem 용)
+- 이후 §5-3 로그 이관, Postmortem
 
-#### 2단계 — 양측 사전 점검 + RDS 기존 슬롯 삭제 (10분)
+#### 단계별 내용 (참고 — 스크립트가 원본)
 
-```bash
-kubectl -n default exec -it dr-failback -- psql "host=<GCP DB 주소> port=5432 dbname=point user=postgres sslmode=require" -W -f /tmp/failback-preflight.sql
-kubectl -n default exec -it dr-failback -- psql "host=<AWS DB 주소> port=5432 dbname=point user=dr_replicator sslmode=require" -W -f /tmp/failback-preflight.sql
-```
-
-| 항목 | Cloud SQL 정상 기준 | RDS 정상 기준 | 이상 시 조치 |
-|---|---|---|---|
-| [B] `wal_level` | `logical` | `logical` | 중단 — 파라미터 확인 (Cloud SQL 플래그 `cloudsql.logical_decoding`) |
-| [C] 복제 객체 | 구독 없음 (Failover 시 해제) | 발행 `dr_publication`, 슬롯 `dr_subscription` (`active=f`) | Cloud SQL 에 구독 잔존 시 중단 (§2-3 미완료) |
-| [D] 6개 테이블 | 전체 `has_pk = t` | 전체 `t` | 기본 키 없는 테이블은 복제 불가 → 중단 |
-| [E] 외래 키 | — | 목록 기록 → **5단계 초기화 대상에 포함** (예: `users.refresh_token → users.app_user`) | |
-| [F] 앱 계정 | 3개 `t` (DR 서비스 중) | 3개 `t` | |
-
-이어서 RDS 기존 슬롯 `dr_subscription` 을 삭제한다. 명령과 판정 기준은 **§5-2 2단계와 동일**하다 (`active` 가 `t` 이면 중단). 이 슬롯은 장애 시점부터 읽히지 않은 상태로 RDS 디스크에 WAL 을 누적하고 있다.
-
-#### 3단계 — RDS 단독 데이터 목록 보존 (5분)
-
-복제 중단 직전(`last_replicated_at` 이후) RDS 에만 기록된 데이터는 5단계 초기화 시 삭제되므로, 사전에 목록을 보존한다.
-```bash
-kubectl -n default exec -it dr-failback -- psql "host=<AWS DB 주소> port=5432 dbname=point user=dr_replicator sslmode=require" -W \
-  -v since='<last_replicated_at>' -f /tmp/verify-consistency.sql -o /tmp/before-rds.txt
-kubectl -n default exec -it dr-failback -- psql "host=<GCP DB 주소> port=5432 dbname=point user=postgres sslmode=require" -W \
-  -v since='<last_replicated_at>' -f /tmp/verify-consistency.sql -o /tmp/before-cloudsql.txt
-kubectl -n default cp dr-failback:/tmp/before-rds.txt ./failback-before-rds.txt
-kubectl -n default cp dr-failback:/tmp/before-cloudsql.txt ./failback-before-cloudsql.txt
-```
-- `[3]`·`[4]` 는 한쪽에만 존재하는 데이터 목록이다. RDS 결과에만 있는 행이 삭제 대상 데이터이다.
-- 보상 지급 원장은 11단계 Redis 위치 되감기로 재반영된다 (ADR-0018·0019).
-- 그 외 행(가입·포인트 사용 등)은 자동 복구되지 않는다. 건수를 이슈에 기록하고 IC 가 사후 처리(개별 보정·안내)를 결정한다.
-- 결과 파일에는 회원 번호가 포함되므로 이슈에는 **건수만** 기록한다. 파일은 작업 서버에 보관하고 Postmortem 완료 후 삭제한다.
-
-#### 4단계 — Cloud SQL 역방향 발행 생성 (5분)
-
-```bash
-kubectl -n default exec -it dr-failback -- psql "host=<GCP DB 주소> port=5432 dbname=point user=postgres sslmode=require" -W -f /tmp/reverse-publication.sql
-```
-1. `postgres` 비밀번호를 입력한다.
-2. `dr_reverse_replicator 비밀번호를 두 번 입력한다` 프롬프트에 **신규 비밀번호**를 2회 입력한다 (화면 미표시). 이 값은 5단계에서 1회만 사용하며, 9단계에서 계정과 함께 삭제한다.
-3. **정상 기준:** 계정 `rolreplication = t`, 발행 테이블 6행(heartbeat 제외), `wal_level = logical`
-
-| 증상 | 조치 |
-|---|---|
-| `must be superuser to create replication users` 등 권한 오류 | 중단. Cloud SQL 에서 본 방식 적용 불가 → 결과를 이슈에 기록하고 IC 가 방법 B(점검 중 덤프·복원, ADR-0020) 전환 여부를 결정 |
-| `permission denied for table` (발행 생성 시) | `SET ROLE point_migrator` 실패 — `postgres` 의 `point_migrator` 멤버십 확인 (`\du postgres`) |
-
-#### 5단계 — 🧑 RDS 대상 테이블 초기화 + 역방향 구독 생성 (RDS 담당, 확인자 검토 필수)
-
-`cdc/reverse-subscription.sql` 을 RDS 관리 계정(rds_superuser)으로 실행한다. 비밀번호 2개를 입력한다 — RDS 관리 계정(`-W`), `dr_reverse_replicator`(4단계에서 정한 값, 실행 중 입력 칸, 화면 미표시).
-```bash
-kubectl -n default exec -it dr-failback -- psql "host=<RDS 엔드포인트> port=5432 dbname=point user=<RDS 관리 계정> sslmode=require" -W -v cs_host=<Cloud SQL 사설 IP> -f /tmp/reverse-subscription.sql
-```
-파일은 다음 순서로 동작한다. 접속·인증이 확인되기 전에는 데이터를 변경하지 않는다.
-
-| 순서 | 동작 | 실패 시 |
-|---|---|---|
-| 0 | 사전 확인 — RDS slot 잔존(2단계 미완료), 구독 중복, 관리 계정의 `point_migrator` SET 권한, `cs_host` 지정 | 오류 메시지 후 종료. **변경 없음** |
-| 1 | `dr_reverse_subscription` 을 중지 상태로 생성 — Cloud SQL 접속·비밀번호·발행 확인 | 종료. **변경 없음** |
-| 2 | 단일 트랜잭션 TRUNCATE — 발행 대상 6개 + `users.refresh_token`. `dr_heartbeat` 제외, `CASCADE` 미사용 | 트랜잭션 취소. 구독만 남으므로 `DROP SUBSCRIPTION dr_reverse_subscription;` 후 IC 보고 |
-| 3 | 구독 활성화 → 초기 복사 시작 | IC 보고 (테이블이 초기화된 상태) |
-
-**정상 기준:** 마지막 출력에 `subenabled = t`, `pg_subscription_rel` 6행. 오류 발생 시 **재시도하지 않고 중단**하여 IC 에 보고한다.
-- 2단계 [E] 에 `users.refresh_token` 외의 외래 키 테이블이 있으면 실행하지 않는다 — 파일의 TRUNCATE 목록 수정이 먼저다.
-- 로컬 검증(2026-12-14, PostgreSQL 16 두 대): 사전 확인 4종·비밀번호 오류 시 변경 없음, 정상 시 Cloud SQL 과 동일 데이터·이후 변경 수신, 9단계 정리 후 slot 0 (#523).
-
-| 증상 | 조치 |
-|---|---|
-| 구독 생성 장시간 대기 / `could not connect to the publisher` | RDS → Cloud SQL 경로 이상. VPN 4개 UP(평시 상황판), Cloud SQL 사설 IP·포트 확인. 복구 전까지 서비스는 GCP 유지 — 사용자 영향 없음 |
-| `password authentication failed for user "dr_reverse_replicator"` | 4단계 비밀번호 불일치. 4단계 `\password` 재수행 후 구독 재생성 |
-
-#### 6단계 — 초기 복사 완료 대기 (데이터 양에 따라 수 분 이상)
-
-RDS 에서 조회한다 (5단계와 동일 접속, 조회 전용).
-```sql
-SELECT srrelid::regclass, srsubstate FROM pg_subscription_rel;
-```
-- **정상 기준:** 6행 모두 `r`
-- `d`·`f`·`s` 는 복사 진행 중이므로 1분 후 재조회한다. 10분 이상 변화가 없으면 RDS 로그(`logical replication`)를 확인한다.
-
-#### 7단계 — ⏸ Cloud SQL 쓰기 중단 (사용자 쓰기 중단 시작)
-
-사용자 공지 시각에 맞춰 착수한다. Cloud SQL 에 `postgres` 로 접속하여 **한 줄씩** 실행한다.
-```sql
-ALTER ROLE user_service NOLOGIN; ALTER ROLE point_command NOLOGIN;
-SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE usename IN ('user_service','point_command');
-```
-기존 접속까지 종료한다. 실행 시각을 쓰기 중단 시작 시각으로 기록한다.
-```sql
-SELECT usename, count(*) FROM pg_stat_activity WHERE usename IN ('user_service','point_command') GROUP BY 1;
-```
-- **정상 기준:** 결과 0행. 잔존 시 `pg_terminate_backend` 를 재실행한다.
-```sql
-SELECT slot_name, active, pg_size_pretty(pg_wal_lsn_diff(pg_current_wal_lsn(), confirmed_flush_lsn)) AS 남은_변경 FROM pg_replication_slots;
-```
-- **정상 기준:** 역방향 슬롯 `active = t`, `남은_변경` 이 `0 bytes` (수백 bytes 에서 더 이상 감소하지 않으면 동기화 완료로 판단)
-- 이 기간 사용자 화면에서는 로그인·포인트 사용 시 오류가 발생하며, 잔액·내역 조회는 가능하다.
-
-#### 8단계 — 최종 비교 (5분)
-
-3단계와 동일한 명령을 결과 파일명만 변경하여 실행한다 (`-o /tmp/after-rds.txt`, `-o /tmp/after-cloudsql.txt`). 이후 비교한다.
-```bash
-kubectl -n default exec dr-failback -- diff /tmp/after-rds.txt /tmp/after-cloudsql.txt
-```
-- **정상 기준:** 차이가 **[0] 실행 시각, [6] heartbeat** 에만 존재 (RDS heartbeat 는 계속 갱신되고 Cloud SQL heartbeat 는 장애 시점에 정지). **[1] 테이블별 건수 · [2] 지문 · [5] drift** 일치.
-- **이상 시 조치:** **9단계로 진행하지 않는다.** 7단계 잔여 변경을 재확인하고 1분 후 재비교한다. 불일치가 지속되면 IC 에 보고한다. 이 시점은 서비스가 GCP 에 있으므로, 원인 분석 기간 동안 7단계를 원복(`ALTER ROLE ... LOGIN`)하여 서비스를 재개할 수 있다.
-
-#### 9단계 — 🧑 RDS 역방향 구독 제거 + 시퀀스·잔액 보정 → Cloud SQL 발행 정리
-
-**RDS (RDS 담당, 확인자 검토):**
-1. 역방향 구독을 삭제한다 — `cdc/reverse-subscription.sql` 하단 정리 명령 `DROP SUBSCRIPTION dr_reverse_subscription;` 을 5단계와 같은 접속에서 실행. 구독 삭제 시 Cloud SQL 측 슬롯도 함께 삭제된다. `SELECT count(*) FROM pg_subscription;` → 0
-2. `/tmp/fix-sequences.sql` 을 실행한다. 시퀀스 값은 복제되지 않으므로 RDS 의 다음 채번 값을 수신 데이터보다 크게 조정한다. 미수행 시 쓰기 재개 직후 `duplicate key` 오류가 발생한다.
-3. `/tmp/reconcile-wallet.sql` 을 실행한다. 지갑 잔액과 원장 합계의 차이(drift)를 확인·보정한다. **drift 가 0 이 아니면** 출력 목록을 대사 자료로 이슈에 기록한다 (회원 번호 제외, 건수·합계만).
-
-**Cloud SQL (운영자, `postgres`):**
-```sql
-SELECT slot_name, active FROM pg_replication_slots;
-```
-- **정상 기준:** 결과 0행. 역방향 슬롯 잔존 시 RDS 구독 삭제 미완료이므로 중단한다.
-```sql
-SET ROLE point_migrator; DROP PUBLICATION IF EXISTS dr_reverse_publication; RESET ROLE;
-DROP ROLE IF EXISTS dr_reverse_replicator;
-```
-- 계정을 남겨 두면 유효한 비밀번호를 가진 접속 계정이 잔존하므로 반드시 삭제한다 (`cdc/reverse-publication.sql` 하단 정리 절과 동일).
-
-#### 10단계 — DNS AWS 전환 ▶ 쓰기 재개 (약 2분)
-
-로컬 PC 에서 실행한다 (gcloud 로그인 상태).
-```bash
-./scripts/dr/switch-dns.sh to-aws
-```
-- 플래그가 `aws` 로 변경되고 `alliwant.store` 가 AWS 로 조회될 때까지 대기한다 (통상 2~3분, §4).
-- 이어서 §2-4 의 curl 3건을 실행한다 (`/`·`/api/health` 200, 이벤트는 503 허용). 브라우저로 **로그인 → 잔액 → 내역 → 포인트 사용 1건**을 확인한다.
-- 확인 시각을 쓰기 재개 시각(사용자 영향 종료)으로 기록한다.
-
-| 증상 | 조치 |
-|---|---|
-| 포인트 사용 시 `duplicate key` (500) | 9단계 2번(fix-sequences) 미수행 → RDS 담당이 실행 |
-| 잔액이 GCP 운영 시점과 상이 | 8단계 비교 결과·9단계 drift 재확인, IC 보고 |
-| 일부 사용자가 GCP 로 접속 | DNS 캐시(TTL 60초). GCP 는 7단계로 쓰기가 차단되어 데이터 분기는 발생하지 않음. 5분 후 재확인 |
-
-#### 11단계 — Redis 위치 되감기 · 보상 재개 (AWS, 운영자)
-
-**consumer 비활성 상태(1단계)에서** 6-1 부터 순서대로 수행한다. Redis 작업은 AI 가 수행하지 않는다 (AGENTS §4.1 ⑦ 제외).
-
-| # | 작업 | 내용 |
-|---|---|---|
-| 6-1 | consumer group `point-ledger` 위치 되감기 | 보상 Stream 별 `XGROUP SETID <stream> point-ledger <last_replicated_at − 여유(ms)>-0` (대상: `reward:streams` 에 등록된 퀴즈 Stream + 해당 기간 `attendance:{yyyyMMdd}:rewards`). Stream ID 가 밀리초 타임스탬프이므로 시각 기준으로 되감을 수 있다. 3단계에서 삭제된 지급도 재반영되며, 기존 건은 멱등키로 무시된다 (ADR-0019) |
-| 6-2 | consumer 재개 | point-command 원복 PR (`REWARD_STREAM_ENABLED=true`·replicas 복원) → pending 0 까지 대기. DR 기간 중 일부만 지급된 이벤트가 이 단계에서 보완된다 (ADR-0018) |
-| 6-3 | DLQ 확인·재처리 | `reward:dlq` Stream |
-| 6-4 | 대사 | 이벤트별 Redis 당첨자 Set ↔ 원장(`source=EVENT, reference_id=eventId`). 차이 = 누락 → Stream 재등록. 대사 배치 미구현 (ADR-0018 후속) → 수동 쿼리 |
-| 6-5 | event-service 재개 | 장애 시점에 진행 중이던 이벤트 종료 후 재개 (신규 참여 방지) |
-
-> **지급 원칙 (ADR-0018):** DB 에 반영된 지급은 유지하고, 미반영 지급만 Redis Stream 잔여 항목으로 반영한다. 경계 조건은 다음과 같다. ① RDS 에만 커밋된 원장은 Stream 에서 이미 처리 완료(`XACK`)되어, 5단계에서 삭제되면 재수신되지 않는다 → 6-1 위치 되감기로 대응. ② DR 기간이 Stream 보존 기간(7일, `XTRIM MINID`)을 초과하면 항목이 삭제된다 → 정리 작업 중지 또는 만료 전 백업. ③ ElastiCache 까지 소실된 경우 미반영 명단은 복원할 수 없다 (ADR-0019).
-
-#### 12단계 — 정방향 복제 재구성 (20~30분)
-
-다음 장애에 대비하여 AWS → GCP 복제를 재구성한다. **§5-2 3~6단계를 동일하게 수행한다** (임시 파드는 `dr-failback` 사용).
-- §5-2 2단계(RDS 슬롯 삭제)는 본 절 2단계에서 수행 완료 → RDS 에서 `SELECT count(*) FROM pg_replication_slots;` 결과가 `0` 인지만 확인한다.
-- §5-2 3단계의 "구독 0" 확인 → Cloud SQL 구독은 Failover 시 해제되었으므로 `0` 이 정상이다.
-- §5-2 6단계 비교의 `<재구독 시각>` 은 본 단계 수행 시각을 사용한다.
-
-#### 13단계 — GKE 삭제 (5~10분)
-
-GitHub → Actions → **dr-failback** → 단계 `teardown-compute`, confirm `FAILBACK`, **`data_steps_done` 체크** → 승인자 승인.
-- **정상 기준:** 로그 끝 `Destroy complete!`, `gcloud container clusters list` 결과 없음
-- 이어서 `kubectl -n default delete pod dr-failback` 로 임시 파드를 삭제한다.
-
-#### 14단계 — 로그 이관 · 결과 기록 · Postmortem
-
-- DR 기간 로그를 AWS 로 이관한다 (§5-3).
-- DR 기록 이슈에 결과 댓글을 등록한다: 단계별 수행 시각(KST), **쓰기 중단 시간(7단계~10단계)**, 3단계 삭제 데이터 건수, 8단계 판정, 9단계 drift, 11단계 재처리 건수.
-- Postmortem 을 작성하고, 미검증 항목(4·5단계) 결과를 본 절에 반영하는 PR 을 생성한다.
+각 단계가 실제로 무엇을 하는지는 `scripts/dr/failback/steps/` 의 파일 이름 순서 그대로다 (`02-preflight.sh` … `12-resubscribe.sh`). 사용하는 SQL: `scripts/dr/failback-preflight.sql`, `verify-consistency.sql`, `cdc/reverse-publication.sql`, `cdc/reverse-subscription.sql`, `scripts/dr/fix-sequences.sql`, `reconcile-wallet.sql`, `cdc/subscription.sql`, `scripts/dr/promote-prep.sql`.
 
 ### 5-2. 훈련 후 초기화 — GCP 데이터 폐기 및 정방향 복제 재구성
 

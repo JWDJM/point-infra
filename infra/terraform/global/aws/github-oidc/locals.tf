@@ -44,6 +44,9 @@ locals {
   # envs/aws-prod/20-data/dr-archive.tf 의 버킷 이름 규칙과 같아야 한다 (#448)
   dr_archive_bucket_arn = "arn:${data.aws_partition.current.partition}:s3:::point-prod-dr-archive-${data.aws_caller_identity.current.account_id}"
 
+  # dr-failback 이 SSM 명령을 보낼 수 있는 유일한 서버 — envs/aws-prod/10-network 의 ops_workstation (Name 태그) (ADR-0031)
+  dr_failback_ops_server_name = "point-prod-ops-terraform"
+
   ecr_repository_arns = [
     for name in local.ecr_repositories :
     "arn:${data.aws_partition.current.partition}:ecr:${var.region}:${data.aws_caller_identity.current.account_id}:repository/${name}"
