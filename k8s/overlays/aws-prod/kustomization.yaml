@@ -17,6 +17,14 @@ resources:
 components:
   - ../../components/aws
 patches:
+  # point-query GC 를 G1 으로 고정 (#388). memory limit 512Mi 라 JVM 이 SerialGC 를 자동 선택 → Round 5 (2026-12-13) burst 때
+  #   pause 최대 약 450ms · GC 정지 시간 비율 4~12% → Hikari pending 약 1,400 · p99 3.5s. image 재빌드 없이 env 로 JVM 옵션 추가
+  #   (Dockerfile ENTRYPOINT 의 -XX:MaxRAMPercentage=75 는 그대로). 효과는 Round 6 에서 jvm_gc_pause_seconds 로 확인
+  - target: { kind: Deployment, name: point-query }
+    patch: |-
+      - op: add
+        path: /spec/template/spec/containers/0/env
+        value: [{ name: JAVA_TOOL_OPTIONS, value: "-XX:+UseG1GC" }]
   - target: { kind: LoadBalancerConfiguration, name: point-alb }
     patch: |-
       - { op: replace, path: /spec/loadBalancerName, value: point-prod-alb }
