@@ -66,6 +66,7 @@ Grafana 대시보드는 `manifests/base/dashboards.yaml` 이 원본이다 (화�
 | ALB 5xx 급증 | ALB 가 만든 5xx + 앱 5xx 2분 동안 20건 이상 — ALB 502·503·504 는 앱 지표에 없다 | P1 | ✅ CloudWatch `point-prod-alb-5xx-burst` (#404) | ALB 5xx 면 대상(파드)·타임아웃, 앱 5xx 면 [incident-response](runbooks/incident-response.md) |
 | ALB 4xx 다량 | ALB 4xx + 앱 4xx 분당 100건 이상 2분 연속 | P2 | ✅ CloudWatch `point-prod-alb-4xx-surge` (#404) | WAF 로그 `aws-waf-logs-point-prod` 에서 IP·경로 확인 → 스캔이면 WAF 규칙 BLOCK 검토 |
 | 스캔 경로 요청 | WAF `scanner-path-probe` 5분 동안 20건 이상 (`/.env`·`/wp-admin` 등 — web 이 200 을 줘도 잡힌다) | P3 | ✅ CloudWatch `point-prod-waf-scanner-path` (#404) | WAF 로그 라벨 `point:scanner-path` 로 IP 확인 |
+| IP 당 요청 한도 초과 | WAF `rate-limit-per-ip` 매칭 5분 동안 1건 이상 = IP 하나가 5분에 2,000건 초과 (COUNT·BLOCK 모두 — 부하 테스트에도 울린다) | P2 | ✅ CloudWatch `point-prod-waf-rate-limit` (#535) | WAF 로그에서 `rate-limit-per-ip` 로 IP 확인 → 경로가 몇 개뿐·도구 UA·데이터센터 IP 면 매크로 → 차단 검토, 부하 테스트·공유 IP 면 무시 |
 | 트래픽 급증 | ALB 요청 초당 500 이상 (1분 평균) — 이벤트 피크·부하 테스트에도 울린다 | P3 | ✅ CloudWatch `point-prod-alb-traffic-surge` (#404) | 이벤트·부하 테스트가 아니면 확장(파드·노드)·WAF 확인 |
 | Route 53 Health Check 실패 | 3회 연속 | P1 | ❌ | DR 판단 절차 진입 |
 | 복제 Lag 초과 | > 30초 (5분) | P1 | ❌ | RPO 위반 위험 → 구독 상태(`pg_stat_subscription`)·VPN 점검 |

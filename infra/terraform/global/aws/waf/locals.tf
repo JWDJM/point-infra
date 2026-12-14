@@ -29,10 +29,11 @@ locals {
       log_archive_to_s3 = true
       # 입구 CloudWatch 알람 (alarms.tf, #404). 첫 값 — 메인 대시보드 ALB 타일로 실제 값을 보고 조정한다
       alarms = {
-        alb_5xx_per_2m      = 20  # ALB 5xx + 앱 5xx, 2분 합계 — Prometheus PointServiceErrorBurst 와 같은 기준
-        alb_4xx_per_min     = 100 # ALB 4xx + 앱 4xx, 분당 — 2분 연속일 때만
-        scanner_path_per_5m = 20  # WAF 스캔 경로 규칙, 5분 합계
-        requests_per_sec    = 500 # ALB 요청, 1분 평균 초당
+        alb_5xx_per_2m         = 20  # ALB 5xx + 앱 5xx, 2분 합계 — Prometheus PointServiceErrorBurst 와 같은 기준
+        alb_4xx_per_min        = 100 # ALB 4xx + 앱 4xx, 분당 — 2분 연속일 때만
+        scanner_path_per_5m    = 20  # WAF 스캔 경로 규칙, 5분 합계
+        rate_limit_hits_per_5m = 1   # WAF rate-limit-per-ip 매칭, 5분 합계 — 1건이면 한도를 넘은 IP 가 있다 (#535)
+        requests_per_sec       = 500 # ALB 요청, 1분 평균 초당
       }
     }
     dev = {
