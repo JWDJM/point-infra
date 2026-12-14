@@ -45,7 +45,7 @@ module "load_generator" {
   region         = var.region
   vpc_id         = module.vpc.vpc_id
   subnet_ids     = slice(module.vpc.app_subnet_ids, 0, 2) # AZ 2개
-  instance_count = 0                                      # 평소 0. 부하 테스트 때만 늘린다 (#372, 2026-12-10~13 은 2)
+  instance_count = 2                                      # [임시] 2026-12-14 부하 테스트 Round 6 (#372). 끝나면 0 으로 되돌린다
   tags           = local.tags
 }
 
