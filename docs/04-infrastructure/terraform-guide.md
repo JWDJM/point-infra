@@ -299,7 +299,7 @@ git clone "$POINT_REPO_URL" && cd point-infra/load-test/k6   # 시나리오·명
 # 4) 끄기 — instance_count 0 PR, 허용 IP 에서 NAT EIP 제거 (2 와 같은 절차)
 ```
 
-- WAF `rate-limit-per-ip`(IP 당 5분 2,000건)는 **count 모드여야 한다** — block 이면 NAT EIP 몇 개로 나가는 부하가 막힌다 (`global/aws/waf/locals.tf`)
+- WAF `rate-limit-per-ip`(IP 당 5분 2,000건)는 **부하 테스트 동안 count 모드여야 한다** — 평소에는 block(#407)이라 NAT EIP 몇 개로 나가는 부하가 막힌다. 테스트 전에 `global/aws/waf/locals.tf` prod `rule_actions.rate_limit` 을 `"count"` 로 바꾸는 PR → apply, 끝나면 `"block"` 으로 되돌린다
 - NAT EIP 를 허용하면 VPC 안의 모든 것(EKS 파드 포함)이 NAT 를 거쳐 ALB 에 닿는다 — 테스트 기간에만
 - 여러 대에서 동시에 시작할 때: `sleep $(( $(date -d '13:20' +%s) - $(date +%s) )) && k6 run ...` (서버 TZ 가 KST)
 
