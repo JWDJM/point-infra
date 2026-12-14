@@ -9,7 +9,7 @@
 # ALB 80 을 ALB 주소로 확인한다. 80 은 호스트 이름과 관계없이 443 리다이렉트(301)를 돌려주고, Route 53 은 3xx 를 정상으로 본다.
 # 443 은 listener hostname(alliwant.store)으로 묶여 ALB 주소로는 맞는 응답이 오지 않는다.
 # 주소(alliwant.store)로 확인하지 않는다 — 점검 페이지로 넘어간 뒤에는 점검 페이지를 확인하게 되어 정상/실패가 계속 뒤집힌다.
-# 선행: ALB 보안그룹 80 에 Route 53 헬스체크 3개 리전 대역 허용 (#525·#527). 빠지면 평소에도 실패 → 사이트 전체가 점검 페이지
+# 선행: ALB 보안그룹 80 에 Route 53 헬스체크 대역 허용 — GLOBAL 15.177.0.0/18 이 실제 요청 출발지 (#525·#527·#529). 빠지면 평소에도 실패 → 사이트 전체가 점검 페이지
 resource "aws_route53_health_check" "alb" {
   for_each = local.maintenance_site == null ? {} : { (local.maintenance_site) = data.aws_lb.gateway[local.maintenance_site] }
 
