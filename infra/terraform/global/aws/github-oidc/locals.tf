@@ -23,10 +23,12 @@ locals {
   terraform_subject_prefix = "repo:${var.github_org}@${var.github_org_id}/point-infra@${var.github_repository_ids["point-infra"]}"
 
   # plan: PR(같은 레포 브랜치) + main(머지 후 apply 전 plan, workflow_dispatch)
+  #   + dr-production environment: dr-failback.yml verify 단계의 aws-prod/20-data 무변경 plan (읽기 전용 역할)
   #   fork PR 은 id-token 을 받지 못하므로 여기에 해당하지 않는다
   terraform_plan_subjects = [
     "${local.terraform_subject_prefix}:pull_request",
     "${local.terraform_subject_prefix}:ref:refs/heads/main",
+    "${local.terraform_subject_prefix}:environment:dr-production",
   ]
 
   # apply: GitHub environment 를 지정한 job 만. environment 를 쓰면 sub 에 브랜치가 빠지므로
