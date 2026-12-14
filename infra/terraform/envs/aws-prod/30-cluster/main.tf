@@ -16,7 +16,9 @@ module "eks" {
   alb_https_ingress_cidrs = var.alb_https_ingress_cidrs
   # Route 53 헬스체크(ALB 응답 확인 → 실패 시 점검 페이지, ADR-0030 #508). global/aws/dns 헬스체크 regions 와 같은 3개 리전 대역
   # 출처: https://ip-ranges.amazonaws.com/ip-ranges.json service ROUTE53_HEALTHCHECKS (2026-12-14 KST 기준)
+  # 실측(2026-12-14 KST, VPC flow log REJECT): 헬스체크 요청은 GLOBAL 대역 15.177.0.0/18 에서 온다 — 리전 대역만으로는 시간 초과
   alb_http_healthcheck_cidrs = [
+    "15.177.0.0/18",                         # GLOBAL
     "54.248.220.0/26", "54.250.253.192/26",  # ap-northeast-1
     "54.251.31.128/26", "54.255.254.192/26", # ap-southeast-1
     "54.252.254.192/26", "54.252.79.128/26", # ap-southeast-2
