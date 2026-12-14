@@ -331,10 +331,12 @@ kubectl -n argocd port-forward svc/argocd-server 18443:443
 | 단계 | 내용 | 상태 |
 |---|---|---|
 | 1 | GCS 정적 페이지 + 상시 운영 GCP HTTPS LB (`envs/gcp-dr-standby/maintenance-page.tf`, 주소 `point-dr-maintenance-ip`). 30초 주기로 자동 재접속하여 DNS 원복 시 원래 사이트로 이동 | 완료 (#514) |
-| 2 | AWS ALB 보안그룹에 Route 53 헬스체크 IP 허용 | 미착수 |
-| 3 | Route 53 2단 Failover — AWS·GCP 모두 실패 시 점검 페이지로 연결 | 미착수 |
+| 2 | AWS ALB 보안그룹 80 에 Route 53 헬스체크 확인 지점 3개 리전 대역 허용 (`30-cluster`, 작업 서버 apply) | #525·#527 |
+| 3 | Route 53 2단 Failover — prod Primary 가 `origin.alliwant.store` 한 쌍(Primary = ALB + 헬스체크 `point-prod-alb`(HTTP 80, 30초 × 3) / Secondary = 점검 페이지)을 가리킨다 (`global/aws/dns/maintenance.tf`) | #508 3/3 |
 
-- 3단계 완료 전까지는 **점검 페이지가 사용자에게 노출되지 않는다.** Failover 중(GKE 생성 약 7분) 및 Failback 쓰기 중단(§5-1 7단계) 기간에는 사용자에게 오류가 표시되므로 사전 공지로 대응한다.
+- 3단계 적용 후: ALB 가 응답하지 않으면 약 2~3분 뒤(30초 × 3 + TTL 60초) 새 사용자는 점검 페이지를 본다. ALB 가 살아나면 자동으로 AWS 로 돌아오고, DR 승인 후 깃발이 `gcp` 로 바뀌면 GCP 서비스로 간다. 점검 페이지는 60초마다 새로고침한다.
+- Failback 쓰기 중단(§5-1 7단계)은 ALB 가 살아 있어 점검 페이지로 넘어가지 않는다 → 사전 공지로 대응한다.
+- 되돌리기: `global/aws/dns` 의 `maintenance_failover_enabled = false` PR → CI apply (Primary 가 다시 ALB 를 직접 가리킨다).
 
 ## 5. Failback 절차 (계획된 점검)
 

@@ -39,9 +39,10 @@ resource "aws_route53_record" "site" {
     content { type = "PRIMARY" }
   }
 
+  # 점검 페이지가 켜져 있으면 ALB 대신 점검 Failover 한 쌍(maintenance.tf)을 가리킨다 — ALB 무응답이면 점검 페이지 (ADR-0030)
   alias {
-    name    = each.value.dns_name
-    zone_id = each.value.zone_id
+    name    = local.maintenance_site == each.key ? aws_route53_record.origin_alb[each.key].fqdn : each.value.dns_name
+    zone_id = local.maintenance_site == each.key ? aws_route53_zone.main.zone_id : each.value.zone_id
     # Failover Primary 는 깃발 헬스체크로만 판단한다 — ALB 상태로 자동 전환하지 않는다 (ADR-0011)
     evaluate_target_health = local.dr_failover_site != each.key
   }
