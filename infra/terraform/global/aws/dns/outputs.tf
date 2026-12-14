@@ -17,3 +17,9 @@ output "site_records" {
   description = "만들어진 주소 레코드 (환경 => FQDN). ALB 가 없는 환경은 빠진다"
   value       = { for env, r in aws_route53_record.site : env => r.fqdn }
 }
+
+
+output "maintenance_origin" {
+  description = "점검 Failover 한 쌍의 이름 (ADR-0030, #508). 꺼져 있으면 null"
+  value       = try(values(aws_route53_record.origin_alb)[0].fqdn, null)
+}
