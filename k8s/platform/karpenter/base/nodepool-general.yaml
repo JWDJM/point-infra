@@ -31,7 +31,7 @@ spec:
           operator: In
           values: ["amd64"]
   limits:
-    cpu: "32"   # 운영 값. dev 는 overlays/aws-dev 에서 줄인다
+    cpu: "64"   # 운영 값 — point-query 40 + user-service 12 + point-command 10 이 모두 뜨면 약 30 vCPU 라 32 로는 모자란다 (#372). dev 는 overlays/aws-dev 에서 줄인다
   disruption:
     consolidationPolicy: WhenEmptyOrUnderutilized
     consolidateAfter: 5m   # 상시 서비스라 event(1m)보다 느긋하게 → 잦은 재배치 방지 (PDB 가 1개는 남긴다)

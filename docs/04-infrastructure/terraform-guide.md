@@ -77,7 +77,7 @@ infra/terraform/
 | ElastiCache 전송 암호화(TLS) | 켬, **`required`** (평문 차단) (#197) | 켬, **`required`** (평문 차단) (#197) |
 | Secrets Manager 복구 기간 | 0일 (즉시 재생성) | 7일 |
 | system 노드(컨트롤러 전용) / 로그 보관 | t3.medium 2~3 / 7일 | t3.medium 2~4 / 30일 |
-| Karpenter NodePool 상한 general / event / monitoring | 8 / 16 / 4 vCPU | 32 / 400 / 16 vCPU |
+| Karpenter NodePool 상한 general / event / monitoring | 8 / 16 / 4 vCPU | 64 / 400 / 16 vCPU |
 
 ## 3. 환경 분리 이유 — 왜 GCP를 standby / compute 둘로 나눴나
 

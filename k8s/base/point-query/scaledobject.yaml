@@ -14,7 +14,7 @@ spec:
   scaleTargetRef:
     name: point-query
   minReplicaCount: 2   # PDB minAvailable 1 + 롤링 업데이트 중에도 1개 이상
-  maxReplicaCount: 10  # 10 × 풀 10 = 커넥션 최대 100
+  maxReplicaCount: 40  # 40 × 풀 10 = 커넥션 최대 400. Round 6(2026-12-14, 15,000 RPS)에서 이벤트 시작 직후 40 까지 늘었다
   advanced:
     horizontalPodAutoscalerConfig:
       name: point-query   # 넘겨받을 HPA 이름. 다른 서비스와 달리 keda-hpa- 접두사가 없다
@@ -22,13 +22,13 @@ spec:
         scaleUp:   { stabilizationWindowSeconds: 0 }
         scaleDown: { stabilizationWindowSeconds: 300 }
   triggers:
-    # event-service 와 같은 이벤트 창 (수요일 09:55 ~ 10:30)
+    # event-service 와 같은 이벤트 창 (수요일 09:55 ~ 10:30). 28 = Round 6(15,000 RPS) 사전 확장 값
     - type: cron
       metadata:
         timezone: Asia/Seoul
         start: "55 9 * * 3"
         end: "30 10 * * 3"
-        desiredReplicas: "8"
+        desiredReplicas: "28"
     - type: cpu
       metricType: Utilization
       metadata:
