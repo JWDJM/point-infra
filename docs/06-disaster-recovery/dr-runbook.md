@@ -374,6 +374,7 @@ Failover 뒤에는 **GCP DB(Cloud SQL)가 원본**이고, AWS DB(RDS)는 장애 
 | 2 | GitHub Secret `AWS_DR_FAILBACK_ROLE_ARN` = `global/aws/github-oidc` output `dr_failback_role_arn` | Settings → Secrets 목록 |
 | 3 | RDS 관리 계정의 `point_migrator` SET 권한 (`GRANT point_migrator TO postgres WITH SET TRUE, INHERIT FALSE`, 2026-12-14 적용) | ① 의 2단계가 자동 확인 |
 | 4 | AWS point-command 가 DR 깃발을 본다 (ConfigMap `DR_FLAG_URL` + point-backend#82 이미지) | ① 이 자동 확인 |
+| 5 | Secrets Manager `point-prod/dr-smoke` 에 스모크 계정 입력 (등급 ③, 키 `email`·`password` — GitHub Secret `DR_SMOKE_EMAIL`·`DR_SMOKE_PASSWORD` 와 같은 계정). 작업 서버가 ② 의 AWS 스모크에서 읽는다 (#553) | 콘솔에서 값이 "있음" |
 
 #### 절차
 
@@ -383,10 +384,12 @@ GitHub → Actions → **dr-failback** → Run workflow → `mode` = `failback`,
 | job | 하는 일 (§5-1 단계) | 걸리는 시간 | 승인 전에 볼 것 |
 |---|---|---|---|
 | **① 점검** | [1] DR 깃발 = gcp · aws-prod/20-data plan 무변경 → 보상 consumer 깃발 연동 확인 → 임시 파드·비밀번호 준비(로그인 3개 확인) → [2] 사전 점검·RDS 옛 슬롯 삭제 → [3] RDS 에만 있는 데이터 0건 → [4] Cloud SQL 역방향 발행 | 약 3분 | 점검 공지·팀 합의 |
-| **② 복귀** | [5·6] RDS 대상 테이블 비우기·역방향 구독·초기 복사 → [7] ⏸ Cloud SQL 쓰기 중단 → [8] 최종 비교(6개 테이블 지문) → [9] 구독 삭제·시퀀스·지갑 보정·역방향 정리 → [10] DNS AWS (깃발 aws → 보상 consumer 자동 재개) ▶ → AWS 스모크 | 약 5~10분 | ① 의 `✅ ① 점검 완료`, 사용자 공지 |
+| **② 복귀** | [5·6] RDS 대상 테이블 비우기·역방향 구독·초기 복사 → [7] ⏸ Cloud SQL 쓰기 중단 → [8] 최종 비교(6개 테이블 지문) → [9] 구독 삭제·시퀀스·지갑 보정·역방향 정리 → [10] DNS AWS (깃발 aws → 보상 consumer 자동 재개) ▶ → AWS 스모크(작업 서버) | 약 5~10분 | ① 의 `✅ ① 점검 완료`, 사용자 공지 |
 | **③ 복제 재구성** | [12] Cloud SQL 비우기 → 정방향 재구독(`cdc/subscription.sql`) → 7/7 복사 → 앱 계정 3개 잠금 → 지문 일치 | 약 3~5분 | 브라우저(시크릿 창): 로그인 → 잔액 → 내역 → 포인트 사용 1건 |
 | **④ 정리** | [13] 임시 파드 삭제 → `gcp-dr-compute` destroy | 약 10~15분 | ③ 의 `✅ PASS 12단계` |
 
+> **③ 부터 이어서 하기 (`mode=resume-resubscribe`)** — ② 의 5~9단계와 DNS 전환은 끝났는데 ② 가 그 뒤(스모크)에서 실패하면 ③·④ 가 실행되지 않는다. 같은 실행의 re-run 은 같은 커밋으로 다시 돌고, 새 `failback` 실행은 ① 이 "깃발 aws" 로 막는다. 이때 새 실행을 `mode=resume-resubscribe` 로 하면 깃발 `aws` 확인 → AWS 스모크 → ③ → ④ 순서로 이어진다 (승인 1번 → ③·④). 임시 파드에 ② 9단계 완료 표시가 없으면 ③ 이 멈춘다 (#553).
+>
 > 11단계(보상 재개)는 없다 — point-command 가 깃발 `aws` 를 보고 스스로 재개한다 (ADR-0031). Redis Stream 에 쌓인 보상은 재개 뒤 consumer group 이 이어서 처리한다 (멱등키, ADR-0019).
 >
 > ⚠️ ② 는 시작하면 10단계까지 멈추지 않는다. ② 가 FAIL 로 멈추면 **DNS 는 아직 GCP** 다 — 아래 표를 따른다.
@@ -407,7 +410,9 @@ GitHub → Actions → **dr-failback** → Run workflow → `mode` = `failback`,
 | ① | `RDS 에 구독이 있음` | 5단계가 이미 실행된 상태 | ① 을 다시 돌리지 않는다. ② re-run 으로 이어간다 | ② re-run |
 | ② | `5분 안에 초기 복사가 끝나지 않음` / `역방향 구독` | 역방향 복제 접속·복사 문제 (쓰기 중단 전이라 서비스 영향 없음) | DNS 는 GCP 그대로라 서비스는 정상. DB 담당이 원인 확인 | 원인 해결 후 ② re-run (완료 단계는 건너뜀) |
 | ② | `2분 안에 동기화가 끝나지 않음` / `지문이 다름` | 쓰기 중단 뒤 데이터가 맞지 않는다 → **사용자 쓰기가 멈춰 있다** | 바로 `mode=reopen-gcp-writes` 실행 → GCP 쓰기 재개. 이후 DB 담당이 원인 확인 | 원인 해결 후 ② re-run |
-| ② | `[switch-dns]` 타임아웃 / 스모크 실패 | 9단계까지 끝났고 DNS·AWS 앱 문제 | ② re-run (5~9 는 건너뛰고 DNS 부터). 스모크만 실패면 AWS 앱 상태(§1 신호) 확인 | ② re-run |
+| ② | `[switch-dns]` 타임아웃 | 9단계까지 끝났고 DNS 전환 문제 | ② re-run (5~9 는 건너뛰고 DNS 부터) | ② re-run |
+| ② | `AWS 스모크` 실패 (DNS 전환은 완료, 깃발 `aws`) | AWS 앱·스모크 계정 문제 — 서비스는 이미 AWS | 브라우저(시크릿 창)로 로그인·잔액·내역 직접 확인, AWS 앱 상태(§1 신호) 확인. `dr-smoke` 값이 없다는 문구면 사전 준비 5 | 원인 해결 후 **새 실행 `mode=resume-resubscribe`** (스모크 → ③ → ④) |
+| ①~④ | `작업 서버가 …초 안에 명령을 받지 못했다` | 작업 서버의 SSM 명령 통로가 끊김 (FIS 직후 등). 서버에서는 아무것도 실행되지 않았다 | EC2 콘솔에서 작업 서버 **재부팅** → `aws ssm start-session` 접속 확인 (2026-12-15 훈련: 재부팅 후 약 1분) | 같은 job re-run |
 | ③ | `재구독` / `7/7` / `지문 불일치` | 정방향 복제 재구성 문제 — **서비스는 AWS 에서 정상** | 급하지 않다. DB 담당이 §5-2 3~6단계로 수동 재구성 | 원인 해결 후 ③ re-run |
 | ④ | `destroy` 실패 | GKE 삭제 실패 — 비용만 발생 | 로그의 리소스를 보고 같은 job re-run | ④ re-run |
 

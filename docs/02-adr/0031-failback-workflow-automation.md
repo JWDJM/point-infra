@@ -13,7 +13,7 @@
 | job | 단계 (runbook §5-1) | 승인 전 사람이 확인할 것 |
 |---|---|---|
 | ① 점검 | 1 AWS 무변경 plan · 2 사전 점검 · 3 RDS 단독 데이터 0건 · 4 Cloud SQL 역방향 발행 | 점검 공지·팀 합의 |
-| ② 복귀 | 5·6 역방향 구독·초기 복사 → 7 쓰기 중단 → 8 최종 비교 → 9 정리 → 10 DNS AWS → AWS 스모크 (멈추지 않음) | ① 의 ✅, 사용자 공지 |
+| ② 복귀 | 5·6 역방향 구독·초기 복사 → 7 쓰기 중단 → 8 최종 비교 → 9 정리 → 10 DNS AWS → AWS 스모크(작업 서버, #553) (멈추지 않음) | ① 의 ✅, 사용자 공지 |
 | ③ 복제 재구성 | 12 정방향 복제 | 브라우저 확인 (로그인·잔액·내역·사용 1건) |
 | ④ 정리 | 13 임시 파드 삭제 + `gcp-dr-compute` destroy | ③ 의 ✅ |
 
@@ -33,6 +33,7 @@
 | RDS 마스터 | RDS 관리형 secret (`describe-db-instances` 의 `MasterUserSecret` 로 찾는다) |
 | RDS `dr_replicator` | `point-prod/dr-replicator` (기존) |
 | Cloud SQL `postgres` | `point-prod/dr-cloudsql-admin` (**신규**, 값은 사람이 넣는다 — AGENTS §4.1 ③) |
+| AWS 스모크 계정 | `point-prod/dr-smoke` (#553 — prod ALB 가 허용 IP 만 받아 스모크를 runner 대신 작업 서버에서 하므로 서버가 읽는다) |
 - 값은 `kubectl exec` 의 stdin 으로만 파드 파일(`~/.pgpass` 등)에 넘긴다. 명령줄·환경 변수·로그에 남지 않는다. 역방향 복제 계정 비밀번호는 매번 새로 만들고 9단계에서 지운다.
 - Failback 은 AWS 가 정상일 때 하는 작업이라 AWS Secrets Manager 를 써도 ADR-0010(장애 때 AWS 비의존)에 걸리지 않는다. Failover 경로는 바꾸지 않는다.
 

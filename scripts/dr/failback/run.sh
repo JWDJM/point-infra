@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
 # Failback 데이터 단계 실행기 — AWS 공용 작업 서버에서 실행된다 (ADR-0031, point-infra#543)
 #   호출: dr-failback.yml → SSM Run Command(AWS-RunShellScript, root) → 이 스크립트 (워크플로와 같은 커밋)
-#   usage: run.sh check | return | resubscribe | cleanup | reopen
+#   usage: run.sh check | return | smoke | resubscribe | cleanup | reopen
 #
 #   check       파드 생성 → 비밀번호 준비 → 2단계 사전 점검 · 3단계 RDS 단독 데이터 확인 · 4단계 역방향 발행
 #   return      5·6단계 역방향 구독·초기 복사 → 7단계 쓰기 중단 → 8단계 최종 비교 → 9단계 정리   (DNS 는 워크플로가 이어서)
-#   resubscribe 12단계 정방향 복제 재구성
+#   smoke       10단계 뒤 AWS 스모크 (로그인·잔액·내역) — prod ALB 는 허용 IP 만 받아 runner 가 아니라 이 서버에서 한다 (#553)
+#   resubscribe 12단계 정방향 복제 재구성 — ② 의 9단계 완료 표시가 있어야 한다
 #   cleanup     파드 삭제 (13단계)
 #   reopen      비상용 — 7단계 뒤 실패로 멈출 때 Cloud SQL 앱 계정 로그인을 되살려 GCP 서비스 쓰기를 다시 연다
 #
@@ -14,7 +15,7 @@
 # 필요한 환경 변수: CS_HOST (Cloud SQL 사설 IP — 워크플로가 gcloud 로 조회해 넘긴다)
 set -euo pipefail
 
-STAGE="${1:?usage: run.sh check|return|resubscribe|cleanup}"
+STAGE="${1:?usage: run.sh check|return|smoke|resubscribe|cleanup|reopen}"
 CS_HOST="${CS_HOST:?CS_HOST (Cloud SQL 사설 IP) 필요}"
 RDS_INSTANCE="${RDS_INSTANCE:-point-prod-pg}"
 CLUSTER="${EKS_CLUSTER:-point-prod-eks}"
@@ -46,7 +47,8 @@ step() {   # 파드 안에서 단계 스크립트 실행 (파드에 복사해 �
 # ② 는 한 번 끝난 단계를 다시 실행하지 않는다 — job 을 다시 실행(re-run)하면 실패한 단계부터 이어진다
 #   (예: 9단계까지 끝나고 DNS 전환에서 실패 → re-run 하면 5~9 는 건너뛰고 DNS 부터)
 step_once() {
-  if k exec "$POD" -- test -f "/fb/out/done-$1"; then log "── $1 (이미 완료 — 건너뜀)"; return; fi
+  # 표시 파일이 없을 때 kubectl 이 찍는 "command terminated with exit code 1" 은 오류가 아니라 가린다 (2>/dev/null)
+  if k exec "$POD" -- test -f "/fb/out/done-$1" 2>/dev/null; then log "── $1 (이미 완료 — 건너뜀)"; return; fi
   step "$1"
   k exec "$POD" -- touch "/fb/out/done-$1"
 }
@@ -140,7 +142,7 @@ case "$STAGE" in
     ;;
   return)
     require_pod
-    if ! k exec "$POD" -- test -f /fb/out/done-09-cleanup.sh; then
+    if ! k exec "$POD" -- test -f /fb/out/done-09-cleanup.sh 2>/dev/null; then
       k exec "$POD" -- sh -c '[ -s ~/.pw_rev ] && [ -s /fb/out/since ]' || die "① 점검 결과(역방향 비밀번호·기준 시각)가 파드에 없다 — ① 부터 다시"
     fi
     step_once 05-reverse-sub.sh
@@ -150,8 +152,14 @@ case "$STAGE" in
     save_out
     log "✅ 5~9단계 완료 — 워크플로가 이어서 DNS 를 AWS 로 바꾼다 (10단계)"
     ;;
+  smoke)
+    bash "$HERE/smoke-aws.sh"
+    ;;
   resubscribe)
     require_pod
+    # ③ 부터 이어서 하는 실행(mode=resume-resubscribe)도 여기서 막는다 — ② 의 5~9단계가 끝난 파드에서만
+    k exec "$POD" -- test -f /fb/out/done-09-cleanup.sh 2>/dev/null \
+      || die "② 의 9단계 완료 표시가 파드에 없다 — ② 복귀가 끝나지 않았다"
     step_once 12-resubscribe.sh
     ;;
   reopen)

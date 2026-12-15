@@ -68,6 +68,7 @@ module "app_secrets" {
     alertmanager      = "Alertmanager Slack incoming webhook URL (slack-webhook-url) - prod only"
     dr-replicator     = "RDS logical replication account dr_replicator (password) - prod only, used by cdc/publication.sql and Cloud SQL subscription"
     dr-cloudsql-admin = "Cloud SQL (DR standby) admin postgres (password) - prod only, read by ops server during dr-failback.yml (ADR-0031)"
+    dr-smoke          = "DR smoke test account (email, password) - prod only, read by ops server for the AWS smoke after failback (#553)"
   }
   recovery_window_days = 7
   tags                 = local.tags
