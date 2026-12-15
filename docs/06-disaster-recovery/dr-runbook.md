@@ -125,12 +125,13 @@ kubectl -n point logs -l app=point-command --since=10m --tail=300 | grep "reward
 
 - 깃발 확인: `curl -s https://storage.googleapis.com/point-platform-dr-dns-flag/dr-flag` → `aws`
 - FIS 가 도는 동안 작업 서버도 네트워크가 끊긴다. 세션이 끊겨도 정상이며 FIS 종료 후 다시 접속한다
+- **FIS 종료 후 Failback 전에 작업 서버 접속을 반드시 확인한다.** 2026-12-15 훈련에서 FIS 종료 뒤 SSM 상태는 `Online` 인데 명령·세션 통로가 다시 붙지 않아 `TargetNotConnected` 가 났고, Failback ① 명령이 약 15분 전달되지 않았다. 5분 안에 접속이 안 되면 EC2 콘솔에서 작업 서버를 **재부팅**한다 (재부팅 후 약 1분에 복구, #553)
 
 | # | 단계 | 명령·위치 | 정상 |
 |---|---|---|---|
 | 1 | 장애 주입 (FIS) | 아래 명령. 출력의 실험 ID(`EXP…`)를 기록 | 기본 60분 뒤 자동 복구 |
 | 2 | Failover | §2 (`drill` 체크 해제) — 7단계 "구독 해제 대기" 에서 §2-3 즉시 수행 | §2-4 스모크 통과 |
-| 3 | AWS 복구 확인 | FIS 실험 `completed`·`stopped` → 작업 서버 재접속 → 위 로그 확인 | `reward consumer PAUSED (flag=gcp)` — 깃발이 gcp 라 AWS 보상 consumer 가 멈춰 있음 |
+| 3 | AWS 복구 확인 | FIS 실험 `completed`·`stopped` → 작업 서버 재접속(안 되면 재부팅) → 위 로그 확인 | `reward consumer PAUSED (flag=gcp)` 또는 `paused until the first flag check` — 깃발이 gcp 라 AWS 보상 consumer 가 멈춰 있음. FIS 뒤 파드가 재시작되면 멈춘 상태로 시작해 상태가 바뀌지 않으므로 PAUSED 줄 대신 시작 줄만 보인다 |
 | 4 | Failback | §5-1 (`dr-failback.yml`, 실행 1번 + 승인 4번) | ② 뒤 `reward consumer RESUMED`, ④ `✅ Failback 완료` |
 | 5 | 기록 | §5-1 기록 + #279 댓글 | — |
 
