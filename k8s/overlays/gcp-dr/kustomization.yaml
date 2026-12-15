@@ -8,6 +8,7 @@ resources:
   - ../../base/point-query     # 포인트 조회 — DR 복구 대상 (ADR-0024)
   - ../../base/maintenance
   - ../../base/web             # 프론트엔드 SPA — DR 에서도 같은 화면 (ADR-0015, DR 복구 대상)
+  - point-query-hpa.yaml  # DR 에는 KEDA 가 없어 HPA(CPU) 로 확장 (#372)
   - gateway.yaml          # Gateway + HTTPRoute (ADR-0014)
   - external-secrets.yaml # GCP Secret Manager point-dr-<서비스> → *-db (#142)
 # SPRING_DATASOURCE_HIKARI_MAXIMUMPOOLSIZE=5: Cloud SQL max_connections 기본 100 (db-custom-1-3840) 안에 들어가게
@@ -52,7 +53,7 @@ patches:
         name: any   # target 이 고르므로 이름은 쓰이지 않는다
         annotations:
           argocd.argoproj.io/sync-wave: "-1"
-  # DR 에는 KEDA 가 없다 (Pilot Light) → ScaledObject 를 빼고 2개 고정 (#270, #314)
+  # DR 에는 KEDA 가 없다 (Pilot Light) → ScaledObject 를 빼고 2개 고정 (#270, #314). point-query 는 HPA 로 확장 (point-query-hpa.yaml)
   #   point-command 는 DR 에서 Stream consumer 를 끄므로(REWARD_STREAM_ENABLED=false) 사용 API 만 — 고정 2개면 충분
   - patch: |-
       $patch: delete
@@ -64,11 +65,11 @@ patches:
       apiVersion: keda.sh/v1alpha1
       kind: ScaledObject
       metadata: { name: user-service }
+  - patch: |-
+      $patch: delete
+      apiVersion: keda.sh/v1alpha1
+      kind: ScaledObject
+      metadata: { name: point-query }
   - target: { kind: Deployment, name: "point-command|user-service" }
     patch: |-
       - { op: add, path: /spec/replicas, value: 2 }
-  # point-query HPA 상한 10 → 14: 2,000 RPS 에 약 11개 필요 (1,000 RPS 당 약 1.8 core 실측, 2026-12-11, #489)
-  #   node 3개(gcp-dr-compute) 기준 자리. pool 5 × 14 = 70 → max_connections 100 안
-  - target: { kind: HorizontalPodAutoscaler, name: point-query }
-    patch: |-
-      - { op: replace, path: /spec/maxReplicas, value: 14 }

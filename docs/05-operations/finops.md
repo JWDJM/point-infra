@@ -6,7 +6,7 @@
 
 | 구분 | 평시 | 이벤트 시 | DR 시 |
 |---|---|---|---|
-| user-service·point-command·point-query 컴퓨팅 | On-Demand (서비스당 2파드, point-query 는 HPA) | 동일 | GKE 소형 노드풀 |
+| user-service·point-command·point-query 컴퓨팅 | On-Demand (서비스당 2파드, point-query 는 KEDA) | 동일 | GKE 소형 노드풀 |
 | event 컴퓨팅 | 0~1 노드 | Karpenter Spot 확장 | **0 (배포 안 함)** |
 | DB | RDS PostgreSQL | 동일 | Cloud SQL (이미 존재) |
 | DR 상시 비용 | Cloud SQL + VPN (양측 터널) + Static IP | 동일 | + GKE |
