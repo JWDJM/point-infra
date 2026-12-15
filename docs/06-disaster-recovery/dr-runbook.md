@@ -33,7 +33,7 @@
 | 용어 | 정의 |
 |---|---|
 | Failover | 서비스를 AWS 에서 GCP 로 전환하는 절차 (§2) |
-| Failback | 장애 종료 후 서비스를 GCP 에서 AWS 로 원복하는 절차. 실제 장애 후에는 §5-1(GCP 데이터 이관), 훈련 후에는 §5-2(GCP 데이터 폐기) |
+| Failback | 장애 종료 후 서비스를 GCP 에서 AWS 로 원복하는 절차. 실제 장애 후에는 §5-1(GCP 데이터 이관), 훈련 후에는 §5-2(AWS 데이터 재복제) |
 | RTO / RPO | 복구 소요 시간 / 유실 데이터의 시간 폭 |
 | standby / compute | GCP 상시 구성(`envs/gcp-dr-standby`) / 장애 시 생성 구성(`envs/gcp-dr-compute` — GKE·ArgoCD) |
 | 구독(subscription) · 슬롯(slot) | 구독은 Cloud SQL 이 RDS 의 변경을 수신하는 연결(`dr_subscription`), 슬롯은 RDS 측 수신 위치 기록. 슬롯이 남아 있으나 읽히지 않으면 RDS 디스크에 WAL 이 누적된다 |
@@ -54,6 +54,7 @@
 | GCP 프로젝트 권한 (GKE·Cloud SQL·Monitoring 조회, GKE 접속) | `gcloud projects list` 에 DR 프로젝트가 표시됨 | 프로젝트 관리자에게 IAM 요청 |
 | Cloud SQL 관리자 계정(`postgres`) 비밀번호 | 팀 비밀번호 보관 위치 (**확인 필요** — 레포에 보관하지 않는다) | 구독 해제(§2-3) 불가 → 승격이 20분 후 실패 |
 | 도구 설치 | 아래 명령이 모두 버전을 출력 | 설치 |
+| AWS CLI 로그인 + **Session Manager 플러그인** (작업 서버 접속, 훈련 시 §0-6) | `session-manager-plugin --version` | 설치 — `terraform-guide.md` 의 작업 서버 접속 절 |
 | 본 문서 PDF 사본 (GitHub 접근 불가 대비) | 담당자별 PC 보관 | — |
 
 ```bash
@@ -98,10 +99,51 @@ gcloud container clusters list                               # 평시에는 결�
 | 4 | GCP 이미지 동기화 | Artifact Registry `point-apps` 의 user-service·point-command·point-query·db-migration·web 최신 태그가 ECR 과 동일 | 동일 |
 | 5 | DR 시크릿 일치 | §6 해시 비교 | 전 항목 "같음" |
 | 6 | 구독 해제 준비 | Cloud SQL 에 `scripts/dr/promote-prep.sql` 적용 여부 (재구독 시마다 재적용) — `point_migrator` 의 앱 계정 LOGIN 전환 권한 | 적용 기록이 이슈에 존재 |
-| 7 | 스모크 테스트 계정 | `DR_SMOKE_EMAIL` 계정이 **AWS prod 에 가입**되어 있음 (복제로 Cloud SQL 에도 생성됨) | 존재. DR 기간에 신규 가입한 계정은 초기화(§5-2) 시 삭제됨 |
+| 7 | 스모크 테스트 계정 | `DR_SMOKE_EMAIL` 계정이 **AWS prod 에 가입**되어 있음 (복제로 Cloud SQL 에도 생성됨) | 존재. DR 기간에 신규 가입한 계정은 재복제(§5-2) 시 삭제됨 |
 | 8 | DNS 대기 상태 | Route 53 `alliwant.store` Secondary 레코드 = `dr-ingress-ip`, 전환 플래그 `aws`. 점검 페이지 주소(`point-dr-maintenance-ip`) 응답 200 (§4) | 일치 |
 | 9 | 로그 이관 준비 (#448) | GitHub environment `dr-archive-export`, Variable `GCP_DR_ARCHIVE_SA`, Secret `AWS_DR_ARCHIVE_ROLE_ARN` | 존재 |
 | 10 | 비상 연락망 | §1-1 역할별 정·부 담당자 | 최신 |
+
+### 0-6. 전체 훈련 순서 (FIS 리전 장애 → Failover → Failback)
+
+> 실제 장애에서는 1번(FIS)이 없고 §1 선언부터 시작한다. FIS 시작·중지는 사람만 한다 (AGENTS §4.1 ⑥ — 점검 공지·팀 합의 후, 이벤트 시간 제외). AI 는 작업 서버에 접속하지 않는다 (§4.1 ⑤).
+
+**0. 작업 서버 접속 · 사전 확인** — 창 하나를 훈련 내내 열어 둔다. 접속 계정은 `ssm-user` 그대로 쓴다 (root 에는 kubectl 설정이 없다)
+
+```bash
+# 로컬 (Git Bash, AWS 로그인 상태)
+OPS=$(aws ec2 describe-instances \
+  --filters Name=tag:Name,Values=point-prod-ops-terraform Name=instance-state-name,Values=running \
+  --query 'Reservations[].Instances[].InstanceId' --output text)
+aws ssm start-session --target "$OPS"      # 콘솔: EC2 → 해당 인스턴스 → 연결 → Session Manager
+
+# 작업 서버 (ssm-user)
+cd ~ && aws eks update-kubeconfig --name point-prod-eks
+kubectl -n point get pods
+kubectl -n point logs -l app=point-command --since=10m --tail=300 | grep "reward consumer"   # RESUMED (깃발 aws)
+```
+
+- 깃발 확인: `curl -s https://storage.googleapis.com/point-platform-dr-dns-flag/dr-flag` → `aws`
+- FIS 가 도는 동안 작업 서버도 네트워크가 끊긴다. 세션이 끊겨도 정상이며 FIS 종료 후 다시 접속한다
+
+| # | 단계 | 명령·위치 | 정상 |
+|---|---|---|---|
+| 1 | 장애 주입 (FIS) | 아래 명령. 출력의 실험 ID(`EXP…`)를 기록 | 기본 60분 뒤 자동 복구 |
+| 2 | Failover | §2 (`drill` 체크 해제) — 7단계 "구독 해제 대기" 에서 §2-3 즉시 수행 | §2-4 스모크 통과 |
+| 3 | AWS 복구 확인 | FIS 실험 `completed`·`stopped` → 작업 서버 재접속 → 위 로그 확인 | `reward consumer PAUSED (flag=gcp)` — 깃발이 gcp 라 AWS 보상 consumer 가 멈춰 있음 |
+| 4 | Failback | §5-1 (`dr-failback.yml`, 실행 1번 + 승인 4번) | ② 뒤 `reward consumer RESUMED`, ④ `✅ Failback 완료` |
+| 5 | 기록 | §5-1 기록 + #279 댓글 | — |
+
+```bash
+# 1. FIS 시작 — 템플릿 ID 는 이름 태그로 찾는다
+TPL=$(aws fis list-experiment-templates \
+  --query "experimentTemplates[?tags.Name=='point-prod-fis-region-outage'].id" --output text)
+aws fis start-experiment --experiment-template-id "$TPL" --tags drill=<YYYYMMDD>
+
+# 일찍 끝낼 때
+aws fis stop-experiment --id <실험 ID>
+aws fis get-experiment --id <실험 ID> --query 'experiment.state.status' --output text
+```
 
 ## 1. 장애 선언 기준
 
@@ -347,7 +389,7 @@ kubectl -n argocd port-forward svc/argocd-server 18443:443
 | 상황 | 적용 절 |
 |---|---|
 | **실제 장애** 후 — GCP 에 실 고객 데이터가 기록됨 | **§5-1** (GCP 데이터를 AWS 로 이관) |
-| **훈련·부하 테스트** 후 — GCP 데이터 폐기 가능 | **§5-2** (GCP 데이터 폐기 후 복제 재구성) |
+| **훈련·부하 테스트** 후, Failover 를 DNS 전환 전에 멈춘 경우, 평시 복제 단절 — GCP 에 실 고객 데이터 없음 | **§5-2** (AWS 데이터 재복제) |
 | DR 기간 로그 이관·조회 | §5-3 |
 
 ### 5-1. Failback — GCP 데이터를 AWS 로 가져오기
@@ -421,18 +463,24 @@ GitHub → Actions → **dr-failback** → Run workflow → `mode` = `failback`,
 
 각 단계가 실제로 무엇을 하는지는 `scripts/dr/failback/steps/` 의 파일 이름 순서 그대로다 (`02-preflight.sh` … `12-resubscribe.sh`). 사용하는 SQL: `scripts/dr/failback-preflight.sql`, `verify-consistency.sql`, `cdc/reverse-publication.sql`, `cdc/reverse-subscription.sql`, `scripts/dr/fix-sequences.sql`, `reconcile-wallet.sql`, `cdc/subscription.sql`, `scripts/dr/promote-prep.sql`.
 
-### 5-2. 훈련 후 초기화 — GCP 데이터 폐기 및 정방향 복제 재구성
+### 5-2. AWS 데이터 재복제
 
 #### 개요
 
 평시에는 **AWS DB(RDS)가 원본**이고 **GCP DB(Cloud SQL)는 실시간 복제본**이다. 훈련(Failover) 시 이 관계를 해제하고 GCP 를 원본으로 운영하므로, 훈련 종료 후 AWS 원본 → GCP 복제본 관계를 복원해야 다음 장애 시 전환이 가능하다.
 
-초기화는 **훈련 기간 중 GCP 에 기록된 데이터를 폐기하고, 복제본을 처음부터 다시 수신하는 작업**이다.
+재복제는 **GCP DB 를 비우고 AWS DB 에서 처음부터 다시 복사하는 것**이다. 원본(실 고객 데이터)은 AWS DB 에 있고 GCP DB 에는 복사본(과 훈련용 테스트 데이터)만 있으므로, 비워도 잃는 고객 데이터는 없다.
+
+**왜 하는가**
+
+- **훈련·부하 테스트 후** — GCP 를 원본으로 운영하는 동안 복제 관계가 끊겼고, GCP 에는 테스트 데이터만 쌓였다.
+- **Failover 를 중간에 멈춘 경우** — Cloud SQL 을 원본으로 승격한 뒤 AWS 가 금방 회복되어 DNS 는 GCP 로 돌리지 않은 상황. 고객이 GCP 에 쓴 데이터가 없으니 GCP 쪽만 비우고 복제를 다시 건다.
+- **평시에 복제가 끊긴 경우** — §0-5 점검 2번에서 `OldestReplicationSlotLag` 가 GB 단위로 계속 늘면 구독이 끊긴 것이다. 그대로 두면 RDS 디스크가 차고 다음 장애 때 RPO 가 커진다.
 
 | 항목 | 내용 |
 |---|---|
-| 적용 대상 | 훈련·부하 테스트 등 GCP 데이터가 테스트용이어서 폐기 가능한 경우 |
-| 적용 금지 | **실제 장애 후.** GCP 에 실 고객 데이터가 기록되어 있으므로 폐기할 수 없다 → §5-1 Failback (GCP 데이터 이관) |
+| 적용 대상 | 위 "왜 하는가" 의 세 경우 — GCP 에 실 고객 데이터가 없다 |
+| 적용 금지 | **실제 장애 후.** GCP 에 실 고객 데이터가 기록되어 있다 → §5-1 Failback (GCP 데이터 이관) |
 | 수행 인원 | 운영자 1명 + 확인자 1명. 등급 ③ (데이터 작업) → **착수 전** DR 기록 이슈에 일시·작업 내용 댓글, **완료 후** 결과 댓글 |
 | 소요 시간 | 20~30분 |
 | 착수 조건 | 서비스가 AWS 로 원복된 상태 (DNS 플래그 `aws`, `switch-dns.sh to-aws` 완료). **부하 테스트 미진행** (6단계가 AWS DB 를 대량 조회) |
@@ -457,10 +505,10 @@ GitHub → Actions → **dr-failback** → Run workflow → `mode` = `failback`,
 
 | # | 작업 | 목적 | 완료 기준 |
 |---|---|---|---|
-| 0 | (선택) 폐기 대상 데이터 건수 기록 | 폐기 내역 기록 | 이슈에 건수 댓글 |
+| 0 | (선택) 비울 데이터 건수 기록 | 비운 내역 기록 | 이슈에 건수 댓글 |
 | 1 | GCP 서비스 서버(GKE) 삭제 | 훈련 시 생성한 서버 삭제, 비용 원복 | 워크플로 성공, 클러스터 목록 없음 |
 | 2 | AWS DB 슬롯 삭제 | AWS DB 디스크 고갈 방지 | 슬롯 수 0 |
-| 3 | GCP DB 앱 계정 잠금 + 테이블 초기화 | 훈련 데이터 폐기, 쓰기 차단 | `TRUNCATE TABLE` 정상 출력 |
+| 3 | GCP DB 앱 계정 잠금 + 테이블 초기화 | GCP 복사본 비우기, 쓰기 차단 | `TRUNCATE TABLE` 정상 출력 |
 | 4 | GCP DB 구독 재생성 + 승격 권한 재부여 | AWS 데이터 초기 복사 시작 | `CREATE SUBSCRIPTION` |
 | 5 | 복제 상태 확인 | 복제 정상 동작 검증 | 아래 기준 3개 충족 |
 | 6 | 양측 데이터 일치 확인 | 데이터 정합성 검증 | 결과 일치 |
@@ -609,7 +657,7 @@ kubectl -n default exec dr-reset -- diff /tmp/verify-rds.txt /tmp/verify-cloudsq
 ```bash
 kubectl -n default delete pod dr-reset
 ```
-DR 기록 이슈에 결과 댓글을 등록한다: 단계별 수행 시각(KST), 결과(슬롯 0, 7개 `r`, 지연, 6단계 판정), 폐기 데이터 건수.
+DR 기록 이슈에 결과 댓글을 등록한다: 단계별 수행 시각(KST), 결과(슬롯 0, 7개 `r`, 지연, 6단계 판정), 비운 데이터 건수.
 
 ### 5-3. DR 기간 로그 이관 (GCS → S3, #448) · 조회 (Athena, #455)
 
