@@ -13,7 +13,7 @@
   - 400 = 입력 오류 (`answer` 누락·공백, 재고·금액 0, `endsAt` 과거). 409 = 이미 쓴 id → **새 id** 로 다시 만든다 (같은 id 재사용 불가). 403 = 토큰 불일치 또는 미설정
   - 정답 필드 도입 전(point-backend#60 배포 전)에 만든 이벤트는 정답이 없어 `open=false`, 제출은 410 → 새 id 로 다시 만든다. 퀴즈 진행 중에는 event-service 를 배포하지 않는다 (구·신 버전 판정 규칙이 다름)
   - 시작 시각 예약 생성(Job)은 아직 없다 ([api-spec](../../03-development/api-spec.md#event-service))
-- [ ] KEDA ScaledObject Cron 시간 확인 (시작 5분 전 ~ 종료 30분 후)
+- [ ] **사전 확장 임시 cron PR 머지** (정기 cron 은 없다 — 넣지 않으면 pod 2개에서 시작한다). 값·patch 는 [keda/README](../../../k8s/platform/keda/README.md), 끝나면 되돌리는 PR
 - [ ] ArgoCD Sync Window: 이벤트 시간대 배포 차단 확인
 - [ ] Spot 용량 리스크 대비: NodePool에 On-Demand fallback 허용 확인
 - [ ] 서브넷 가용 IP 확인 (피크 노드 수 × 노드당 파드)

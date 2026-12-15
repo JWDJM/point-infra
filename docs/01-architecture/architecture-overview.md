@@ -56,7 +56,7 @@ Route 53 ── Failover Record (Primary: AWS ALB / Secondary: GCP Static IP)
 | web | 프론트엔드 SPA 정적 서빙 (nginx, non-root) | DR 시 같은 이미지를 GKE 에 배포 |
 | user-service | 회원·인증, JWT 발급·JWKS | 나머지 서비스는 공개키로 자체 검증 (ADR-0024) |
 | point-command | 포인트 사용 + 보상 Stream 적립 (원장 쓰기 전담) | 원장은 DB 권한상 INSERT 만 |
-| point-query | 잔액·내역·원장 집계, `/api/health` | 읽기 전용 계정 + read-only 커넥션, KEDA(Cron + CPU)로 따로 확장 (DR 은 HPA) |
+| point-query | 잔액·내역·원장 집계, `/api/health` | 읽기 전용 계정 + read-only 커넥션, KEDA(CPU, 이벤트 때 임시 Cron)로 따로 확장 (DR 은 HPA) |
 | event-service | 이벤트 참여, 대기열, 선착순 판정 | Stateless, Redis에 상태 위임 |
 | Redis | 대기열, 중복 참여 방지, 선착순 카운터, 당첨 결과 Stream (원장 반영 버퍼) | 판정과 `XADD` 를 Lua 한 번에 원자 처리. Multi-AZ 필수 (ADR-0019) |
 | RDS PostgreSQL | 원장(Source of Truth) | Multi-AZ, 논리 복제 활성화 |

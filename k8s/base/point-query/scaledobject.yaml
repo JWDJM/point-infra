@@ -1,6 +1,6 @@
-# KEDA: 예약형(Cron) 사전 확장 + 반응형(CPU) — 이벤트 시작 순간 조회 집중 대비 (#372, ADR-0002)
+# KEDA: 반응형(CPU) — 조회 집중 대비 (#372). 이벤트 전 사전 확장(cron)은 그때마다 PR 로 넣고 끝나면 지운다 (platform/keda/README.md, ADR-0002)
 # 조회만 따로 확장한다 (ADR-0024 목표 2). CPU 기준 — 조회는 DB 조회 + JSON 직렬화라 CPU 와 요청량이 비례한다
-# CPU 만으로는 늦다: 2개에서 시작한 Round 2(2026-12-11, 5,000 RPS)는 10개가 되기까지 약 4분 걸렸다
+# 큰 이벤트 전에는 사전 확장이 필요하다: 2개에서 시작한 Round 2(2026-12-11, 5,000 RPS)는 10개가 되기까지 약 4분 걸렸다
 # DR(gcp-dr)에는 KEDA 가 없다 → overlays/gcp-dr/point-query-hpa.yaml 을 쓴다
 apiVersion: keda.sh/v1alpha1
 kind: ScaledObject
@@ -22,13 +22,6 @@ spec:
         scaleUp:   { stabilizationWindowSeconds: 0 }
         scaleDown: { stabilizationWindowSeconds: 300 }
   triggers:
-    # event-service 와 같은 이벤트 창 (수요일 09:55 ~ 10:30). 28 = Round 6(15,000 RPS) 사전 확장 값
-    - type: cron
-      metadata:
-        timezone: Asia/Seoul
-        start: "55 9 * * 3"
-        end: "30 10 * * 3"
-        desiredReplicas: "28"
     - type: cpu
       metricType: Utilization
       metadata:

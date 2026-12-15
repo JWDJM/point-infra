@@ -25,30 +25,26 @@ patches:
     patch: |-
       - { op: replace, path: /spec/listeners/1/hostname, value: dev.alliwant.store }
   # ── dev 최소 사양 (#152) ── dev 는 앱 통합 테스트용: 부하·스케일링·가용성 검증은 prod 에서 한다
-  # event-service: 최소 1, 수요일 cron 사전 확장을 하지 않는다 (desiredReplicas 1 = 평소와 같음), CPU 반응형 상한 2
+  # event-service: 최소 1, CPU 반응형 상한 2
   - target: { kind: ScaledObject, name: event-service }
     patch: |-
       - { op: replace, path: /spec/minReplicaCount, value: 1 }
       - { op: replace, path: /spec/maxReplicaCount, value: 2 }
-      - { op: replace, path: /spec/triggers/0/metadata/desiredReplicas, value: "1" }
-  # point-command: 최소 1, 수요일 cron 사전 확장 없음, CPU 반응형 상한 2 (#270)
+  # point-command: 최소 1, CPU 반응형 상한 2 (#270)
   - target: { kind: ScaledObject, name: point-command }
     patch: |-
       - { op: replace, path: /spec/minReplicaCount, value: 1 }
       - { op: replace, path: /spec/maxReplicaCount, value: 2 }
-      - { op: replace, path: /spec/triggers/0/metadata/desiredReplicas, value: "1" }
-  # user-service: 최소 1, 수요일 cron 사전 확장 없음, CPU 반응형 상한 2 (#314)
+  # user-service: 최소 1, CPU 반응형 상한 2 (#314)
   - target: { kind: ScaledObject, name: user-service }
     patch: |-
       - { op: replace, path: /spec/minReplicaCount, value: 1 }
       - { op: replace, path: /spec/maxReplicaCount, value: 2 }
-      - { op: replace, path: /spec/triggers/0/metadata/desiredReplicas, value: "1" }
-  # point-query: 최소 1, 수요일 cron 사전 확장 없음, CPU 반응형 상한 2 (#372)
+  # point-query: 최소 1, CPU 반응형 상한 2 (#372)
   - target: { kind: ScaledObject, name: point-query }
     patch: |-
       - { op: replace, path: /spec/minReplicaCount, value: 1 }
       - { op: replace, path: /spec/maxReplicaCount, value: 2 }
-      - { op: replace, path: /spec/triggers/0/metadata/desiredReplicas, value: "1" }
   # 레플리카 1 (event-service·point-command·point-query·user-service 는 KEDA 가 관리)
   - target: { kind: Deployment, name: web }
     patch: |-
