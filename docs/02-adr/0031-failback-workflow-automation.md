@@ -1,5 +1,5 @@
 # ADR-0031: Failback 데이터 단계를 승인 4번짜리 워크플로로 자동화하고, 보상 consumer 는 DR 깃발을 보고 스스로 멈춘다
-- 상태: Proposed · 날짜: 2026-12-14 KST
+- 상태: Accepted · 날짜: 2026-12-14 KST (Accepted 2026-12-15 — 전체 훈련 검증, #279)
 - 관련: ADR-0011 (승인 기반 DR 실행), ADR-0016·0030 (DR 깃발 = GCS `dr-flag`), ADR-0019 (보상 Redis Stream consumer), ADR-0020 (역방향 복제 Failback), ADR-0010 (DR 경로 AWS 비의존)
 - 논의: point-infra#543, point-backend#82 (2026-12-14 Failback 녹화 회고 후 팀 합의)
 
@@ -55,4 +55,20 @@
 - 긍정: 사람 입력은 실행 1번 + 승인 4번. 비밀번호 입력 0번. 11단계 PR 이 없다. 단계별 판정이 자동이다.
 - 부정: `gha-dr-failback` 은 관리자 권한 서버에 명령을 보낼 수 있다 (environment 승인으로 통제). point-command 파드에 443 egress 가 생긴다. 깃발 주소를 3번 연속 못 읽으면 평시에도 보상 적립이 잠시 멈춘다 (지표 `reward_stream_paused`, 로그 `reward consumer PAUSED`).
 - 순서 (중요): ① 이 PR 머지 + `global/aws/github-oidc`·`envs/aws-prod/10-network`·`envs/aws-prod/20-data` apply → ② `point-prod/dr-cloudsql-admin` 값 입력, GitHub Secret `AWS_DR_FAILBACK_ROLE_ARN` 등록 → ③ point-backend#82 머지·prod 이미지 반영. **③ 이 ① 보다 먼저면 prod 보상 consumer 가 깃발을 못 읽어 멈춘다.**
-- 후속: `reward_stream_paused` 알림 규칙, 실제 드릴로 전 과정 검증 후 Accepted.
+- 후속: `reward_stream_paused` 알림 규칙. FIS 뒤 작업 서버 SSM 명령 통로 미연결의 근본 원인 확인·자동 대응 (#279).
+
+## 검증 (2026-12-15 전체 훈련, #279)
+FIS 리전 장애 → Failover → Failback 을 2회 수행했다. 2회차 실측:
+
+| 항목 | 실측 |
+|---|---|
+| ① 점검 / ② 복귀 / ③ 복제 재구성 / ④ 정리 | 1분 11초 / 2분 34초 / 32초 / 14분 8초 |
+| 사용자 쓰기 중단 (7단계 → DNS 전환) | **1분 49초** |
+| Failback 완료 (실행 → ③) | **5분 35초** (2026-12-14 수동 40분 이상) |
+| 보상 consumer | 깃발 `aws` 전환 직후 `RESUMED (flag=aws)` — 11단계·정지 PR 없이 자동 재개 |
+
+1회차에서 찾아 고친 것 (#553):
+- AWS 스모크를 runner 에서 실행해 prod ALB(허용 IP 만)에 막혔다 → 스모크를 작업 서버에서 실행, 계정은 `point-prod/dr-smoke`. ② 뒤 실패 시 이어서 하는 `mode=resume-resubscribe` 추가.
+- FIS 뒤 작업 서버의 SSM 명령 통로가 다시 붙지 않아 명령이 전달되지 않았다 (2회 모두 재현, 재부팅으로 복구) → 전달 상한 5분 후 "재부팅" 안내로 멈추고 뒤늦게 실행하지 않게 했다. 훈련 순서에 FIS 뒤 재부팅을 기본 단계로 넣었다.
+
+승인 4번은 유지한다 — ③ 은 GCP 쪽 데이터를 비우는 되돌릴 수 없는 지점이라 그 앞에서 사람이 AWS 서비스를 브라우저로 확인한다. ④ 는 비용 정리라 실패해도 서비스·DR 준비 상태에 영향이 없다.
