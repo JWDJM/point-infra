@@ -1,0 +1,35 @@
+# KEDA: 예약형(Cron) 사전 확장 + 반응형(CPU) — 이벤트 시작 순간 조회 집중 대비 (#372, ADR-0002)
+# 조회만 따로 확장한다 (ADR-0024 목표 2). CPU 기준 — 조회는 DB 조회 + JSON 직렬화라 CPU 와 요청량이 비례한다
+# CPU 만으로는 늦다: 2개에서 시작한 Round 2(2026-12-11, 5,000 RPS)는 10개가 되기까지 약 4분 걸렸다
+# DR(gcp-dr)에는 KEDA 가 없다 → overlays/gcp-dr/point-query-hpa.yaml 을 쓴다
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: point-query
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"   # 대상 Deployment(wave 1)와 같이 (#103)
+    # 예전 HPA(point-query)를 KEDA 가 넘겨받는다 — 없으면 KEDA webhook 이 "already managed by the hpa" 로 거절해 sync 가 실패할 수 있다
+    scaledobject.keda.sh/transfer-hpa-ownership: "true"
+spec:
+  scaleTargetRef:
+    name: point-query
+  minReplicaCount: 2   # PDB minAvailable 1 + 롤링 업데이트 중에도 1개 이상
+  maxReplicaCount: 10  # 10 × 풀 10 = 커넥션 최대 100
+  advanced:
+    horizontalPodAutoscalerConfig:
+      name: point-query   # 넘겨받을 HPA 이름. 다른 서비스와 달리 keda-hpa- 접두사가 없다
+      behavior:
+        scaleUp:   { stabilizationWindowSeconds: 0 }
+        scaleDown: { stabilizationWindowSeconds: 300 }
+  triggers:
+    # event-service 와 같은 이벤트 창 (수요일 09:55 ~ 10:30)
+    - type: cron
+      metadata:
+        timezone: Asia/Seoul
+        start: "55 9 * * 3"
+        end: "30 10 * * 3"
+        desiredReplicas: "8"
+    - type: cpu
+      metricType: Utilization
+      metadata:
+        value: "70"
