@@ -4,8 +4,11 @@
 # 사람이 하는 일은 "실행 1번 + 승인 4번" 이다. 명령·비밀번호 입력이 없다.
 #   ① 점검     1단계 AWS 무변경 plan · 2 사전 점검 · 3 RDS 단독 데이터 0건 · 4 Cloud SQL 역방향 발행
 #   ② 복귀     5·6 역방향 구독·초기 복사 → 7 Cloud SQL 쓰기 중단 → 8 최종 비교 → 9 정리 → 10 DNS AWS → 스모크   (멈추지 않는다)
+#              스모크는 작업 서버에서 한다 — prod ALB 는 허용 IP 만 받아 runner 는 접속이 막힌다 (#553)
 #   ③ 복제 재구성  12 정방향 복제 (RDS → Cloud SQL)
 #   ④ 정리     13 임시 파드 삭제 + gcp-dr-compute destroy
+#   mode=resume-resubscribe: ② 의 5~9단계·DNS 는 끝났는데 ② 가 그 뒤(스모크 등)에서 실패해 ③·④ 가 실행되지 않았을 때,
+#              깃발 aws 확인 → 스모크 → ③ → ④ 로 이어서 한다 (①·② 는 건너뛴다, #553)
 #   (11단계 보상 재개는 없다 — point-command 가 DR 깃발이 aws 로 바뀌면 스스로 재개한다, point-backend#82)
 #
 # DB 단계는 GitHub runner 가 아니라 AWS 공용 작업 서버에서 실행된다 (RDS·Cloud SQL 양쪽 사설망 접속):
@@ -18,11 +21,11 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: "failback = 전체 절차 (승인 4번) / reopen-gcp-writes = 비상용, ② 중 7단계 뒤 실패로 멈출 때 GCP 쓰기 재개"
+        description: "failback = 전체 절차 (승인 4번) / resume-resubscribe = ② 의 DNS 전환까지 끝난 뒤 실패했을 때 ③ 부터 이어서 / reopen-gcp-writes = 비상용, ② 중 7단계 뒤 실패로 멈출 때 GCP 쓰기 재개"
         type: choice
         required: true
         default: failback
-        options: [failback, reopen-gcp-writes]
+        options: [failback, resume-resubscribe, reopen-gcp-writes]
       confirm:
         description: "'FAILBACK' 입력 시 실행"
         required: true
@@ -119,11 +122,8 @@ jobs:
         run: ./scripts/dr/failback/ssm-exec.sh return
       - name: "[10] DNS 를 AWS 로 (깃발 aws → 보상 consumer 자동 재개)"
         run: ./scripts/dr/switch-dns.sh to-aws
-      - name: "[10] AWS 스모크 테스트"
-        env:
-          SMOKE_EMAIL: ${{ secrets.DR_SMOKE_EMAIL }}
-          SMOKE_PASSWORD: ${{ secrets.DR_SMOKE_PASSWORD }}
-        run: ./scripts/dr/failback/smoke-aws.sh
+      - name: "[10] AWS 스모크 테스트 (작업 서버 — prod ALB 허용 IP 안)"
+        run: ./scripts/dr/failback/ssm-exec.sh smoke
       - name: 다음 안내
         run: |
           cat <<'EOF' >> "$GITHUB_STEP_SUMMARY"
@@ -134,6 +134,10 @@ jobs:
   resubscribe:
     name: "③ 복제 재구성 (12단계)"
     needs: return
+    # failback: ② 성공 뒤 / resume-resubscribe: ①·② 를 건너뛰고 여기부터 (아래 두 확인 단계가 막는다)
+    if: >-
+      ${{ !cancelled() && inputs.confirm == 'FAILBACK' &&
+      ((inputs.mode == 'failback' && needs.return.result == 'success') || inputs.mode == 'resume-resubscribe') }}
     runs-on: ubuntu-latest
     environment: dr-production      # 승인 3/4
     timeout-minutes: 30
@@ -150,12 +154,22 @@ jobs:
         with:
           role-to-assume: ${{ secrets.AWS_DR_FAILBACK_ROLE_ARN }}
           aws-region: ${{ env.AWS_REGION }}
+      - name: "(이어서) DR 깃발이 aws 인지 — ② 의 DNS 전환이 끝났는지"
+        if: inputs.mode == 'resume-resubscribe'
+        run: |
+          flag=$(curl -sf "https://storage.googleapis.com/point-platform-dr-dns-flag/dr-flag")
+          [ "$flag" = aws ] || { echo "::error::DR 깃발이 '${flag}' — ② 복귀(DNS 전환)가 끝나지 않았다. mode=failback 으로 처음부터 또는 ② 를 다시 실행"; exit 1; }
+          echo "DR 깃발 = aws"
+      - name: "(이어서) [10] AWS 스모크 테스트 (작업 서버)"
+        if: inputs.mode == 'resume-resubscribe'
+        run: ./scripts/dr/failback/ssm-exec.sh smoke
       - name: "[12] 정방향 복제 재구성 (작업 서버)"
         run: ./scripts/dr/failback/ssm-exec.sh resubscribe
 
   cleanup:
     name: "④ 정리 (13단계)"
     needs: resubscribe
+    if: ${{ !cancelled() && needs.resubscribe.result == 'success' }}
     runs-on: ubuntu-latest
     environment: dr-production      # 승인 4/4
     timeout-minutes: 40
