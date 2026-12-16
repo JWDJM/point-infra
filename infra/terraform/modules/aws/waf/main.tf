@@ -12,9 +12,20 @@ locals {
     ip_reputation    = { name = "AWSManagedRulesAmazonIpReputationList", priority = 10 } # 봇·위협 정보·정찰(스캔)에 등록된 IP
     known_bad_inputs = { name = "AWSManagedRulesKnownBadInputsRuleSet", priority = 20 }  # Log4j 등 알려진 공격 패턴
     common           = { name = "AWSManagedRulesCommonRuleSet", priority = 30 }          # OWASP Top 10 계열 (XSS, LFI, 큰 본문 등)
+    sqli             = { name = "AWSManagedRulesSQLiRuleSet", priority = 35 }            # SQL Injection (Common 에는 없다, #558)
   }
   rate_rule_priority         = 40
+  auth_rate_rule_priority    = 41
   scanner_path_rule_priority = 50
+
+  # 관리형 그룹 안에서 이 규칙만 count 로 덮어쓴다 (그룹을 통째로 count 로 두지 않기 위해, #558)
+  #   그룹이 count 일 때는 효과가 없다 — 그룹이 block 일 때 오탐 규칙만 빼는 용도
+  managed_rule_count_overrides = {
+    common = var.common_count_rules
+  }
+
+  # 인증 경로 rate limit 대상 (URL 디코드·소문자 후 검사). 끝 슬래시 우회도 같이 잡는다
+  auth_path_regex = "^/api/auth/(login|signup)/?$"
 
   # 스캔 경로 탐지: 우리 앱(Gateway 경로 /api/**, / → web)이 쓰지 않는데 스캐너가 흔히 찔러 보는 경로
   #   관리형 규칙에 안 걸리는 조용한 경로 탐색도 COUNT 로그(라벨 point:scanner-path)에 남기려는 규칙이다
@@ -58,6 +69,16 @@ resource "aws_wafv2_web_acl" "this" {
         managed_rule_group_statement {
           vendor_name = "AWS"
           name        = rule.value.name
+
+          dynamic "rule_action_override" {
+            for_each = toset(lookup(local.managed_rule_count_overrides, rule.key, []))
+            content {
+              name = rule_action_override.value
+              action_to_use {
+                count {}
+              }
+            }
+          }
         }
       }
 
@@ -97,6 +118,73 @@ resource "aws_wafv2_web_acl" "this" {
     visibility_config {
       cloudwatch_metrics_enabled = true
       metric_name                = "${var.name}-rate-limit-per-ip"
+      sampled_requests_enabled   = false
+    }
+  }
+
+  # 인증 경로(POST /api/auth/login·signup) 전용 IP 별 rate limit — 비밀번호 대입·가입 남용 방어 (#558)
+  #   전체 한도(rate-limit-per-ip)보다 훨씬 낮다. 공유 IP(교육장)·부하 테스트(로그인 반복)가 걸릴 수 있어 count 로 시작한다
+  rule {
+    name     = "rate-limit-auth"
+    priority = local.auth_rate_rule_priority
+
+    action {
+      dynamic "block" {
+        for_each = var.rule_actions.rate_limit_auth == "block" ? [1] : []
+        content {}
+      }
+      dynamic "count" {
+        for_each = var.rule_actions.rate_limit_auth == "count" ? [1] : []
+        content {}
+      }
+    }
+
+    statement {
+      rate_based_statement {
+        limit                 = var.rate_limit_auth
+        evaluation_window_sec = var.rate_limit_window_sec
+        aggregate_key_type    = "IP"
+
+        # 이 요청만 센다: POST 이고 경로가 인증 경로
+        scope_down_statement {
+          and_statement {
+            statement {
+              byte_match_statement {
+                search_string         = "POST"
+                positional_constraint = "EXACTLY"
+                field_to_match {
+                  method {}
+                }
+                text_transformation {
+                  priority = 0
+                  type     = "NONE"
+                }
+              }
+            }
+            statement {
+              regex_match_statement {
+                regex_string = local.auth_path_regex
+                field_to_match {
+                  uri_path {}
+                }
+                text_transformation {
+                  priority = 0
+                  type     = "URL_DECODE"
+                }
+                text_transformation {
+                  priority = 1
+                  type     = "LOWERCASE"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+
+    visibility_config {
+      cloudwatch_metrics_enabled = true
+      metric_name                = "${var.name}-rate-limit-auth"
       sampled_requests_enabled   = false
     }
   }

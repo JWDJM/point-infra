@@ -24,6 +24,7 @@ module "waf" {
   alb_arn            = lookup(local.gateway_alb_arns, each.key, null)
   rule_actions       = each.value.rule_actions
   rate_limit         = each.value.rate_limit
+  rate_limit_auth    = each.value.rate_limit_auth
   log_retention_days = each.value.log_retention_days
   tags               = { env = each.key }
 }

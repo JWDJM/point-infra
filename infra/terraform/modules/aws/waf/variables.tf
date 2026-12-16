@@ -15,8 +15,10 @@ variable "rule_actions" {
     처음에는 모두 count 로 두고, 로그로 오탐이 없는 규칙부터 하나씩 block 으로 바꾼다 (오탐 위험 낮은 순: ip_reputation → known_bad_inputs → rate_limit → common).
       ip_reputation    = AWSManagedRulesAmazonIpReputationList
       known_bad_inputs = AWSManagedRulesKnownBadInputsRuleSet
-      common           = AWSManagedRulesCommonRuleSet
-      rate_limit       = IP 별 Rate-based 규칙
+      common           = AWSManagedRulesCommonRuleSet (common_count_rules 의 규칙은 block 이어도 count)
+      sqli             = AWSManagedRulesSQLiRuleSet
+      rate_limit       = IP 별 Rate-based 규칙 (전체 경로)
+      rate_limit_auth  = IP 별 Rate-based 규칙 (POST /api/auth/login·signup 만)
       scanner_path     = 스캔 경로 탐지 규칙 (/.env, /.git, /actuator 등, 라벨 point:scanner-path)
     빠진 키는 count 다.
   EOT
@@ -24,7 +26,9 @@ variable "rule_actions" {
     ip_reputation    = optional(string, "count")
     known_bad_inputs = optional(string, "count")
     common           = optional(string, "count")
+    sqli             = optional(string, "count")
     rate_limit       = optional(string, "count")
+    rate_limit_auth  = optional(string, "count")
     scanner_path     = optional(string, "count")
   })
   default = {}
@@ -44,6 +48,23 @@ variable "rate_limit" {
     condition     = var.rate_limit >= 10
     error_message = "rate_limit 은 10 이상이어야 한다 (AWS WAF 최소값)."
   }
+}
+
+variable "rate_limit_auth" {
+  description = "IP 하나가 rate_limit_window_sec 동안 인증 경로(POST /api/auth/login·signup)로 보낼 수 있는 요청 수. 최소 10"
+  type        = number
+  default     = 100
+
+  validation {
+    condition     = var.rate_limit_auth >= 10
+    error_message = "rate_limit_auth 는 10 이상이어야 한다 (AWS WAF 최소값)."
+  }
+}
+
+variable "common_count_rules" {
+  description = "AWSManagedRulesCommonRuleSet 안에서 그룹이 block 이어도 count 로만 둘 규칙 이름 (오탐 확인된 규칙). 예: Grafana 저장 요청의 SizeRestrictions_BODY (#397)"
+  type        = list(string)
+  default     = ["SizeRestrictions_BODY"]
 }
 
 variable "rate_limit_window_sec" {
