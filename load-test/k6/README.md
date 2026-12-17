@@ -71,6 +71,29 @@ sleep $(( $(date -d '13:20' +%s) - $(date +%s) )) && \
 - 서버 시각은 KST (`TZ=Asia/Seoul`). `sleep` 으로 두 대를 같은 시각에 시작
 - 결과는 두 대의 summary 를 더해서 본다
 
+### 부하 중 DR 전환 (예: 1,000 RPS, 60분)
+
+AWS FIS 로 리전 장애를 만든 상태에서 GCP 로 전환하고, 그동안 같은 부하를 계속 보낸다. DR 절차는 `docs/06-disaster-recovery/dr-runbook.md` §0-6.
+
+- **실행 위치는 PC.** prod VPC 안의 EC2 부하 발생기는 FIS 가 subnet 째로 끊는다. 60분 동안 도니 절전을 끈다
+- 시작 전 WAF `rate_limit` 을 `count` 로 바꾸는 PR 을 먼저 merge 한다 (IP 당 5분 2,000건). 끝나면 `block` 으로 원복
+- 이벤트는 k6 종료 뒤까지 열려 있게 만든다
+
+```bash
+EVENT_ID=<새 id> TARGET_RPS=1000 EVENT_SECONDS=3000 ANSWER_WINDOW=300 ABORT_FAIL_PCT=0 MINUTE_STATS=1 \
+  k6 run --dns "ttl=30s" --summary-export results/04-dr-1000.json 04-event-timeline.js
+```
+
+| 설정 | 이유 |
+|---|---|
+| `EVENT_SECONDS=3000` | 로그인 10분 + 이벤트 50분. 전환(약 20분) 뒤 GCP 를 20분 이상 본다 |
+| `ANSWER_WINDOW=300` | 정답 제출(쓰기)이 들어오는 중에 FIS 를 시작해야 RPO 를 볼 수 있다 |
+| `ABORT_FAIL_PCT=0` | 장애 중 실패로 k6 가 멈추지 않게. **중단은 사람이 Ctrl+C** |
+| `MINUTE_STATS=1` | 분 단위 실패율·응답 시간(`{minute:NNN}` = 실행 후 분) + 1번 VU 의 `DOWN`/`UP` 시각 로그 |
+| `--dns "ttl=30s"` | k6 기본은 DNS 를 5분 기억해 GCP 전환을 늦게 따라간다 |
+
+- 전환 뒤 이벤트 API 의 503 `EVENT_MAINTENANCE` 는 정상(ADR-0004)이라 `api_failed` 에 넣지 않고 `event_maintenance` 로 센다
+
 ## 함께 볼 Grafana
 
 메인 대시보드(②입구 · ③서비스 · ④용량) + Point / DB(Hikari · RDS) — 단계마다 같은 tile 을 캡처한다.
