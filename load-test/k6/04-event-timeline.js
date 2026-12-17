@@ -46,6 +46,11 @@
 //   WRONG_PCT      오답 비율 % (기본 10)
 //   HOME_INTERVAL  홈 화면 갱신 주기 초 (기본 2, ±20%)
 //   WAIT_INTERVAL  이벤트 전 대기 화면이 퀴즈 상태를 보는 주기 초 (기본 10)
+//   ABORT_FAIL_PCT 실패율이 이 % 를 넘으면 자동 중단 (기본 5). 0 = 중단 안 함 — 부하 중 DR 전환 테스트용
+//   MINUTE_STATS   1 이면 분 단위 실패율·응답 시간을 요약에 남기고, 1번 VU 가 끊김·회복 시각을 로그로 찍는다 (기본 0)
+//
+// 부하 중 DR 전환 (README "부하 중 DR 전환"): 이벤트 API 의 503 EVENT_MAINTENANCE 는 DR 의 정상 응답(ADR-0004)이라
+//   실패에 넣지 않고 event_maintenance 로 따로 센다
 
 import http from 'k6/http';
 import exec from 'k6/execution';
@@ -75,6 +80,9 @@ const ANSWER_WINDOW = Number(__ENV.ANSWER_WINDOW || 60);
 const WRONG_PCT = Number(__ENV.WRONG_PCT || 10);
 const HOME_INTERVAL = Number(__ENV.HOME_INTERVAL || 2);
 const WAIT_INTERVAL = Number(__ENV.WAIT_INTERVAL || 10);
+const ABORT_FAIL_PCT = Number(__ENV.ABORT_FAIL_PCT || 5);
+if (!(ABORT_FAIL_PCT >= 0 && ABORT_FAIL_PCT <= 100)) throw new Error('ABORT_FAIL_PCT must be 0..100 (0 = never abort)');
+const MINUTE_STATS = __ENV.MINUTE_STATS === '1';
 const LATE_LOGIN_SECONDS = 120; // 이벤트 시작 후 늦은 로그인이 들어오는 구간
 const REFRESH_AFTER = 13 * 60; // access token 수명 15분 → 13분 지나면 미리 갱신
 
@@ -102,11 +110,20 @@ const answerWrong = new Counter('answer_422_wrong');
 const answerDup = new Counter('answer_409_duplicate');
 const answerClosed = new Counter('answer_410_closed');
 const answerOther = new Counter('answer_other');
+const eventMaintenance = new Counter('event_maintenance'); // DR 중 이벤트 API 503 EVENT_MAINTENANCE (ADR-0004)
 
 const thresholds = {
-  // 처음 2분은 기다렸다가 실패가 5% 를 넘으면 중단 (prod 보호)
-  api_failed: [{ threshold: 'rate<0.05', abortOnFail: true, delayAbortEval: '120s' }],
+  // 처음 2분은 기다렸다가 실패가 ABORT_FAIL_PCT(기본 5%) 를 넘으면 중단 (prod 보호). 0 이면 기록만
+  api_failed: [ABORT_FAIL_PCT > 0
+    ? { threshold: `rate<${ABORT_FAIL_PCT / 100}`, abortOnFail: true, delayAbortEval: '120s' }
+    : 'rate>=0'],
 };
+if (MINUTE_STATS) {
+  for (let m = 0; m <= Math.floor(TOTAL_SECONDS / 60); m++) { // 마지막 칸은 gracefulStop 구간
+    thresholds[`api_failed{minute:${minuteTag(m)}}`] = ['rate>=0'];
+    thresholds[`api_time{minute:${minuteTag(m)}}`] = ['p(95)>=0'];
+  }
+}
 for (const phase of ['trickle', 'peak', 'event']) {
   for (const api of ['login', 'refresh', 'status', 'answer', 'balance', 'history']) {
     thresholds[`api_time{phase:${phase},api:${api}}`] = ['p(95)>=0']; // 기록만 — 구간·API 별 p95 를 요약에 보이기 위해
@@ -137,6 +154,10 @@ function email(i) {
   return `loadtest-${String(i).padStart(3, '0')}@example.com`;
 }
 
+function minuteTag(m) {
+  return String(m).padStart(3, '0');
+}
+
 function phaseAt(t) {
   if (t < TRICKLE_SECONDS) return 'trickle';
   if (t < EVENT_START) return 'peak';
@@ -152,7 +173,15 @@ function jitter(seconds, pct) {
 }
 
 function record(api, res, failed) {
-  const tags = { api, phase: phaseAt(elapsed()) };
+  const t = elapsed();
+  const tags = { api, phase: phaseAt(t) };
+  if (MINUTE_STATS) {
+    tags.minute = minuteTag(Math.floor(t / 60)); // 응답이 끝난 시각 기준
+    if (exec.vu.idInTest === 1 && failed !== down) {
+      down = failed;
+      console.log(`${failed ? 'DOWN' : 'UP'} +${Math.round(t)}s ${new Date().toISOString()} api=${api} status=${res.status}`);
+    }
+  }
   apiTime.add(res.timings.duration, tags);
   apiFailed.add(failed, tags);
   if (res.status === 0) noAnswer.add(1, tags);
@@ -167,6 +196,7 @@ let token = null;
 let tokenAt = 0;         // access token 받은 시각
 let answered = false;
 let ready = false;
+let down = false;        // 마지막 요청이 실패했는가 (MINUTE_STATS 로그용)
 
 function init() {
   ready = true;
@@ -214,9 +244,19 @@ function authGet(api, path) {
   record(api, res, res.status !== 200);
 }
 
+/** DR 의 이벤트 점검 응답인가. AWS 앱·로드밸런서의 다른 503 은 실패로 둔다 */
+function isMaintenance(res) {
+  return res.status === 503 && String(res.body).includes('EVENT_MAINTENANCE');
+}
+
 function status() {
   const res = http.get(`${BASE}/api/events/${EVENT_ID}/status`,
     { timeout: '10s', tags: { api: 'status', phase: phaseAt(elapsed()) } });
+  if (isMaintenance(res)) {
+    eventMaintenance.add(1, { api: 'status' });
+    record('status', res, false);
+    return;
+  }
   record('status', res, res.status !== 200);
 }
 
@@ -226,6 +266,11 @@ function submitAnswer() {
   const res = http.post(`${BASE}/api/events/${EVENT_ID}/answers`, JSON.stringify({ answer }),
     { headers: Object.assign({ Authorization: `Bearer ${token}` }, JSON_HEADERS), timeout: '10s',
       tags: { api: 'answer', phase: phaseAt(elapsed()) } });
+  if (isMaintenance(res)) {
+    eventMaintenance.add(1, { api: 'answer' });
+    record('answer', res, false);
+    return;
+  }
   record('answer', res, res.status === 0 || res.status >= 500);
   if (res.status === 202) answerWin.add(1);
   else if (res.status === 200) answerLose.add(1);
