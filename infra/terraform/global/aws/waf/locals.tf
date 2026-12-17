@@ -22,7 +22,7 @@ locals {
         known_bad_inputs = "block" # prod 7일 매칭 4건, 모두 /.git 스캔·오탐 0 (#398)
         common           = "count" # dev 에서 SizeRestrictions_BODY 만 뺀 block 을 관찰한 뒤 전환 (#558)
         sqli             = "count" # 새 규칙 — dev block 관찰 후 전환 (#558)
-        rate_limit       = "count" # [임시] 부하 중 DR 전환 테스트(1,000 RPS, PC 1대 = IP 1개) 동안만 — 끝나면 바로 block 으로 원복 (#372). 원래 block: 정상 사용자 5분 최대 440건, 매크로 가정 IP 10,645건 (#407)
+        rate_limit       = "block" # 2026-12-14 로그 분석: 정상 사용자 5분 최대 440건, 매크로 가정 IP 10,645건 (#407). prod 부하 테스트 전에는 count 로 되돌리는 PR 먼저
         scanner_path     = "block" # 위와 같음 — dev 먼저 차단·관찰 후 전환 (#398)
         rate_limit_auth  = "count" # 인증 경로 전용 한도 — 공유 IP·부하 테스트 영향을 로그로 본 뒤 block (#558)
       }
