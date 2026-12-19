@@ -13,7 +13,7 @@ module "rds" {
   #   t4g.medium(2 vCPU burstable) 은 약 6,800 RPS 에서 CPU 70% (baseline 20% 계속 초과),
   #   m7g.2xlarge(8 vCPU) 는 16,000~19,000 RPS 에서 25~32% (약 2~2.6 vCPU) → 15,000 이면 약 2 vCPU
   #   → m7g.xlarge(4 vCPU) 에서 약 50%. m7g.large(2 vCPU) 는 여유가 없다
-  instance_class           = "db.m7g.xlarge"
+  instance_class           = "db.t4g.small"
   apply_immediately        = true # [임시] maintenance window 까지 미루지 않고 바로 적용 (failover 1~2분). 적용 확인 뒤 false 로 되돌리는 PR
   multi_az                 = true
   allocated_storage_gb     = 50
