@@ -9,9 +9,7 @@ module "rds" {
   # replication_source_cidrs 기본값 = GCP Cloud SQL 대역 10.30.0.0/20 (논리 복제 구독, ADR-0020)
 
   engine_version = "16.16"
-  # PoC 기간 최소 크기 (#565) — 부하 테스트(#372)가 끝나 prod 트래픽이 없다. 부하가 다시 필요하면 이 값만 올린다.
-  #   t4g.small(2 vCPU burstable, 2 GiB) 의 max_connections 는 약 200 → KEDA max 까지 늘면 Hikari 합계(최대 620)를 받지 못한다
-  # 부하 테스트 때 크기 (#372) — 이벤트 peak 목표 약 15,000 RPS 기준. 2026-12-13 실측:
+  # 운영 크기 (#372) — 이벤트 peak 목표 약 15,000 RPS 기준. 2026-12-13 실측:
   #   t4g.medium(2 vCPU burstable) 은 약 6,800 RPS 에서 CPU 70% (baseline 20% 계속 초과),
   #   m7g.2xlarge(8 vCPU) 는 16,000~19,000 RPS 에서 25~32% (약 2~2.6 vCPU) → 15,000 이면 약 2 vCPU
   #   → m7g.xlarge(4 vCPU) 에서 약 50%. m7g.large(2 vCPU) 는 여유가 없다
@@ -26,9 +24,9 @@ module "rds" {
 
   # CloudWatch 알람 → SNS → Slack (#140, #355). 나머지 기준값은 모듈 기본값 (디스크 5GB, CPU 80%, slot WAL 50%)
   alarm_topic_arn = module.alerting.topic_arn
-  # 기본 max_connections = LEAST(DBInstanceClassMemory/9531392, 5000). db.t4g.small(2GiB) ≈ 200 → 약 80% (#565).
-  #   db.m7g.xlarge(16GiB) 로 올리면 1300 으로 되돌린다. 실제 값은 SHOW max_connections 로 확인 후 조정
-  alarm_connections = 160
+  # 기본 max_connections = LEAST(DBInstanceClassMemory/9531392, 5000). db.m7g.xlarge(16GiB) ≈ 1,700 대 → 약 75%.
+  #   Round 5 (약 16,000 RPS) 실측 connection 약 560. 실제 값은 SHOW max_connections 로 확인 후 조정
+  alarm_connections = 1300
 
   # Performance Insights — 1분 평균 CPU 70% 인데 BEGIN 이 1초를 넘긴 순간 대기를 wait event·SQL 별로 보려고 (2026-12-13 부하 테스트 Round 4, #372)
   performance_insights_enabled = true
